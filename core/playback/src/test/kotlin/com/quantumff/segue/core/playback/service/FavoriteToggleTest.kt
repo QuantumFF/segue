@@ -39,7 +39,14 @@ class FavoriteToggleTest {
     private val snackbars = Snackbars()
 
     private fun TestScope.toggle(starRatings: StarRatingRepository = this@FavoriteToggleTest.starRatings) =
-        FavoriteToggle(player, editor, starRatings, snackbars, callScope = backgroundScope, playerScope = backgroundScope) {
+        FavoriteToggle(
+            player,
+            editor,
+            starRatings,
+            snackbars,
+            callScope = backgroundScope,
+            playerScope = backgroundScope,
+        ) {
             changes++
         }
 
