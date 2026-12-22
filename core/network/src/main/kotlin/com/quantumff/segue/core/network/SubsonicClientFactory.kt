@@ -38,7 +38,10 @@ class SubsonicClientFactory @Inject constructor(
         )
         // Media URLs are already signed, so only API calls get the auth interceptor on top.
         val shared = okHttpClient.get()
-        val accountClient = shared.newBuilder().certificateTrust(shared, config.advanced.pinnedCertificate).build()
+        val accountClient = shared.newBuilder()
+            .certificateTrust(shared, config.advanced.pinnedCertificate)
+            .addNetworkInterceptor(CustomHeadersInterceptor(baseUrl, config.advanced))
+            .build()
         val apiClient = accountClient.newBuilder().addInterceptor(SubsonicAuthInterceptor(authParams)).build()
         val api = Retrofit.Builder()
             .baseUrl(baseUrl)

@@ -7,6 +7,8 @@ import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.PinnedCertificate
+import com.quantumff.segue.core.model.hasHeaderErrors
+import com.quantumff.segue.core.model.withoutBlankHeaders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.net.URI
 import java.net.URISyntaxException
@@ -49,12 +51,16 @@ enum class LoginError(val field: LoginField) {
 
     /** The server can't check tokens. The message points at the legacy authentication switch. */
     TokenAuthUnsupported(LoginField.Password),
+
+    /** A custom header can't be sent. The editor shows which, so nothing was tried. */
+    InvalidHeaders(LoginField.Advanced),
 }
 
 enum class LoginField {
     Url,
     Username,
     Password,
+    Advanced,
 }
 
 data class LoginUiState(
@@ -103,6 +109,7 @@ class LoginViewModel @Inject constructor(
         val error = when {
             serverUrl.isBlank() -> LoginError.MissingUrl
             username.isBlank() -> LoginError.MissingUsername
+            form.value.advanced.hasHeaderErrors -> LoginError.InvalidHeaders
             else -> null
         }
         if (error != null) {
@@ -114,7 +121,7 @@ class LoginViewModel @Inject constructor(
         if (hostOf(serverUrl) != pinnedHost) {
             form.update { it.copy(advanced = it.advanced.copy(pinnedCertificate = null)) }
         }
-        val advanced = form.value.advanced
+        val advanced = form.value.advanced.withoutBlankHeaders()
         form.update {
             it.copy(
                 step = LoginStep.Checking,

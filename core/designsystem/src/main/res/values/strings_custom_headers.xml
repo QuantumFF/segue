@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_custom_headers_title">Custom headers</string>
+    <string name="ds_custom_headers_description">Sent with every request to this server, for example to get through a reverse proxy.</string>
+    <string name="ds_custom_headers_name">Header name</string>
+    <string name="ds_custom_headers_value">Value</string>
+    <string name="ds_custom_headers_add">Add header</string>
+    <string name="ds_custom_headers_remove">Remove header %1$s</string>
+    <string name="ds_custom_headers_show_value">Show value of %1$s</string>
+    <string name="ds_custom_headers_hide_value">Hide value of %1$s</string>
+    <string name="ds_custom_headers_error_missing_name">Enter a header name</string>
+    <string name="ds_custom_headers_error_invalid_name">Use letters, digits and symbols like - or _, with no spaces or colons</string>
+    <string name="ds_custom_headers_error_reserved_name">Segue or the network sets this header, so you can\'t add it</string>
+    <string name="ds_custom_headers_error_value">Use plain English letters, digits and symbols on one line</string>
+</resources>
