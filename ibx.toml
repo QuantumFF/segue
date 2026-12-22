@@ -1,0 +1,274 @@
+memory = "9G"
+returned = [
+  "build/reports",
+  "app/build/compose-reports",
+  "app/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "app/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "app/build/outputs/apk",
+  "app/build/outputs/bundle",
+  "app/build/outputs/mapping",
+  "app/build/outputs/roborazzi",
+  "app/build/reports",
+  "app/build/test-results",
+  "baselineprofile/build/reports",
+  "baselineprofile/build/test-results",
+  "build-logic/convention/build/reports",
+  "build-logic/convention/build/test-results",
+  "core/common/build/reports",
+  "core/common/build/test-results",
+  "core/data/build/reports",
+  "core/data/build/test-results",
+  "core/database/build/reports",
+  "core/database/build/test-results",
+  "core/datastore/build/reports",
+  "core/datastore/build/test-results",
+  "core/designsystem/build/compose-reports",
+  "core/designsystem/build/outputs/roborazzi",
+  "core/designsystem/build/reports",
+  "core/designsystem/build/test-results",
+  "core/model/build/reports",
+  "core/model/build/test-results",
+  "core/network/build/reports",
+  "core/network/build/test-results",
+  "core/playback/build/reports",
+  "core/playback/build/test-results",
+  "core/testing/build/reports",
+  "core/testing/build/test-results",
+  "feature/album/build/compose-reports",
+  "feature/album/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/album/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/album/build/outputs/roborazzi",
+  "feature/album/build/reports",
+  "feature/album/build/test-results",
+  "feature/artist/build/compose-reports",
+  "feature/artist/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/artist/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/artist/build/outputs/roborazzi",
+  "feature/artist/build/reports",
+  "feature/artist/build/test-results",
+  "feature/downloads/build/compose-reports",
+  "feature/downloads/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/downloads/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/downloads/build/outputs/roborazzi",
+  "feature/downloads/build/reports",
+  "feature/downloads/build/test-results",
+  "feature/home/build/compose-reports",
+  "feature/home/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/home/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/home/build/outputs/roborazzi",
+  "feature/home/build/reports",
+  "feature/home/build/test-results",
+  "feature/library/build/compose-reports",
+  "feature/library/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/library/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/library/build/outputs/roborazzi",
+  "feature/library/build/reports",
+  "feature/library/build/test-results",
+  "feature/login/build/compose-reports",
+  "feature/login/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/login/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/login/build/outputs/roborazzi",
+  "feature/login/build/reports",
+  "feature/login/build/test-results",
+  "feature/nowplaying/build/compose-reports",
+  "feature/nowplaying/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/nowplaying/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/nowplaying/build/outputs/roborazzi",
+  "feature/nowplaying/build/reports",
+  "feature/nowplaying/build/test-results",
+  "feature/playlist/build/compose-reports",
+  "feature/playlist/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/playlist/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/playlist/build/outputs/roborazzi",
+  "feature/playlist/build/reports",
+  "feature/playlist/build/test-results",
+  "feature/queue/build/compose-reports",
+  "feature/queue/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/queue/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/queue/build/outputs/roborazzi",
+  "feature/queue/build/reports",
+  "feature/queue/build/test-results",
+  "feature/search/build/compose-reports",
+  "feature/search/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/search/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/search/build/outputs/roborazzi",
+  "feature/search/build/reports",
+  "feature/search/build/test-results",
+  "feature/settings/build/compose-reports",
+  "feature/settings/build/generated/ksp/debug/java/hilt_aggregated_deps",
+  "feature/settings/build/generated/ksp/release/java/hilt_aggregated_deps",
+  "feature/settings/build/outputs/roborazzi",
+  "feature/settings/build/reports",
+  "feature/settings/build/test-results",
+  "feature/widget/build/compose-reports",
+  "feature/widget/build/outputs/roborazzi",
+  "feature/widget/build/reports",
+  "feature/widget/build/test-results",
+]
+
+[commands]
+"./gradlew" = { heavy = true, repeatable = true }
+"../gradlew" = { heavy = true, repeatable = true }
+"../../gradlew" = { heavy = true, repeatable = true }
+"bash gradlew" = { heavy = true, repeatable = true }
+"bash ./gradlew" = { heavy = true, repeatable = true }
+"./gradlew installDebug" = { heavy = false }
+"./gradlew :app:installDebug" = { heavy = false }
+"./gradlew uninstallDebug" = { heavy = false }
+"./gradlew :app:uninstallDebug" = { heavy = false }
+"./gradlew installRelease" = { heavy = false }
+"./gradlew :app:installRelease" = { heavy = false }
+"./gradlew uninstallRelease" = { heavy = false }
+"./gradlew :app:uninstallRelease" = { heavy = false }
+"./gradlew connectedDebugAndroidTest" = { heavy = false }
+"./gradlew :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew connectedAndroidTest" = { heavy = false }
+"./gradlew :app:connectedAndroidTest" = { heavy = false }
+"./gradlew connectedCheck" = { heavy = false }
+"./gradlew :app:connectedCheck" = { heavy = false }
+"./gradlew generateBaselineProfile" = { heavy = false }
+"./gradlew :app:generateBaselineProfile" = { heavy = false }
+"./gradlew uninstallAll" = { heavy = false }
+"./gradlew :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew assembleDebug installDebug" = { heavy = false }
+"./gradlew :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew -q installDebug" = { heavy = false }
+"./gradlew -q :app:installDebug" = { heavy = false }
+"./gradlew -q uninstallDebug" = { heavy = false }
+"./gradlew -q :app:uninstallDebug" = { heavy = false }
+"./gradlew -q installRelease" = { heavy = false }
+"./gradlew -q :app:installRelease" = { heavy = false }
+"./gradlew -q uninstallRelease" = { heavy = false }
+"./gradlew -q :app:uninstallRelease" = { heavy = false }
+"./gradlew -q connectedDebugAndroidTest" = { heavy = false }
+"./gradlew -q :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew -q connectedAndroidTest" = { heavy = false }
+"./gradlew -q :app:connectedAndroidTest" = { heavy = false }
+"./gradlew -q connectedCheck" = { heavy = false }
+"./gradlew -q :app:connectedCheck" = { heavy = false }
+"./gradlew -q generateBaselineProfile" = { heavy = false }
+"./gradlew -q :app:generateBaselineProfile" = { heavy = false }
+"./gradlew -q uninstallAll" = { heavy = false }
+"./gradlew -q :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew -q assembleDebug installDebug" = { heavy = false }
+"./gradlew -q :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew -q :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew -q :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --quiet installDebug" = { heavy = false }
+"./gradlew --quiet :app:installDebug" = { heavy = false }
+"./gradlew --quiet uninstallDebug" = { heavy = false }
+"./gradlew --quiet :app:uninstallDebug" = { heavy = false }
+"./gradlew --quiet installRelease" = { heavy = false }
+"./gradlew --quiet :app:installRelease" = { heavy = false }
+"./gradlew --quiet uninstallRelease" = { heavy = false }
+"./gradlew --quiet :app:uninstallRelease" = { heavy = false }
+"./gradlew --quiet connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --quiet :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --quiet connectedAndroidTest" = { heavy = false }
+"./gradlew --quiet :app:connectedAndroidTest" = { heavy = false }
+"./gradlew --quiet connectedCheck" = { heavy = false }
+"./gradlew --quiet :app:connectedCheck" = { heavy = false }
+"./gradlew --quiet generateBaselineProfile" = { heavy = false }
+"./gradlew --quiet :app:generateBaselineProfile" = { heavy = false }
+"./gradlew --quiet uninstallAll" = { heavy = false }
+"./gradlew --quiet :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew --quiet assembleDebug installDebug" = { heavy = false }
+"./gradlew --quiet :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew --quiet :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew --quiet :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --console=plain installDebug" = { heavy = false }
+"./gradlew --console=plain :app:installDebug" = { heavy = false }
+"./gradlew --console=plain uninstallDebug" = { heavy = false }
+"./gradlew --console=plain :app:uninstallDebug" = { heavy = false }
+"./gradlew --console=plain installRelease" = { heavy = false }
+"./gradlew --console=plain :app:installRelease" = { heavy = false }
+"./gradlew --console=plain uninstallRelease" = { heavy = false }
+"./gradlew --console=plain :app:uninstallRelease" = { heavy = false }
+"./gradlew --console=plain connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --console=plain :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --console=plain connectedAndroidTest" = { heavy = false }
+"./gradlew --console=plain :app:connectedAndroidTest" = { heavy = false }
+"./gradlew --console=plain connectedCheck" = { heavy = false }
+"./gradlew --console=plain :app:connectedCheck" = { heavy = false }
+"./gradlew --console=plain generateBaselineProfile" = { heavy = false }
+"./gradlew --console=plain :app:generateBaselineProfile" = { heavy = false }
+"./gradlew --console=plain uninstallAll" = { heavy = false }
+"./gradlew --console=plain :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew --console=plain assembleDebug installDebug" = { heavy = false }
+"./gradlew --console=plain :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew --console=plain :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew --console=plain :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --continue installDebug" = { heavy = false }
+"./gradlew --continue :app:installDebug" = { heavy = false }
+"./gradlew --continue uninstallDebug" = { heavy = false }
+"./gradlew --continue :app:uninstallDebug" = { heavy = false }
+"./gradlew --continue installRelease" = { heavy = false }
+"./gradlew --continue :app:installRelease" = { heavy = false }
+"./gradlew --continue uninstallRelease" = { heavy = false }
+"./gradlew --continue :app:uninstallRelease" = { heavy = false }
+"./gradlew --continue connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --continue :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --continue connectedAndroidTest" = { heavy = false }
+"./gradlew --continue :app:connectedAndroidTest" = { heavy = false }
+"./gradlew --continue connectedCheck" = { heavy = false }
+"./gradlew --continue :app:connectedCheck" = { heavy = false }
+"./gradlew --continue generateBaselineProfile" = { heavy = false }
+"./gradlew --continue :app:generateBaselineProfile" = { heavy = false }
+"./gradlew --continue uninstallAll" = { heavy = false }
+"./gradlew --continue :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew --continue assembleDebug installDebug" = { heavy = false }
+"./gradlew --continue :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew --continue :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew --continue :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --stacktrace installDebug" = { heavy = false }
+"./gradlew --stacktrace :app:installDebug" = { heavy = false }
+"./gradlew --stacktrace uninstallDebug" = { heavy = false }
+"./gradlew --stacktrace :app:uninstallDebug" = { heavy = false }
+"./gradlew --stacktrace installRelease" = { heavy = false }
+"./gradlew --stacktrace :app:installRelease" = { heavy = false }
+"./gradlew --stacktrace uninstallRelease" = { heavy = false }
+"./gradlew --stacktrace :app:uninstallRelease" = { heavy = false }
+"./gradlew --stacktrace connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --stacktrace :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --stacktrace connectedAndroidTest" = { heavy = false }
+"./gradlew --stacktrace :app:connectedAndroidTest" = { heavy = false }
+"./gradlew --stacktrace connectedCheck" = { heavy = false }
+"./gradlew --stacktrace :app:connectedCheck" = { heavy = false }
+"./gradlew --stacktrace generateBaselineProfile" = { heavy = false }
+"./gradlew --stacktrace :app:generateBaselineProfile" = { heavy = false }
+"./gradlew --stacktrace uninstallAll" = { heavy = false }
+"./gradlew --stacktrace :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew --stacktrace assembleDebug installDebug" = { heavy = false }
+"./gradlew --stacktrace :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew --stacktrace :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew --stacktrace :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --info installDebug" = { heavy = false }
+"./gradlew --info :app:installDebug" = { heavy = false }
+"./gradlew --info uninstallDebug" = { heavy = false }
+"./gradlew --info :app:uninstallDebug" = { heavy = false }
+"./gradlew --info installRelease" = { heavy = false }
+"./gradlew --info :app:installRelease" = { heavy = false }
+"./gradlew --info uninstallRelease" = { heavy = false }
+"./gradlew --info :app:uninstallRelease" = { heavy = false }
+"./gradlew --info connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --info :app:connectedDebugAndroidTest" = { heavy = false }
+"./gradlew --info connectedAndroidTest" = { heavy = false }
+"./gradlew --info :app:connectedAndroidTest" = { heavy = false }
+"./gradlew --info connectedCheck" = { heavy = false }
+"./gradlew --info :app:connectedCheck" = { heavy = false }
+"./gradlew --info generateBaselineProfile" = { heavy = false }
+"./gradlew --info :app:generateBaselineProfile" = { heavy = false }
+"./gradlew --info uninstallAll" = { heavy = false }
+"./gradlew --info :app:assembleDebug :app:installDebug" = { heavy = false }
+"./gradlew --info assembleDebug installDebug" = { heavy = false }
+"./gradlew --info :app:generateReleaseBaselineProfile" = { heavy = false }
+"./gradlew --info :baselineprofile:connectedBenchmarkReleaseAndroidTest" = { heavy = false }
+"./gradlew --info :baselineprofile:connectedNonMinifiedReleaseAndroidTest" = { heavy = false }
+"./gradlew --stop" = { heavy = false }
+"./gradlew --status" = { heavy = false }
+"./gradlew --version" = { heavy = false }
+
+[setup]
+shared = ["android-sdk"]
