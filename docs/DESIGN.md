@@ -272,7 +272,8 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - A track's ⋮ "Remove from playlist" (outside edit mode) hides the row at once and shows "Removed <title>" with Undo (§5.7). The server write waits until the snackbar has gone, so Undo sends nothing; a newer removal takes down the snackbar of the one before, as in the queue (§4.8). Starting edit mode takes the Undo away too, so the removal is written before the new order. Delete asks first, then shows "Deleted <name>" once the screen has closed.
 
 ### 4.6 Search
-- Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear. It auto-focuses when the tab is opened.
+- Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear.
+- Keyboard: switching to the tab with an empty query focuses the field, which opens the keyboard. Switching to it with a query in place, or coming back from a screen opened in Search, doesn't. The keyboard's Search action, scrolling the results by hand, and opening or playing a result all close the keyboard. However the keyboard closes, the field loses focus, and the navigation bar and mini player return (§3). Tapping the field brings the keyboard back.
 - Empty query: recent searches (rows with a history icon (Lucide `rotate-ccw-clock`), swipe to delete), then "Browse genres" pills.
 - Results: `search3`, debounced 300ms. While offline, search Room FTS and show an "Offline results" chip.
   - Filter chips: All · Songs · Albums · Artists · Playlists.

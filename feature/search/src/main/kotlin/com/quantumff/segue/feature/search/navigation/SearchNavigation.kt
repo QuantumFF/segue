@@ -9,12 +9,19 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object SearchRoute
 
+/**
+ * @param focusOnArrival the user has just switched to the Search tab, read where it is used so a
+ *   switch recomposes this screen alone. The field takes focus if the query is empty.
+ * @param onArrivalHandle the screen has acted on [focusOnArrival]: clear it.
+ */
 fun NavGraphBuilder.searchScreen(
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    focusOnArrival: () -> Boolean,
+    onArrivalHandle: () -> Unit,
 ) {
     composable<SearchRoute> {
         ScreenBackground {
@@ -24,6 +31,8 @@ fun NavGraphBuilder.searchScreen(
                 onGenreClick = onGenreClick,
                 onAddToPlaylist = onAddToPlaylist,
                 onPlaylistClick = onPlaylistClick,
+                focusOnArrival = focusOnArrival(),
+                onArrivalHandle = onArrivalHandle,
             )
         }
     }

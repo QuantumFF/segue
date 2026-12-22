@@ -16,12 +16,16 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -152,6 +156,77 @@ class SegueAppShellTest {
         compose.onNodeWithText("Open a sample artist").assertExists()
         compose.onNodeWithText("Library asked to show Genres").assertExists()
         tab("Library").assertIsSelected()
+    }
+
+    private fun searchField(): SemanticsNodeInteraction = compose.onNode(hasSetTextAction())
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    @Test
+    fun `every switch to Search with an empty query focuses the field`() {
+        setShell(ShellLayout.Compact)
+
+        tab("Search").performClick()
+        searchField().assertIsFocused()
+
+        tab("Home").performClick()
+        tab("Search").performClick()
+        searchField().assertIsFocused()
+    }
+
+    @Test
+    fun `back from a screen opened in Search leaves the field unfocused`() {
+        setShell(ShellLayout.Compact)
+        tab("Search").performClick()
+        compose.onNodeWithText("Open a sample album from Search").performClick()
+        assertShown("Album sample-album")
+
+        back()
+
+        searchField().assertIsNotFocused()
+    }
+
+    @Test
+    fun `restoring the app on Search leaves the field unfocused`() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            SegueTheme {
+                TestShell(rememberSegueAppState(shellLayout = ShellLayout.Compact), testPlayer, snackbars)
+            }
+        }
+        tab("Search").performClick()
+        searchField().assertIsFocused()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        searchField().assertIsNotFocused()
+    }
+
+    @Test
+    fun `back to Search leaves the field unfocused after a switch landed on the screen above it`() {
+        setShell(ShellLayout.Compact)
+        tab("Search").performClick()
+        compose.onNodeWithText("Open a sample album from Search").performClick()
+        tab("Home").performClick()
+        tab("Search").performClick()
+        assertShown("Album sample-album")
+
+        back()
+
+        searchField().assertIsNotFocused()
+    }
+
+    @Test
+    fun `reselecting Search from a screen opened in it leaves the field unfocused`() {
+        setShell(ShellLayout.Compact)
+        tab("Search").performClick()
+        compose.onNodeWithText("Open a sample album from Search").performClick()
+
+        tab("Search").performClick()
+
+        searchField().assertIsNotFocused()
     }
 
     @Test
