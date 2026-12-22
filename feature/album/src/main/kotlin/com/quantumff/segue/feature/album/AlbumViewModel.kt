@@ -204,6 +204,10 @@ class AlbumViewModel @Inject constructor(
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) =
         menuAction { mediaActions.song(song, action, host) }
 
+    /** The multi-selection's toolbar or ⋮ menu, on [songs] in the order they were picked. */
+    fun onSelectionAction(songs: List<Song>, action: MediaAction, host: MediaActionHost) =
+        menuAction { mediaActions.songs(songs, action, host) }
+
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
     fun onSongSwipe(song: Song, placement: QueuePlacement) {
         viewModelScope.launch { mediaActions.swipeSong(song, placement) }

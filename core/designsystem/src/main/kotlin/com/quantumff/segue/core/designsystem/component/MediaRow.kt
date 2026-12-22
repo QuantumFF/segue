@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +34,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 
 /**
  * A 64-tall list row with 48 art: albums in list view, artists (circular art), playlists
- * (DESIGN.md §4.2). The row is the touch target; a row that isn't [enabled] is dimmed and ignores taps.
+ * (DESIGN.md §4.2). It grows with large text. The row is the touch target; a row that isn't [enabled] is dimmed and ignores taps.
  */
 @Composable
 fun MediaRow(
@@ -48,7 +48,7 @@ fun MediaRow(
     artShape: Shape = SegueShapes.sm,
     placeholderIcon: ImageVector = SegueIcons.Disc3,
     download: DownloadBadgeState? = null,
-    selected: Boolean = false,
+    selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
 ) {
@@ -56,10 +56,12 @@ fun MediaRow(
         modifier = modifier
             .alpha(if (enabled) 1f else SegueAlpha.DISABLED)
             .fillMaxWidth()
-            .height(SegueSizes.mediaRow)
-            .selectedRow(selected)
+            .heightIn(min = SegueSizes.mediaRow)
+            .selectableRow(selection)
             .rowClickable(enabled = enabled, onClick, onLongClick, onLongClickLabel)
-            .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs),
+            .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs)
+            // Only shows once large text fills the row.
+            .padding(vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -70,7 +72,7 @@ fun MediaRow(
                 placeholderIcon = placeholderIcon,
                 modifier = Modifier.size(SegueSizes.mediaRowArt),
             )
-            if (selected) SelectedArtOverlay(shape = artShape, modifier = Modifier.matchParentSize())
+            SelectionArtOverlay(selection, artShape, Modifier.matchParentSize())
         }
         Spacer(Modifier.width(SegueSpacing.md))
         Column(Modifier.weight(1f)) {
@@ -126,7 +128,7 @@ private fun MediaRowPreview() {
                 subtitle = PreviewData.album.subtitle,
                 coverArtId = null,
                 onClick = {},
-                selected = true,
+                selection = SelectionState.Selected,
             )
             MediaRow(
                 title = PreviewData.artist.name,

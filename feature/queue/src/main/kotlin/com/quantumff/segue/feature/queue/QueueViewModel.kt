@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,6 +39,10 @@ data class QueueUiState(
     /** The current track's row key, for highlighting and scrolling to it. */
     val currentKey: String? = null,
     val trackCount: Int = 0,
+    /** The current track's place in the queue, counted from 1; 0 without one. */
+    val currentPlace: Int = 0,
+    /** How long the whole queue plays at normal speed. */
+    val totalMillis: Long = 0,
     /** A newer queue saved by another device: the "Continue from" banner. */
     val remoteOffer: RemoteQueueOffer? = null,
     /** True until the player state first arrives, so the empty state does not flash. */
@@ -70,7 +76,19 @@ class QueueViewModel @Inject constructor(
         state.toUiState(local)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), QueueUiState())
 
-    fun skipTo(track: QueueListItem.Track) = playback.skipTo(track.position)
+    /** When the queue ends, as epoch millis; null while paused or repeating. */
+    val endsAtMillis: StateFlow<Long?> = player.tickingState
+        .map { it.queueEndsAt(System.currentTimeMillis()) }
+        .distinctUntilChanged(::isSameEnd)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+
+    /** How far into the current song playback is, from 0 to 1. Ticks, so read it only where it is drawn. */
+    val progress: StateFlow<Float> = player.tickingState
+        .map { it.currentProgress() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 0f)
+
+    /** Plays [track] from its start, also when paused. */
+    fun playItem(track: QueueListItem.Track) = playback.playItem(track.position)
 
     fun move(move: QueueMove) = playback.move(move.from, move.to)
 
@@ -165,6 +183,8 @@ class QueueViewModel @Inject constructor(
             items = items,
             currentKey = items.firstOrNull { it is QueueListItem.Track && it.row.isCurrent }?.key,
             trackCount = queue.size,
+            currentPlace = currentQueueIndex + 1,
+            totalMillis = queue.sumOf { it.durationMillis },
             remoteOffer = remoteQueue,
             isLoading = false,
             transfer = local.transfer,

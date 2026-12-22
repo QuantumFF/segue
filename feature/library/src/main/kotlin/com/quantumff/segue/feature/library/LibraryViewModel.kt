@@ -111,15 +111,21 @@ sealed interface LibraryItem {
 sealed interface LibrarySelection {
     val ids: ImmutableSet<String>
 
+    /** Whether every pick is a favorite, so the toolbar's heart removes them instead. */
+    val allFavorites: Boolean
+
     data class Albums(val albums: PersistentList<Album>) : LibrarySelection {
+        override val allFavorites: Boolean get() = albums.all { it.isStarred }
         override val ids: ImmutableSet<String> = albums.map { it.id }.toImmutableSet()
     }
 
     data class Artists(val artists: PersistentList<Artist>) : LibrarySelection {
+        override val allFavorites: Boolean get() = artists.all { it.isStarred }
         override val ids: ImmutableSet<String> = artists.map { it.id }.toImmutableSet()
     }
 
     data class Songs(val songs: PersistentList<Song>) : LibrarySelection {
+        override val allFavorites: Boolean get() = songs.all { it.isStarred }
         override val ids: ImmutableSet<String> = songs.map { it.id }.toImmutableSet()
     }
 

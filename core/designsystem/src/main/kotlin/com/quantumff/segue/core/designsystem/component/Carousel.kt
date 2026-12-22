@@ -37,8 +37,9 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import kotlinx.collections.immutable.ImmutableList
 
 /**
- * Horizontal carousel (DESIGN.md §4.1): a `LazyRow` with content padding 16, spacing 12, snap
- * fling, and an optional trailing "See all" tile the size of one item.
+ * Horizontal carousel (DESIGN.md §4.1): a `LazyRow` with the screen's side margin
+ * ([horizontalPadding], see [screenMargin]) as content padding, spacing 12, snap fling, and an
+ * optional trailing "See all" tile the size of one item.
  */
 @Composable
 fun <T : Any> HorizontalCarousel(
@@ -48,13 +49,14 @@ fun <T : Any> HorizontalCarousel(
     modifier: Modifier = Modifier,
     onSeeAllClick: (() -> Unit)? = null,
     contentType: String = "carouselItem",
+    horizontalPadding: Dp = SegueSpacing.screenMarginCompact,
     itemContent: @Composable (T) -> Unit,
 ) {
     val state = rememberLazyListState()
     LazyRow(
         state = state,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = SegueSpacing.lg),
+        contentPadding = PaddingValues(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
         flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
     ) {
@@ -77,15 +79,17 @@ fun AlbumCarouselSection(
     onAlbumLongClick: ((AlbumCardState) -> Unit)? = null,
     onSeeAllClick: (() -> Unit)? = null,
     cardWidth: Dp = SegueSizes.albumCard,
+    horizontalPadding: Dp = SegueSpacing.screenMarginCompact,
 ) {
     Column(modifier) {
-        SectionHeader(title = title, onSeeAllClick = onSeeAllClick)
+        SectionHeader(title = title, onSeeAllClick = onSeeAllClick, horizontalPadding = horizontalPadding)
         HorizontalCarousel(
             items = albums,
             key = { it.id },
             itemWidth = cardWidth,
             onSeeAllClick = onSeeAllClick,
             contentType = "albumCard",
+            horizontalPadding = horizontalPadding,
         ) { album ->
             AlbumCard(
                 state = album,

@@ -19,14 +19,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.quantumff.segue.core.designsystem.component.SeekLine
 import com.quantumff.segue.core.designsystem.component.SeekLineStyle
-import com.quantumff.segue.core.designsystem.component.overflowingTouchTarget
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -36,12 +35,14 @@ import com.quantumff.segue.core.designsystem.util.formatDuration
 import com.quantumff.segue.feature.nowplaying.R
 
 /**
- * Now Playing seekbar (DESIGN.md §4.7): a [SeekLine] with a 4 tall track (white 24%, active white)
- * and a 12 thumb that grows to 20 while dragging. Below it: elapsed time, the [quality] pill, and
- * the total (tap to switch to remaining). Tap or drag to seek; the line and the toggle are 48 tall
- * to touch while keeping their slots, and the line wins where the two overlap.
+ * Now Playing seekbar (DESIGN.md §4.7): a [SeekLine] with an 8 tall track (white 24%, active white)
+ * and a thumb only while dragging. Below it: elapsed time, the [quality] pill, and the total (tap to
+ * switch to remaining). Tap or drag to seek; the line and the toggle are 48 tall to touch while
+ * keeping their slots. The toggle's target hangs below the times, so the caller leaves
+ * [SEEKBAR_TIMES_OVERHANG] clear of other controls there.
  *
  * @param positionMillis read inside this composable only.
+ * @param onDrag the time dragged to, in millis, while dragging; null when the drag ends.
  */
 @Composable
 internal fun NowPlayingSeekbar(
@@ -51,6 +52,7 @@ internal fun NowPlayingSeekbar(
     quality: String?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onDrag: (Long?) -> Unit = {},
 ) {
     // The drag position as a fraction, or null when not dragging: the times follow the drag.
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -63,9 +65,10 @@ internal fun NowPlayingSeekbar(
             isPlaying = isPlaying,
             onSeek = onSeek,
             style = SeekLineStyle.nowPlaying(active = active, inactive = active.copy(alpha = TRACK_ALPHA)),
-            onDrag = { dragFraction = it },
-            // Above the times, so the line's touch strip wins where the toggle's target reaches into it.
-            modifier = Modifier.zIndex(1f),
+            onDrag = { fraction ->
+                dragFraction = fraction
+                onDrag(fraction?.let { (it * durationMillis).toLong() })
+            },
         )
         SeekbarTimes(
             positionMillis = { dragFraction?.let { (it * durationMillis).toLong() } ?: latestPosition() },
@@ -101,20 +104,28 @@ private fun SeekbarTimes(positionMillis: () -> Long, durationMillis: Long, quali
             if (showRemaining) R.string.feature_nowplaying_show_total else R.string.feature_nowplaying_show_remaining,
         )
         // At least 48 wide, growing leftwards (the digits stay at the end), and 48 tall to touch
-        // without growing the row, overlapping the seek line above (which wins) and the controls below.
+        // without growing the row.
         TimeText(
             millis = { if (showRemaining) positionMillis() - durationMillis else durationMillis },
             textAlign = TextAlign.End,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .widthIn(min = SegueSizes.touchTarget)
-                .overflowingTouchTarget(
-                    Modifier.clickable(onClickLabel = toggleLabel, role = Role.Button) {
-                        showRemaining = !showRemaining
-                    },
-                ),
+                .targetBelow()
+                .clickable(onClickLabel = toggleLabel, role = Role.Button) { showRemaining = !showRemaining },
         )
     }
+}
+
+/**
+ * Makes what follows at least 48 tall while it keeps its own height in the layout, the rest hanging
+ * below it. Centered on the text, the target would reach into the seek line's.
+ */
+private fun Modifier.targetBelow(): Modifier = layout { measurable, constraints ->
+    val height = measurable.minIntrinsicHeight(constraints.maxWidth)
+    val target = SegueSizes.touchTarget.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minHeight = target, maxHeight = maxOf(height, target)))
+    layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
 /**
@@ -134,6 +145,9 @@ private fun TimeText(millis: () -> Long, modifier: Modifier = Modifier, textAlig
         modifier = modifier.padding(vertical = SegueSpacing.xs),
     )
 }
+
+/** How far the time toggle's 48 target hangs below the 24 tall times. */
+internal val SEEKBAR_TIMES_OVERHANG = 24.dp
 
 private val PILL_MAX_WIDTH = 160.dp
 private const val TRACK_ALPHA = 0.24f

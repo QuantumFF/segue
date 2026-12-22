@@ -181,11 +181,11 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs, index), source = queueSource()) }
     }
 
-    /** The hero's "Shuffle albums": the floating Shuffle pill's tap. */
+    /** The hero's "Shuffle albums". */
     fun shuffleAlbums() = playAlbums(AlbumOrder.Shuffled, QueuePlacement.Replace)
 
     /**
-     * "Play albums" or "Shuffle albums" of the artist's albums, in the order the page shows them:
+     * "Play albums" (the ⋮ menu's) or "Shuffle albums" of the artist's albums, in the order the page shows them:
      * their own albums newest first, then the ones they appear on.
      */
     fun playAlbums(order: AlbumOrder, placement: QueuePlacement) {
@@ -204,8 +204,9 @@ class ArtistViewModel @Inject constructor(
         artistRepository.artist(artistId).first()?.let { QueueSource.Artist(it.id, it.name) } ?: QueueSource.Unknown
 
     /**
-     * The artist's ⋮ menu ([MediaActionHandler]). Its Play and Shuffle are prepared as the hero's
-     * buttons are, and are ignored while another play is being prepared.
+     * The artist's ⋮ menu and the hero's Play next and Add to queue pills ([MediaActionHandler]), which
+     * all take the songs Play plays. Those that queue them are prepared as the hero's Play and Shuffle
+     * are, and are ignored while another play is being prepared.
      */
     fun onArtistAction(action: MediaAction, host: MediaActionHost) {
         val artist = (uiState.value as? ArtistUiState.Success)?.artist ?: return
@@ -213,6 +214,8 @@ class ArtistViewModel @Inject constructor(
         when (action) {
             MediaAction.Play -> preparing(PreparingPlayback.Play, run)
             MediaAction.Shuffle -> preparing(PreparingPlayback.Shuffle, run)
+            MediaAction.PlayNext -> preparing(PreparingPlayback.PlayNext, run)
+            MediaAction.AddToQueue -> preparing(PreparingPlayback.AddToQueue, run)
             else -> viewModelScope.launch { run() }
         }
     }
@@ -220,6 +223,11 @@ class ArtistViewModel @Inject constructor(
     /** A top song's ⋮ menu. */
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
         viewModelScope.launch { mediaActions.song(song, action, host)?.let { message.value = it } }
+    }
+
+    /** The multi-selection's toolbar or ⋮ menu, on top [songs] in the order they were picked. */
+    fun onSelectionAction(songs: List<Song>, action: MediaAction, host: MediaActionHost) {
+        viewModelScope.launch { mediaActions.songs(songs, action, host)?.let { message.value = it } }
     }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
@@ -320,7 +328,7 @@ sealed interface ArtistUiState {
          * songs are available; online, a refresh that could not reach the server leaves the cached artist.
          */
         val offlineStatus: OfflineStatus = OfflineStatus.Online,
-        /** Which of Play, Shuffle or Instant mix is fetching songs, if any. */
+        /** Which of the pills, Shuffle or Instant mix is fetching songs, if any. */
         val preparing: PreparingPlayback = PreparingPlayback.None,
         /** A failed menu, Favorite or Download action, for the snackbar. */
         val message: MediaActionFailure? = null,
@@ -337,12 +345,12 @@ sealed interface ArtistUiState {
         /** This artist's own compilations, newest first. */
         val compilations: ImmutableList<Album> = persistentListOf(),
     ) : ArtistUiState {
-        /** Play, Shuffle or Instant mix is fetching songs: they are disabled until it plays. */
+        /** A pill, Shuffle or Instant mix is fetching songs: they are disabled until it is done. */
         val isPreparingPlayback: Boolean get() = preparing != PreparingPlayback.None
 
         val albumCount: Int get() = maxOf(artist.albumCount, albums.size + epsAndSingles.size + compilations.size)
 
-        /** Whether any album section shows, so the floating Play and Shuffle albums buttons do. */
+        /** Whether any album section shows, so the ⋮ menu can play them. */
         val hasAlbums: Boolean
             get() = albums.isNotEmpty() || epsAndSingles.isNotEmpty() || compilations.isNotEmpty() ||
                 appearsOn.isNotEmpty()
@@ -356,6 +364,8 @@ sealed interface ArtistUiState {
 enum class PreparingPlayback {
     None,
     Play,
+    PlayNext,
+    AddToQueue,
     Shuffle,
     InstantMix,
 }

@@ -26,15 +26,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Songs removed from playlists by their ⋮ "Remove from playlist" (DESIGN.md §4.5). A removal
- * hides its row at once and posts "Removed <title>" with Undo to the app's [Snackbars]. The server
+ * Songs removed from playlists by "Remove from playlist" (DESIGN.md §4.5), in a song's ⋮ or for a
+ * whole multi-selection. A removal hides its rows at once and posts "Removed <title>", or "Removed 3
+ * songs", with one Undo to the app's [Snackbars]. The server
  * write waits until that snackbar is dismissed or times out; Undo cancels it, so nothing reaches
  * the server. The write runs in the app's scope, so it still goes out after the playlist screen
  * has closed. As with the queue (DESIGN.md §4.8), a newer removal takes the earlier one's
  * snackbar down, which writes it.
  *
  * Subsonic removes songs by position, and positions shift as songs are removed. So a removal is
- * held as which copy of which song it is ([SongCopy]), and only turned into a position
+ * held as which copies of which songs they are ([SongCopy]), and only turned into positions
  * against the saved order when its write runs. Writes, and the other changes passed to
  * [afterRemovals], run one at a time in the order they were started.
  */
@@ -58,12 +59,13 @@ class PlaylistRemovals @Inject constructor(
             songs.toEntries().filterNot { entry -> removals.any { it.hides(entry, songs) } }.toImmutableList()
         }
 
-    /** Removes [entry] from [playlistId]'s saved order once its Undo is gone. */
-    fun remove(playlistId: String, entry: PlaylistEntry) {
-        val removal = Removal(ids.incrementAndGet(), playlistId, SongCopy(entry.song.id, entry.copy))
+    /** Removes [entries], one or more, from [playlistId]'s saved order in one write, once their Undo is gone. */
+    fun remove(playlistId: String, entries: List<PlaylistEntry>) {
+        val removal = Removal(ids.incrementAndGet(), playlistId, entries.map { SongCopy(it.song.id, it.copy) })
         removals.update { it + removal }
         undo.post(
-            SnackbarText.of(R.string.feature_playlist_removed, entry.song.title),
+            entries.singleOrNull()?.let { SnackbarText.of(R.string.feature_playlist_removed, it.song.title) }
+                ?: SnackbarText.plural(R.plurals.feature_playlist_removed_songs, entries.size, entries.size),
             SnackbarAction.undo(onDismiss = { write(removal.id) }) { drop(removal) },
             about = removal,
         )
@@ -82,24 +84,25 @@ class PlaylistRemovals @Inject constructor(
     }
 
     /**
-     * Writes removal [id], turning it into a position in the saved order as it is now. Undispatched,
+     * Writes removal [id], turning it into positions in the saved order as it is now. Undispatched,
      * so it queues for [writes] before the caller's next change does.
      */
     private fun write(id: Long) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         writes.withLock {
             val removal = removals.value.firstOrNull { it.id == id } ?: return@withLock
             val songs = repository.playlistSongs(removal.playlistId).first()
-            val position = removal.song.positionIn(songs.map { it.id })
-            if (position < 0) {
+            val songIds = songs.map { it.id }
+            val positions = removal.songs.map { it.positionIn(songIds) }.filter { it >= 0 }
+            if (positions.isEmpty()) {
                 drop(removal)
                 return@withLock
             }
-            if (remoteOutcome { repository.removeSongs(removal.playlistId, listOf(position)) }.isFailure) {
+            if (remoteOutcome { repository.removeSongs(removal.playlistId, positions) }.isFailure) {
                 drop(removal)
                 snackbars.post(SnackbarText.of(R.string.feature_playlist_error_generic))
                 return@withLock
             }
-            written(removal, copiesBefore = songs.count { it.id == removal.song.songId })
+            written(removal, songsBefore = songIds)
         }
         delay(SETTLE_MS)
         removals.value.firstOrNull { it.id == id }?.let(::drop)
@@ -109,32 +112,41 @@ class PlaylistRemovals @Inject constructor(
 
     /**
      * [removal] reached the server, and the saved order no longer has it, or soon will not: its
-     * song's later copies move up one. It keeps hiding its row until the saved order catches up,
-     * for at most [SETTLE_MS].
+     * songs' later copies move up. It keeps hiding its rows until the saved order catches up, for at
+     * most [SETTLE_MS].
      */
-    private fun written(removal: Removal, copiesBefore: Int) = removals.update { all ->
+    private fun written(removal: Removal, songsBefore: List<String>) = removals.update { all ->
         all.map {
             when {
-                it.id == removal.id -> it.copy(copiesBefore = copiesBefore)
-                it.playlistId == removal.playlistId -> it.copy(song = it.song.afterRemovalOf(removal.song))
+                it.id == removal.id -> it.copy(songsBefore = songsBefore)
+
+                it.playlistId == removal.playlistId -> it.copy(
+                    songs = it.songs.map { s ->
+                        s.afterRemovalOf(removal.songs)
+                    },
+                )
+
                 else -> it
             }
         }
     }
 
     /**
-     * One removed row: [song] in [playlistId]. [copiesBefore] is set once it is written: how many
-     * copies of the song the saved order had before.
+     * Rows removed together: [songs] in [playlistId]. [songsBefore] is set once they are written: the
+     * saved order's song ids before.
      */
     private data class Removal(
         val id: Long,
         val playlistId: String,
-        val song: SongCopy,
-        val copiesBefore: Int? = null,
+        val songs: List<SongCopy>,
+        val songsBefore: List<String>? = null,
     ) {
-        /** Whether this hides [entry] of [songs]; once written, only until [songs] no longer lists it. */
-        fun hides(entry: PlaylistEntry, songs: List<Song>): Boolean = song.isOf(entry) &&
-            (copiesBefore == null || songs.count { it.id == song.songId } == copiesBefore)
+        /** Whether this hides [entry] of [saved]; once written, only until [saved] no longer lists it. */
+        fun hides(entry: PlaylistEntry, saved: List<Song>): Boolean = songs.any { it.isOf(entry) } &&
+            (
+                songsBefore == null ||
+                    saved.count { it.id == entry.song.id } == songsBefore.count { it == entry.song.id }
+                )
     }
 
     private companion object {

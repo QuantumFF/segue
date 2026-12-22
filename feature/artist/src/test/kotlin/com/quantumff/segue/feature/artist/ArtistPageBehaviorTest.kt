@@ -10,42 +10,57 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasScrollToKeyAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtonsInset
+import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarInset
 import com.quantumff.segue.core.designsystem.component.LocalShellSnackbarLift
 import com.quantumff.segue.core.designsystem.component.ShellSnackbarLift
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.MediaActionFailure
+import com.quantumff.segue.core.model.QueuePlacement
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
  * The artist page's own behaviors (DESIGN.md §4.4): Play and Shuffle wait while a play resolves, with
- * a spinner on the tapped one; About offers More only for a biography that does not fit; and
- * snackbars clear the floating Play / Shuffle albums buttons.
+ * a spinner on the tapped one; About offers More only for a biography that does not fit; the ⋮ plays the
+ * albums; and snackbars clear the selection toolbar.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h914dp-xhdpi")
 class ArtistPageBehaviorTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val albumPlays = mutableListOf<Pair<AlbumOrder, QueuePlacement>>()
     private val spinner = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
     @Test
     fun `while Shuffle resolves, Play and Shuffle are disabled and only Shuffle spins`() {
         show(PreviewArtistState.copy(preparing = PreparingPlayback.Shuffle))
 
-        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
+        listOf("Play", "Play next", "Add to queue").forEach {
+            compose.onNodeWithContentDescription(it).assertIsNotEnabled()
+        }
         compose.onNodeWithContentDescription("Shuffle").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Instant mix").assertIsNotEnabled()
         compose.onAllNodes(spinner, useUnmergedTree = true).assertCountEquals(1)
@@ -61,6 +76,27 @@ class ArtistPageBehaviorTest {
         compose.onAllNodes(spinner, useUnmergedTree = true).assertCountEquals(1)
         compose.onNode(hasContentDescription("Play") and hasAnyDescendant(spinner), useUnmergedTree = true)
             .assertExists()
+    }
+
+    @Test
+    fun `while Play next resolves, its pill spins and Play waits`() {
+        show(PreviewArtistState.copy(preparing = PreparingPlayback.PlayNext))
+
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
+        compose.onAllNodes(spinner, useUnmergedTree = true).assertCountEquals(1)
+        compose.onNode(hasContentDescription("Play next") and hasAnyDescendant(spinner), useUnmergedTree = true)
+            .assertExists()
+    }
+
+    @Test
+    fun `a long-press on a top song selects it`() {
+        show(PreviewArtistState)
+
+        selectCreep()
+
+        compose.onNodeWithContentDescription("1 selected").assertExists()
+        compose.onNodeWithContentDescription("Clear selection").performClick()
+        compose.onNodeWithContentDescription("1 selected").assertDoesNotExist()
     }
 
     @Test
@@ -91,43 +127,62 @@ class ArtistPageBehaviorTest {
     }
 
     @Test
-    fun `snackbars sit above the floating Play and Shuffle albums buttons`() {
+    fun `the app's snackbars rise above the selection toolbar while selecting`() {
+        val shellLift = ShellSnackbarLift()
+        show(PreviewArtistState, shellLift)
+        assertThat(shellLift.bottom).isEqualTo(0.dp)
+
+        selectCreep()
+
+        // Queue, download and playback feedback shows in the shell's host, outside the page.
+        compose.runOnIdle { assertThat(shellLift.bottom).isEqualTo(FloatingSelectionToolbarInset) }
+    }
+
+    @Test
+    fun `Play albums in the menu plays or queues the page's albums in order`() {
+        show(PreviewArtistState)
+
+        listOf("Play", "Play next", "Add to queue").forEach { label ->
+            compose.onAllNodesWithContentDescription("More options").onLast().performClick()
+            compose.onNodeWithText("Play albums").performClick()
+            compose.onNodeWithText(label).performClick()
+            compose.waitForIdle()
+        }
+
+        assertThat(albumPlays).containsExactly(
+            AlbumOrder.InOrder to QueuePlacement.Replace,
+            AlbumOrder.InOrder to QueuePlacement.Next,
+            AlbumOrder.InOrder to QueuePlacement.End,
+        ).inOrder()
+    }
+
+    @Test
+    fun `an artist without albums has no Play albums`() {
+        show(PreviewArtistState.copy(albums = persistentListOf(), appearsOn = persistentListOf()))
+
+        compose.onAllNodesWithContentDescription("More options").onLast().performClick()
+
+        compose.onNodeWithText("Shuffle").assertExists()
+        compose.onNodeWithText("Play albums").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the page's snackbars keep their usual place`() {
         compose.mainClock.autoAdvance = false
         show(PreviewArtistState.copy(message = MediaActionFailure.FavoriteFailed))
         compose.mainClock.advanceTimeBy(SNACKBAR_SETTLE_MS)
 
         val snackbar = compose.onNodeWithText("Couldn't update favorite", substring = true)
             .getUnclippedBoundsInRoot()
-        val buttons = compose.onNodeWithContentDescription("Play albums").getUnclippedBoundsInRoot()
-        assertThat(snackbar.bottom.value).isAtMost(buttons.top.value)
-    }
-
-    @Test
-    fun `the app's snackbars rise above the floating Play and Shuffle albums buttons too`() {
-        val shellLift = ShellSnackbarLift()
-
-        show(PreviewArtistState, shellLift)
-
-        // Queue, download and playback feedback shows in the shell's host, outside the page.
-        assertThat(shellLift.bottom).isEqualTo(FloatingAlbumPlayButtonsInset)
-    }
-
-    @Test
-    fun `without albums the snackbars keep their usual place`() {
-        compose.mainClock.autoAdvance = false
-        show(
-            PreviewArtistState.copy(
-                albums = persistentListOf(),
-                appearsOn = persistentListOf(),
-                message = MediaActionFailure.FavoriteFailed,
-            ),
-        )
-        compose.mainClock.advanceTimeBy(SNACKBAR_SETTLE_MS)
-
-        val snackbar = compose.onNodeWithText("Couldn't update favorite", substring = true)
-            .getUnclippedBoundsInRoot()
         val root = compose.onRoot().getUnclippedBoundsInRoot()
         assertThat(root.bottom.value - snackbar.bottom.value).isLessThan(SNACKBAR_USUAL_GAP_MAX_DP)
+    }
+
+    private fun selectCreep() {
+        compose.onNode(
+            hasScrollToKeyAction() and hasAnyDescendant(hasText("Top songs")),
+        ).performScrollToNode(hasText("Creep"))
+        compose.onNodeWithText("Creep").performTouchInput { longClick() }
     }
 
     /** The page as the app shell shows it, which lifts its own snackbars by [shellLift]. */
@@ -148,6 +203,7 @@ class ArtistPageBehaviorTest {
                         onToggleStar = {},
                         onRetry = {},
                         onMessageDismiss = {},
+                        onPlayAlbums = { order, placement -> albumPlays += order to placement },
                     )
                 }
             }
@@ -157,7 +213,7 @@ class ArtistPageBehaviorTest {
     private companion object {
         const val SNACKBAR_SETTLE_MS = 1_000L
 
-        /** The host's own gap and the snackbar's inner padding, but not the buttons' inset. */
+        /** The host's own gap and the snackbar's inner padding, but not the toolbar's inset. */
         const val SNACKBAR_USUAL_GAP_MAX_DP = 40f
     }
 }

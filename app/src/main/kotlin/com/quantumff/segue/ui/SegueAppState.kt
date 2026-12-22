@@ -112,8 +112,18 @@ class SegueAppState(
      */
     fun openNowPlaying(start: NowPlayingStart = NowPlayingStart.Default) {
         if (isNowPlayingOpen) return
+        prepareNowPlaying(start)
+        nowPlayingOpenState.value = true
+    }
+
+    /** The mini player starts pulling Now Playing open: it shows as [start] asks, but isn't open yet. */
+    fun prepareNowPlaying(start: NowPlayingStart = NowPlayingStart.Default) {
         nowPlayingStart = start
         nowPlayingOpeningState.intValue++
+    }
+
+    /** The pull that [prepareNowPlaying] started went far enough. */
+    fun finishOpeningNowPlaying() {
         nowPlayingOpenState.value = true
     }
 

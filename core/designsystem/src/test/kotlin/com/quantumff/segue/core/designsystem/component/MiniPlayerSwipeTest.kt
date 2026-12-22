@@ -41,6 +41,25 @@ class MiniPlayerSwipeTest {
     val compose = createComposeRule()
 
     private val done = mutableListOf<String>()
+    private val pull = object : MiniPlayerPull {
+        var upPx = 0f
+
+        override fun start() {
+            done += "pull"
+        }
+
+        override fun dragBy(upPx: Float) {
+            this.upPx += upPx
+        }
+
+        override fun release(upPxPerSecond: Float) {
+            done += "release"
+        }
+
+        override fun cancel() {
+            done += "cancel"
+        }
+    }
     private val haptics = mutableListOf<HapticFeedbackType>()
     private val track = PreviewData.miniPlayer
 
@@ -72,6 +91,7 @@ class MiniPlayerSwipeTest {
                             onSwipeToPrevious = { done += "skip" },
                             onSwipeToNext = { done += "skip" },
                             onStopAndClear = { done += "dismiss" },
+                            pull = pull,
                         )
                     }
                 }
@@ -189,13 +209,25 @@ class MiniPlayerSwipeTest {
     }
 
     @Test
-    fun `an upward drag does nothing, wherever it goes next`() {
+    fun `an upward drag pulls Now Playing open and nothing else, wherever it goes next`() {
         show()
 
         title.drag(down(-25), down(100), right(-300))
         compose.waitForIdle()
 
-        assertThat(done).isEmpty()
+        assertThat(done).containsExactly("pull", "release").inOrder()
+    }
+
+    @Test
+    fun `an upward drag from a button follows the finger without clicking it`() {
+        show()
+
+        compose.onNodeWithContentDescription("Next").drag(down(-200))
+        compose.waitForIdle()
+
+        assertThat(done).containsExactly("pull", "release").inOrder()
+        val slop = 18f * compose.density.density
+        assertThat(pull.upPx).isWithin(slop).of(200f * compose.density.density)
     }
 
     @Test

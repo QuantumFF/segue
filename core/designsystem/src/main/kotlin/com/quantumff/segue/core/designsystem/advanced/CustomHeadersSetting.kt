@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,7 +79,12 @@ internal fun CustomHeadersSetting(
                 enabled = enabled,
             )
         }
-        TextButton(onClick = { onHeadersChange(headers + CustomHeader("", "")) }, enabled = enabled) {
+        TextButton(
+            onClick = { onHeadersChange(headers + CustomHeader("", "")) },
+            enabled = enabled,
+            // Its own padding hangs outside, so the icon lines up with the text above.
+            modifier = Modifier.offset(x = -SegueSpacing.md),
+        ) {
             Icon(SegueIcons.Plus, contentDescription = null, modifier = Modifier.size(SegueSizes.iconSmall))
             Spacer(Modifier.width(SegueSpacing.sm))
             Text(stringResource(R.string.ds_custom_headers_add))

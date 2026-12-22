@@ -17,13 +17,13 @@ import kotlinx.coroutines.flow.stateIn
 
 /** A playlist in the expanded sidebar's list. */
 @Immutable
-data class SidebarPlaylist(val id: String, val name: String)
+data class SidebarPlaylist(val id: String, val name: String, val coverArtId: String?, val songCount: Int)
 
 /** The expanded sidebar's "Playlists" list (DESIGN.md §3), from Room. */
 @HiltViewModel
 class SidebarViewModel @Inject constructor(playlists: PlaylistRepository) : ViewModel() {
     val playlists: StateFlow<ImmutableList<SidebarPlaylist>> = playlists.playlists
-        .map { list -> list.map { SidebarPlaylist(it.id, it.name) }.toImmutableList() }
+        .map { list -> list.map { SidebarPlaylist(it.id, it.name, it.coverArtId, it.songCount) }.toImmutableList() }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), persistentListOf())
 

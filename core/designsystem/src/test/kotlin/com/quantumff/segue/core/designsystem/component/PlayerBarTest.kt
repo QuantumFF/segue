@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.preview.PreviewData
@@ -110,7 +112,17 @@ class PlayerBarTest {
         }
     }
 
-    private fun show() {
+    @Test
+    fun `in a narrow window the buttons at the end keep their size`() {
+        show(width = 840.dp)
+
+        listOf("Lyrics", "Queue", "More options").forEach {
+            compose.onNodeWithContentDescription(it).assertWidthIsEqualTo(48.dp)
+        }
+        compose.onNodeWithContentDescription("Repeat").assertWidthIsEqualTo(48.dp)
+    }
+
+    private fun show(width: Dp = 1280.dp) {
         compose.setContent {
             SegueTheme {
                 PlayerBar(
@@ -133,7 +145,7 @@ class PlayerBarTest {
                         onVolumeChange = {},
                         onSeek = { seeks += it },
                     ),
-                    modifier = Modifier.width(1280.dp),
+                    modifier = Modifier.width(width),
                 )
             }
         }

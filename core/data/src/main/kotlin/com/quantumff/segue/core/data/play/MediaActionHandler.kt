@@ -30,9 +30,9 @@ import kotlinx.coroutines.flow.first
 /**
  * Carries out the context-menu actions [MediaActions] offers, the same on every screen, for one
  * item or a multi-selection: play intents go to [PlayIntents], Favorite stars, Download pins and Remove
- * download unpins, each saying so on [Snackbars], Remove download with Undo. Navigation and the
- * screen's own actions (Rename, Delete, Remove from playlist) go to the [MediaActionHost] the
- * screen passes in.
+ * download unpins, each saying so on [Snackbars], Remove download with Undo, and Info opens the shell's
+ * details sheet ([SongInfoRequests]). Navigation and the screen's own actions (Rename, Delete, Remove
+ * from playlist) go to the [MediaActionHost] the screen passes in.
  *
  * Each call returns once the action is done, with the failure the screen should report, if any.
  * A play intent reports its own failures ([PlayIntents.messages]).
@@ -43,6 +43,7 @@ class MediaActionHandler @Inject constructor(
     private val downloads: DownloadRepository,
     private val stars: StarRatingRepository,
     private val snackbars: Snackbars,
+    private val songInfo: SongInfoRequests,
 ) {
     suspend fun album(album: Album, action: MediaAction, host: MediaActionHost): MediaActionFailure? = when (action) {
         MediaAction.ShuffleArtistAlbums -> album.artistId?.let { artistId ->
@@ -59,6 +60,7 @@ class MediaActionHandler @Inject constructor(
         MediaAction.InstantMix -> done { playIntents.instantMix(InstantMixSeed.OfSong(song)) }
         MediaAction.GoToAlbum -> done { song.albumId?.let(host.onAlbumClick) }
         MediaAction.GoToArtist -> done { song.artistId?.let(host.onArtistClick) }
+        MediaAction.Info -> done { songInfo.open(song.id) }
         else -> common(action, Subject.of(song), host)
     }
 

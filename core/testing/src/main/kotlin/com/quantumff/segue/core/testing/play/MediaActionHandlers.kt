@@ -4,6 +4,7 @@ import com.quantumff.segue.core.data.download.DownloadRepository
 import com.quantumff.segue.core.data.play.MediaActionHandler
 import com.quantumff.segue.core.data.play.PlayIntents
 import com.quantumff.segue.core.data.play.PlayTargetSongs
+import com.quantumff.segue.core.data.play.SongInfoRequests
 import com.quantumff.segue.core.data.repository.AlbumRepository
 import com.quantumff.segue.core.data.repository.ArtistRepository
 import com.quantumff.segue.core.data.repository.PlaylistRepository
@@ -24,4 +25,5 @@ fun mediaActionHandler(
     playlists: PlaylistRepository = FakePlaylistRepository(),
     artists: ArtistRepository = FakeArtistRepository(),
     snackbars: Snackbars = Snackbars(),
-) = MediaActionHandler(playIntents, PlayTargetSongs(albums, playlists, artists), downloads, stars, snackbars)
+    songInfo: SongInfoRequests = SongInfoRequests(),
+) = MediaActionHandler(playIntents, PlayTargetSongs(albums, playlists, artists), downloads, stars, snackbars, songInfo)

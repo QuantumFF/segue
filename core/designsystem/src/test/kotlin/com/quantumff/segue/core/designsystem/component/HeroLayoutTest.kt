@@ -9,7 +9,7 @@ class HeroLayoutTest {
     fun `a portrait phone gets the centered compact hero`() {
         assertThat(heroLayout(width = 360.dp, screenHeight = 640.dp)).isEqualTo(HeroLayout.Compact)
         assertThat(heroLayout(width = 599.dp, screenHeight = 900.dp)).isEqualTo(HeroLayout.Compact)
-        assertThat(heroArtSize(HeroLayout.Compact, circular = false, screenHeight = 640.dp)).isEqualTo(220.dp)
+        assertThat(heroArtSize(HeroLayout.Compact, circular = false, screenHeight = 640.dp)).isEqualTo(200.dp)
     }
 
     @Test
@@ -39,7 +39,7 @@ class HeroLayoutTest {
 
     @Test
     fun `compact and wide heroes keep their art sizes`() {
-        assertThat(heroArtSize(HeroLayout.Compact, circular = false, screenHeight = 640.dp)).isEqualTo(220.dp)
+        assertThat(heroArtSize(HeroLayout.Compact, circular = false, screenHeight = 640.dp)).isEqualTo(200.dp)
         assertThat(heroArtSize(HeroLayout.Wide, circular = false, screenHeight = 800.dp)).isEqualTo(250.dp)
         assertThat(heroArtSize(HeroLayout.Wide, circular = true, screenHeight = 800.dp)).isEqualTo(160.dp)
     }

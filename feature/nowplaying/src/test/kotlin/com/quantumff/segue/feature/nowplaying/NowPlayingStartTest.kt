@@ -45,6 +45,23 @@ class NowPlayingStartTest {
         compose.onNodeWithText("Sleep timer").assertDoesNotExist()
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h568dp-port-xhdpi")
+    fun aShortWindowGivesTheQueueTheCompactHeadersRoom() {
+        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Queue))
+
+        compose.onNodeWithText(QUEUE_BODY).assertIsDisplayed()
+        compose.onNodeWithText("Nude").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h568dp-port-xhdpi")
+    fun aShortWindowKeepsTheCompactHeaderOverLyrics() {
+        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
+
+        compose.onNodeWithText("Nude").assertIsDisplayed()
+    }
+
     private fun setNowPlaying(start: NowPlayingStart) {
         compose.setContent {
             SegueTheme(systemDark = true) {

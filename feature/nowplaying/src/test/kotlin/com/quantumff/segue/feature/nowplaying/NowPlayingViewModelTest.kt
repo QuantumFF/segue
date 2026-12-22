@@ -5,6 +5,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.play.MediaActionHost
+import com.quantumff.segue.core.data.play.SongInfoRequests
 import com.quantumff.segue.core.data.repository.LyricsRepository
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
@@ -13,6 +15,7 @@ import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Lyrics
 import com.quantumff.segue.core.model.LyricsSize
+import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
@@ -30,6 +33,7 @@ import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.play.FakePlayerStateSource
 import com.quantumff.segue.core.testing.play.RecordingPlayIntents
+import com.quantumff.segue.core.testing.play.mediaActionHandler
 import com.quantumff.segue.core.testing.repository.FakeArtistRepository
 import com.quantumff.segue.core.testing.repository.FakeLibraryRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
@@ -70,6 +74,7 @@ class NowPlayingViewModelTest {
     private val playlists = FakePlaylistRepository()
 
     private val snackbars = Snackbars()
+    private val songInfo = SongInfoRequests()
     private val starRatings = FakeStarRatingRepository()
 
     /** The playback service's player, on "s1"; [player] shows its hearts. */
@@ -106,6 +111,8 @@ class NowPlayingViewModelTest {
             snackbars = snackbars,
             offlineView = offlineLibraryView(artists = artists, library = library, playlists = playlists),
             preferences = preferences,
+            mediaActions = mediaActionHandler(stars = starRatings, snackbars = snackbars, songInfo = songInfo),
+            songInfo = songInfo,
         )
     }
 
@@ -233,6 +240,34 @@ class NowPlayingViewModelTest {
         viewModel.stepLyricsSize(-1)
         assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.Small)
         assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Small)
+    }
+
+    @Test
+    fun `a related song favorited from its menu shows it, and a failed change is taken back`() = runTest {
+        library.songsState.value = listOf(TestData.song("s1", artistId = "ar"))
+        artists.similarSongs = listOf(TestData.song("r1"))
+        backgroundScope.launchCollecting(viewModel.uiState)
+        backgroundScope.launchCollecting(viewModel.related)
+        viewModel.setVisiblePanels(setOf(NowPlayingPanel.Related))
+        fun related() = (viewModel.related.value as RelatedUiState.Loaded).songs.single()
+
+        viewModel.onSongAction(related(), MediaAction.Favorite, MediaActionHost())
+        assertThat(related().isStarred).isTrue()
+        assertThat(starRatings.starred).containsExactly(MediaKind.Song to "r1", true)
+
+        starRatings.error = RemoteException.Unreachable(IOException())
+        viewModel.onSongAction(related(), MediaAction.Unfavorite, MediaActionHost())
+        assertThat(related().isStarred).isTrue()
+        assertThat(snackbars.current.value).isNotNull()
+    }
+
+    @Test
+    fun `Info opens the current song's details`() = runTest {
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.showInfo()
+
+        assertThat(songInfo.songId.value).isEqualTo("s1")
     }
 
     private fun CoroutineScope.launchCollecting(flow: Flow<*>) = launch(UnconfinedTestDispatcher()) { flow.collect {} }

@@ -178,12 +178,12 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             serverName = server?.name,
             featured = featured.toImmutableList(),
-            recentlyPlayed = sections.recent.take(SECTION_SIZE).toImmutableList(),
-            recentlyAdded = sections.newest.take(SECTION_SIZE).toImmutableList(),
-            mostPlayed = sections.frequent.take(SECTION_SIZE).toImmutableList(),
-            explore = sections.random.filterNot { it.id in featuredIds }.take(SECTION_SIZE).toImmutableList(),
-            favorites = sections.favorites.take(SECTION_SIZE).toImmutableList(),
-            playlists = playlists.take(SECTION_SIZE).toImmutableList(),
+            recentlyPlayed = sections.recent.take(HOME_SECTION_SIZE).toImmutableList(),
+            recentlyAdded = sections.newest.take(HOME_SECTION_SIZE).toImmutableList(),
+            mostPlayed = sections.frequent.take(HOME_SECTION_SIZE).toImmutableList(),
+            explore = sections.random.filterNot { it.id in featuredIds }.take(HOME_SECTION_SIZE).toImmutableList(),
+            favorites = sections.favorites.take(HOME_SECTION_SIZE).toImmutableList(),
+            playlists = playlists.take(HOME_SECTION_SIZE).toImmutableList(),
             genres = genres.sortedByDescending { it.albumCount }.take(GENRE_COUNT).toImmutableList(),
             syncProgress = progress,
             isRefreshing = status.isRefreshing,
@@ -265,11 +265,10 @@ class HomeViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val FEATURED_COUNT = 10
-        const val SECTION_SIZE = 20
         const val GENRE_COUNT = 24
 
         /** Featured (10) plus Explore (20). */
-        const val RANDOM_SIZE = FEATURED_COUNT + SECTION_SIZE
+        const val RANDOM_SIZE = FEATURED_COUNT + HOME_SECTION_SIZE
         val REFRESHED_LISTS = listOf(
             AlbumListType.Recent,
             AlbumListType.Newest,
@@ -278,3 +277,6 @@ class HomeViewModel @Inject constructor(
         )
     }
 }
+
+/** The most items a Home section shows; its full list has the rest. */
+internal const val HOME_SECTION_SIZE = 20

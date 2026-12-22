@@ -13,9 +13,9 @@ internal data class SongCopy(val songId: String, val copy: Int) {
         return songIds.indexOfFirst { it == songId && seen++ == copy }
     }
 
-    /** This copy once [removed] is gone from the saved order: a later copy of the same song moves up one. */
-    fun afterRemovalOf(removed: SongCopy): SongCopy =
-        if (removed.songId == songId && copy > removed.copy) copy(copy = copy - 1) else this
+    /** This copy once [removed] are gone from the saved order: later copies of the same song move up. */
+    fun afterRemovalOf(removed: List<SongCopy>): SongCopy =
+        copy(copy = copy - removed.count { it.songId == songId && it.copy < copy })
 
     /** Whether [entry] is this copy. */
     fun isOf(entry: PlaylistEntry): Boolean = entry.song.id == songId && entry.copy == copy

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,7 @@ fun <T> PickerSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
         modifier = modifier,
     ) {
         PickerSheetContent(
@@ -107,7 +109,7 @@ private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SegueSizes.sheetRow)
+            .heightIn(min = SegueSizes.sheetRow)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = SegueSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,

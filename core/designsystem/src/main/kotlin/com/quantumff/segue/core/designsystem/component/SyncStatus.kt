@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,13 +43,21 @@ fun SyncStatusBar(progress: SyncProgress, onRetryClick: () -> Unit, modifier: Mo
             if (running != null && running.total > 0) {
                 LinearProgressIndicator(
                     progress = { (running.completed.toFloat() / running.total).coerceIn(0f, 1f) },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    strokeCap = StrokeCap.Butt,
+                    gapSize = SegueSpacing.none,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SegueSizes.progressLine),
-                    drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    strokeCap = StrokeCap.Butt,
+                    gapSize = SegueSpacing.none,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SegueSizes.progressLine),

@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
@@ -76,6 +77,7 @@ internal fun SleepTimerSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
     ) {
         SleepTimerContent(
             active = active,
@@ -110,7 +112,7 @@ internal fun SleepTimerContent(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
-                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm)
+                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md)
                 .semantics { heading() },
         )
         // Only what's below the title scrolls, so the custom slider can be reached in a short window.

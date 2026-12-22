@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -68,14 +70,14 @@ fun ContinueFromDeviceBanner(
                     text = continueFromText(state.deviceName),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = state.detail,
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -93,7 +95,7 @@ fun ContinueFromDeviceBanner(
 
 /**
  * The compact one-line version that docks above the mini player on app start, or replaces it
- * while the local queue is empty.
+ * while the local queue is empty. With large text the buttons go under the message, which wraps.
  */
 @Composable
 fun ContinueFromDeviceBar(
@@ -102,27 +104,39 @@ fun ContinueFromDeviceBar(
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    val largeText = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(SegueSizes.miniPlayer)
+            .heightIn(min = SegueSizes.miniPlayer)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(start = SegueSpacing.lg, end = SegueSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = SegueSpacing.lg, end = SegueSpacing.sm)
+            .padding(vertical = if (largeText) SegueSpacing.sm else SegueSpacing.none),
+        verticalArrangement = Arrangement.Center,
     ) {
-        DeviceIcon()
-        Spacer(Modifier.width(SegueSpacing.md))
-        Text(
-            text = continueFromText(state.deviceName),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onDismissClick) { Text(stringResource(R.string.ds_dismiss)) }
-        FilledTonalButton(onClick = onContinueClick) { Text(stringResource(R.string.ds_continue)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DeviceIcon()
+            Spacer(Modifier.width(SegueSpacing.md))
+            Text(
+                text = continueFromText(state.deviceName),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (largeText) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!largeText) ContinueActions(onContinueClick, onDismissClick)
+        }
+        if (largeText) {
+            Row(Modifier.align(Alignment.End)) { ContinueActions(onContinueClick, onDismissClick) }
+        }
     }
+}
+
+@Composable
+private fun ContinueActions(onContinueClick: () -> Unit, onDismissClick: () -> Unit) {
+    TextButton(onClick = onDismissClick) { Text(stringResource(R.string.ds_dismiss)) }
+    FilledTonalButton(onClick = onContinueClick) { Text(stringResource(R.string.ds_continue)) }
 }
 
 @Composable

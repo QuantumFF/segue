@@ -27,7 +27,23 @@
     <string name="ds_settings">Settings</string>
     <string name="ds_refresh">Refresh</string>
     <string name="ds_clear">Clear</string>
+    <string name="ds_sheet_drag_handle">Drag handle</string>
     <string name="ds_clear_selection">Clear selection</string>
+    <plurals name="ds_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="ds_song_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="ds_select">Select</string>
+    <string name="ds_play_selected">Play selected</string>
+    <string name="ds_play_selected_next">Play selected next</string>
+    <string name="ds_queue_selected">Add selected to queue</string>
+    <string name="ds_favorite_selected">Add selected to favorites</string>
+    <string name="ds_selection_options">Selection options</string>
+    <string name="ds_is_favorite">Favorite</string>
     <string name="ds_collapse">Collapse</string>
     <string name="ds_retry">Retry</string>
     <string name="ds_open_settings">Open settings</string>
@@ -53,6 +69,9 @@
     <string name="ds_action_shuffle_albums">Shuffle albums</string>
     <string name="ds_play_albums">Play albums</string>
     <string name="ds_queue_options">%1$s: queue options</string>
+    <string name="ds_album_queue_options">Queue options for these albums</string>
+    <string name="ds_action_shuffle_next">Shuffle next</string>
+    <string name="ds_action_shuffle_to_queue">Shuffle to queue</string>
     <string name="ds_action_shuffle_artist_albums">Shuffle albums by artist</string>
     <string name="ds_action_play_next">Play next</string>
     <string name="ds_action_add_to_queue">Add to queue</string>
@@ -68,6 +87,21 @@
     <string name="ds_pin_resume">Resume download</string>
     <string name="ds_pin_pause">Pause download</string>
     <string name="ds_pin_cancel">Cancel download</string>
+    <string name="ds_action_info">Info</string>
+    <string name="ds_info_format">Format</string>
+    <string name="ds_info_bitrate">Bit rate</string>
+    <string name="ds_info_bitrate_value">%1$d kbps</string>
+    <string name="ds_info_sample_rate">Sample rate</string>
+    <string name="ds_info_sample_rate_value">%1$s kHz</string>
+    <string name="ds_info_bit_depth">Bit depth</string>
+    <string name="ds_info_channels">Channels</string>
+    <string name="ds_info_size">Size</string>
+    <string name="ds_info_track_gain">Track gain</string>
+    <string name="ds_info_album_gain">Album gain</string>
+    <string name="ds_info_track_peak">Track peak</string>
+    <string name="ds_info_album_peak">Album peak</string>
+    <string name="ds_info_path">Path</string>
+    <string name="ds_info_none">No details for this song</string>
     <string name="ds_action_rename">Rename</string>
     <string name="ds_action_remove_from_playlist">Remove from playlist</string>
     <string name="ds_action_delete">Delete</string>
@@ -105,4 +139,8 @@
     <string name="ds_playback_error_unsupported">Couldn\'t play %1$s. This device can\'t play its format.</string>
     <string name="ds_playback_error_not_found">Couldn\'t play %1$s. Its file is missing.</string>
     <string name="ds_playback_error_other">Couldn\'t play %1$s.</string>
+    <!-- The columns of a track table (tablets) -->
+    <string name="ds_column_title">Title</string>
+    <string name="ds_column_album">Album</string>
+    <string name="ds_column_time">Time</string>
 </resources>

@@ -65,7 +65,9 @@ class SpeedSheetTest {
             onSetSpeed = { chosen += it },
             onInstantMix = {}, onAlbumClick = {}, onArtistClick = {}, onSourceClick = {}, onAddToPlaylist = {},
             onVisiblePanelsChange = {}, onRetryLyrics = {}, onRetryRelated = {}, onPlayRelated = {},
-            onStepLyricsSize = {}, onPlayNext = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
+            onStepLyricsSize = {
+            }, onSongAction = { _, _ ->
+            }, onInfo = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
         )
         compose.setContent {
             SegueTheme {

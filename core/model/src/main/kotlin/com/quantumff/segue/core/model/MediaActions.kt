@@ -24,6 +24,9 @@ enum class MediaAction {
     Unfavorite,
     GoToAlbum,
     GoToArtist,
+
+    /** On a song: its details sheet. */
+    Info,
     Download,
     RemoveDownload,
     Rename,
@@ -58,9 +61,10 @@ object MediaActions {
         add(MediaAction.InstantMix)
         add(MediaAction.AddToPlaylist)
         add(if (isStarred) MediaAction.Unfavorite else MediaAction.Favorite)
+        add(MediaAction.Download)
         if (hasAlbum) add(MediaAction.GoToAlbum)
         if (hasArtist) add(MediaAction.GoToArtist)
-        add(MediaAction.Download)
+        add(MediaAction.Info)
         if (inPlaylist) add(MediaAction.RemoveFromPlaylist)
     }.toImmutableList()
 

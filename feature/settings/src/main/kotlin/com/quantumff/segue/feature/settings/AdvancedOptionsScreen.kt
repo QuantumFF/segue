@@ -1,6 +1,5 @@
 package com.quantumff.segue.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -20,9 +18,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -47,19 +50,20 @@ internal fun AdvancedOptionsScreen(
     modifier: Modifier = Modifier,
 ) {
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
+    val title = stringResource(R.string.feature_settings_advanced)
+    val scroll = rememberScrollState()
+    var titleHeight by remember { mutableIntStateOf(0) }
+    val titleScrolledAway by remember { derivedStateOf { titleHeight in 1..scroll.value } }
     Column(modifier.fillMaxSize().imePadding()) {
-        SubScreenTopBar(title = stringResource(R.string.feature_settings_advanced), onBackClick = onBackClick)
-        Column(
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = SegueSizes.loginMaxWidth)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = SegueSpacing.lg)
-                .padding(top = SegueSpacing.sm, bottom = bottom + SegueSpacing.lg),
+        SubScreenTopBar(title = title, onBackClick = onBackClick, titleVisible = titleScrolledAway)
+        // Not a lazy list, which would drop a header field being typed in once it scrolls away.
+        SettingsColumn(
+            Modifier
+                .verticalScroll(scroll)
+                .padding(bottom = bottom + SegueSpacing.lg),
         ) {
-            Column {
+            SettingsTitle(title, Modifier.onSizeChanged { titleHeight = it.height })
+            Column(Modifier.padding(SegueSpacing.lg)) {
                 Text(
                     text = editor.server.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -75,18 +79,23 @@ internal fun AdvancedOptionsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AdvancedOptionsEditor(
-                options = editor.options,
-                onOptionsChange = onOptionsChange,
-                serverAddress = editor.server.baseUrl,
-                trustSelfSigned = editor.trustSelfSigned,
-                onTrustSelfSignedChange = onTrustSelfSignedChange,
-                enabled = !editor.checking,
-            )
-            Spacer(Modifier.height(SegueSpacing.xs))
+            SettingsCard {
+                AdvancedOptionsEditor(
+                    options = editor.options,
+                    onOptionsChange = onOptionsChange,
+                    serverAddress = editor.server.baseUrl,
+                    trustSelfSigned = editor.trustSelfSigned,
+                    onTrustSelfSignedChange = onTrustSelfSignedChange,
+                    enabled = !editor.checking,
+                    modifier = Modifier
+                        .settingsRowSurface()
+                        .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md),
+                )
+            }
+            Spacer(Modifier.height(SegueSpacing.lg))
             // Above the button, where the user is looking after pressing it.
             editor.error?.let { error ->
-                Column {
+                Column(Modifier.padding(start = SegueSpacing.lg, end = SegueSpacing.lg, bottom = SegueSpacing.md)) {
                     // Each failed check shows it afresh, so the same error is announced again.
                     key(editor.failedAttempts) {
                         Text(

@@ -24,6 +24,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -174,3 +176,28 @@ private fun BadgesPreview() {
         }
     }
 }
+
+/**
+ * The heart on a favorite's art (DESIGN.md §5.1): a 14 filled heart in `primary` on a 24 dark circle. The
+ * light theme's accents are made for light surfaces, so there it is lightened to stand out on the circle.
+ */
+@Composable
+internal fun FavoriteBadge(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val isLight = colors.background.luminance() > 0.5f
+    Box(
+        modifier = modifier
+            .size(SegueSizes.icon)
+            .background(SegueTheme.colors.artMark, SegueShapes.full),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = SegueIcons.HeartFilled,
+            contentDescription = stringResource(R.string.ds_is_favorite),
+            tint = if (isLight) lerp(colors.primary, SegueTheme.colors.onArt, HEART_LIGHTEN) else colors.primary,
+            modifier = Modifier.size(SegueSizes.favoriteBadgeIcon),
+        )
+    }
+}
+
+private const val HEART_LIGHTEN = 0.4f

@@ -1,14 +1,21 @@
 package com.quantumff.segue.feature.queue
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.component.TrackRowState
@@ -18,9 +25,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** A queue track's ⋮ menu (DESIGN.md §4.8). */
 @RunWith(RobolectricTestRunner::class)
+// Tall enough for the whole menu: Remove from queue is its last row.
+@Config(qualifiers = "w411dp-h891dp-port-xhdpi")
 class QueueMenuTest {
     @get:Rule
     val compose = createComposeRule()
@@ -43,17 +53,17 @@ class QueueMenuTest {
     private fun menu(track: QueueListItem.Track) = queueMenuItems(track) { context.getString(it) }
 
     @Test
-    fun `the menu lists the queue's actions in order, with Remove from queue in the error color`() {
+    fun `the menu lists the queue's actions in order, with Remove from queue last in the error color`() {
         val items = menu(track())
 
         assertThat(items.map { it.label }).containsExactly(
             "Play next",
-            "Remove from queue",
             "Add to playlist",
+            "Favorite",
             "Go to album",
             "Go to artist",
-            "Favorite",
             "Info",
+            "Remove from queue",
         ).inOrder()
         assertThat(items.filter { it.destructive }.map { it.label }).containsExactly("Remove from queue")
     }
@@ -69,7 +79,7 @@ class QueueMenuTest {
     fun `rows with nowhere to go are left out`() {
         val labels = menu(track(albumId = null, artistId = null, canPlayNext = false)).map { it.label }
 
-        assertThat(labels).containsExactly("Remove from queue", "Add to playlist", "Favorite", "Info").inOrder()
+        assertThat(labels).containsExactly("Add to playlist", "Favorite", "Info", "Remove from queue").inOrder()
     }
 
     @Test
@@ -90,6 +100,21 @@ class QueueMenuTest {
         compose.onNodeWithText("Remove from queue").performClick()
 
         assertThat(chosen).containsExactly("s3" to QueueMenuAction.Remove)
+    }
+
+    @Test
+    fun `a narrow queue puts the durations under the titles`() {
+        compose.setContent {
+            SegueTheme {
+                Column {
+                    Box(Modifier.width(411.dp).height(300.dp)) { QueueContent(PreviewQueue, QueueActions()) }
+                    Box(Modifier.width(340.dp).height(300.dp)) { QueueContent(PreviewQueue, QueueActions()) }
+                }
+            }
+        }
+
+        compose.onAllNodesWithText("4:15").assertCountEquals(1)
+        compose.onAllNodesWithText("4:15 · Radiohead · In Rainbows").assertCountEquals(1)
     }
 
     @Test

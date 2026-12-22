@@ -1,19 +1,16 @@
 package com.quantumff.segue.feature.queue
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,14 +25,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.component.ContinueFromDeviceBanner
 import com.quantumff.segue.core.designsystem.component.ContinueFromDeviceState
 import com.quantumff.segue.core.designsystem.component.EmptyState
-import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.component.rememberDelayedVisibility
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
@@ -77,7 +75,7 @@ data class QueueMenuHost(
 )
 
 internal fun QueueViewModel.actions(host: QueueMenuHost = QueueMenuHost()) = QueueActions(
-    onTrackClick = ::skipTo,
+    onTrackClick = ::playItem,
     onMove = ::move,
     onPlayNext = ::playNext,
     onRemove = ::remove,
@@ -115,16 +113,26 @@ fun QueueContent(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val actions = remember(viewModel, menuHost) { viewModel.actions(menuHost) }
     val headerActions = remember(viewModel) { viewModel.headerActions() }
+    val endsAtMillis by viewModel.endsAtMillis.collectAsStateWithLifecycle()
+    // Read only where the current row draws its progress line, so a tick redraws just that.
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
     QueueContent(
         state = state,
         actions = actions,
         modifier = modifier,
         headerActions = headerActions,
         contentPadding = contentPadding,
+        endsAtMillis = endsAtMillis,
+        progress = { progress.value },
     )
 }
 
-/** Stateless queue: see the stateful overload. */
+/**
+ * Stateless queue: see the stateful overload.
+ *
+ * @param endsAtMillis when the queue ends, as epoch millis, if it plays on to its end.
+ * @param progress how far into the current song playback is, from 0 to 1; read only while drawing.
+ */
 @Composable
 fun QueueContent(
     state: QueueUiState,
@@ -133,6 +141,8 @@ fun QueueContent(
     headerActions: QueueHeaderActions = QueueHeaderActions(),
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(),
+    endsAtMillis: Long? = null,
+    progress: () -> Float = { 0f },
 ) {
     val scope = rememberCoroutineScope()
     val currentVisible by rememberCurrentTrackVisible(listState, state.currentKey)
@@ -140,6 +150,7 @@ fun QueueContent(
         QueueHeader(
             state = state,
             actions = headerActions,
+            endsAtMillis = endsAtMillis,
             showJumpToCurrent = !currentVisible,
             onJumpToCurrent = {
                 val key = state.currentKey
@@ -163,7 +174,7 @@ fun QueueContent(
                 )
             }
         } else {
-            ReorderableQueueList(state, actions, listState, contentPadding)
+            ReorderableQueueList(state, actions, listState, contentPadding, progress)
         }
     }
 }
@@ -182,6 +193,7 @@ private fun ReorderableQueueList(
     actions: QueueActions,
     listState: LazyListState,
     contentPadding: PaddingValues,
+    progress: () -> Float,
 ) {
     val haptics = LocalHapticFeedback.current
     var drag by remember { mutableStateOf<DragSession?>(null) }
@@ -227,39 +239,46 @@ private fun ReorderableQueueList(
     val menuTrack = menuKey?.let { key -> state.items.firstOrNull { it.key == key } as? QueueListItem.Track }
     if (menuKey != null && menuTrack == null) SideEffect { menuKey = null }
 
-    LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-        state.remoteOffer?.let { offer ->
-            item(key = BANNER_KEY, contentType = BANNER_KEY) {
-                ContinueFromDeviceBanner(
-                    state = offer.toBannerState(),
-                    onContinueClick = actions.onContinueFromDevice,
-                    onDismissClick = actions.onDismissDevice,
-                    modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm),
-                )
+    // Large text needs the title's width sooner.
+    val narrowWidth = NARROW_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints {
+        val narrow = maxWidth < narrowWidth
+        LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+            state.remoteOffer?.let { offer ->
+                item(key = BANNER_KEY, contentType = BANNER_KEY) {
+                    ContinueFromDeviceBanner(
+                        state = offer.toBannerState(),
+                        onContinueClick = actions.onContinueFromDevice,
+                        onDismissClick = actions.onDismissDevice,
+                        modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm),
+                    )
+                }
             }
-        }
-        items(rows, key = { it.key }, contentType = { it::class }) { row ->
-            when (row) {
-                is QueueListItem.History -> HistoryRow(
-                    history = row,
-                    onClick = actions.onHistoryClick,
-                    modifier = Modifier.animateItem(),
-                )
+            items(rows, key = { it.key }, contentType = { it::class }) { row ->
+                when (row) {
+                    is QueueListItem.History -> HistoryRow(
+                        history = row,
+                        onClick = actions.onHistoryClick,
+                        modifier = Modifier.animateItem(),
+                    )
 
-                is QueueListItem.Track -> ReorderableItem(reorderState, key = row.key) { isDragging ->
-                    QueueSwipeBox(
-                        onPlayNext = { actions.onPlayNext(row) },
-                        onRemove = { actions.onRemove(row) },
-                        enabled = !isDragging,
-                    ) {
-                        QueueTrackRow(
-                            state = row.row,
-                            isDragging = isDragging,
-                            onClick = { actions.onTrackClick(row) },
-                            onMoreClick = { menuKey = row.key },
-                            modifier = dragModifier(row.key, longPress = true),
-                            handleModifier = dragModifier(row.key),
-                        )
+                    is QueueListItem.Track -> ReorderableItem(reorderState, key = row.key) { isDragging ->
+                        QueueSwipeBox(
+                            onPlayNext = { actions.onPlayNext(row) },
+                            onRemove = { actions.onRemove(row) },
+                            enabled = !isDragging,
+                        ) {
+                            QueueTrackRow(
+                                state = row.row,
+                                isDragging = isDragging,
+                                narrow = narrow,
+                                progress = progress,
+                                onClick = { actions.onTrackClick(row) },
+                                onMoreClick = { menuKey = row.key },
+                                modifier = dragModifier(row.key, longPress = true),
+                                handleModifier = dragModifier(row.key),
+                            )
+                        }
                     }
                 }
             }
@@ -345,6 +364,9 @@ private fun RemoteQueueOffer.toBannerState(): ContinueFromDeviceState {
 }
 
 private const val BANNER_KEY = "banner"
+
+/** Narrower than this, a phone held sideways or a small one, the rows' durations go under their titles. */
+private val NARROW_WIDTH = 380.dp
 private const val MILLIS_PER_SECOND = 1_000L
 
 internal val PreviewQueue = QueueUiState(
@@ -373,6 +395,8 @@ internal val PreviewQueue = QueueUiState(
     ),
     currentKey = "s1#1",
     trackCount = 6,
+    currentPlace = 4,
+    totalMillis = 1_500_000,
     remoteOffer = RemoteQueueOffer("Feishin", 12, "Nude", positionMillis = 151_000, changedAt = null),
     isLoading = false,
 )
@@ -380,7 +404,7 @@ internal val PreviewQueue = QueueUiState(
 @PreviewSegueThemes
 @Composable
 private fun QueueContentPreview() {
-    SeguePreview { QueueContent(state = PreviewQueue, actions = QueueActions()) }
+    SeguePreview { QueueContent(state = PreviewQueue, actions = QueueActions(), progress = { 0.4f }) }
 }
 
 @PreviewSegueThemes

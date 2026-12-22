@@ -9,11 +9,14 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -31,9 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -57,6 +66,8 @@ import kotlinx.coroutines.flow.collectLatest
  * at full opacity and scale; other lines are dimmed and slightly smaller. Scrolling by hand pauses
  * the follow until the "Sync" chip is tapped or 5s pass. Tapping a line ("Seek here") seeks to it. With reduce
  * motion on, lines only fade, all at full size, and the list jumps to the active line.
+ *
+ * Lines fade out over the top and bottom [EDGE_FADE] of the panel, synced and unsynced alike.
  *
  * Pinching the lyrics changes their text size in steps ([LyricsZoom]).
  *
@@ -151,7 +162,7 @@ private fun SyncedLyrics(
         if (motion.smoothScroll) listState.animateScrollToItem(line) else listState.scrollToItem(line)
     }
 
-    val textSize = zoom.size.syncedTextSize
+    val textSize = zoom.size.textSize
     KeepActiveLine(listState, textSize, activeLine, following)
 
     val seekHere = stringResource(R.string.feature_nowplaying_lyrics_seek_here)
@@ -172,6 +183,7 @@ private fun SyncedLyrics(
             contentPadding = PaddingValues(top = anchor, bottom = maxHeight - anchor),
             modifier = Modifier
                 .fillMaxSize()
+                .fadeEdges()
                 .followFingers(zoom),
         ) {
             itemsIndexed(content.lines) { index, line ->
@@ -188,11 +200,7 @@ private fun SyncedLyrics(
                 )
                 Text(
                     text = line,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = textSize,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = SYNCED_LINE_HEIGHT,
-                    ),
+                    style = lyricStyle(textSize),
                     color = SegueTheme.colors.onArt,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -200,13 +208,14 @@ private fun SyncedLyrics(
                             this.alpha = alpha
                             scaleX = scale
                             scaleY = scale
-                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            // About the text's own edge, so every line starts at the same margin.
+                            transformOrigin = TransformOrigin(SegueSpacing.xl.toPx() / size.width, 0.5f)
                         }
                         .clickable(onClickLabel = seekHere) {
                             following = true
                             onSeek((content.starts[index] - content.offsetMillis).coerceAtLeast(0))
                         }
-                        .padding(horizontal = SegueSpacing.xl, vertical = SegueSpacing.sm),
+                        .padding(horizontal = SegueSpacing.xl, vertical = SYNCED_LINE_GAP / 2),
                 )
             }
         }
@@ -235,29 +244,63 @@ private fun SyncedLyrics(
 
 @Composable
 private fun UnsyncedLyrics(content: LyricsContent.Unsynced, zoom: LyricsZoom, modifier: Modifier = Modifier) {
-    LazyColumn(
-        contentPadding = PaddingValues(vertical = SegueSpacing.xl),
-        modifier = modifier
-            .fillMaxSize()
-            .pinchLyrics(zoom)
-            .followFingers(zoom),
-    ) {
-        itemsIndexed(content.lines) { _, line ->
-            Text(
-                text = line,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = zoom.size.unsyncedTextSize,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = UNSYNCED_LINE_HEIGHT,
-                ),
-                color = SegueTheme.colors.onArt,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SegueSpacing.xl, vertical = SegueSpacing.xxs),
-            )
+    val lines = remember(content) { content.lines.asStanzas() }
+    BoxWithConstraints(modifier.fillMaxSize().pinchLyrics(zoom)) {
+        LazyColumn(
+            // At rest at either end, the first and last lines sit clear of the fade.
+            contentPadding = PaddingValues(vertical = maxHeight * EDGE_FADE),
+            modifier = Modifier
+                .fillMaxSize()
+                .fadeEdges()
+                .followFingers(zoom),
+        ) {
+            items(lines) { line ->
+                if (line.isEmpty()) {
+                    // Between two lines' halves of the gap: together they set the stanzas apart.
+                    Spacer(Modifier.height(STANZA_GAP - UNSYNCED_LINE_GAP))
+                    return@items
+                }
+                Text(
+                    text = line,
+                    style = lyricStyle(zoom.size.textSize),
+                    color = SegueTheme.colors.onArt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SegueSpacing.xl, vertical = UNSYNCED_LINE_GAP / 2),
+                )
+            }
         }
     }
 }
+
+/** These lines with each run of blank ones as a single empty line, and none at either end. */
+internal fun List<String>.asStanzas(): List<String> = map { it.trim() }
+    .filterIndexed { index, line -> line.isNotEmpty() || getOrNull(index - 1)?.isNotBlank() == true }
+    .dropLastWhile { it.isEmpty() }
+
+@Composable
+private fun lyricStyle(size: TextUnit): TextStyle = MaterialTheme.typography.headlineSmall.copy(
+    fontSize = size,
+    fontWeight = FontWeight.SemiBold,
+    lineHeight = LINE_HEIGHT,
+)
+
+/** Fades the lines out over the top and bottom [EDGE_FADE] of the panel, whatever is behind them. */
+private fun Modifier.fadeEdges(): Modifier = this
+    // Its own layer, so the mask below cuts only the lines.
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val mask = Brush.verticalGradient(
+            0f to Color.Transparent,
+            EDGE_FADE to Color.Black,
+            1f - EDGE_FADE to Color.Black,
+            1f to Color.Transparent,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
 
 /**
  * When [textSize] changes, moves the active line back to its place in the same frame. While the
@@ -276,6 +319,15 @@ private fun KeepActiveLine(listState: LazyListState, textSize: TextUnit, activeL
 
 internal const val ACTIVE_LINE_POSITION = 0.35f
 private const val INACTIVE_ALPHA = 0.35f
+
+/** The share of the panel's height over which lines fade out, at the top and at the bottom. */
+private const val EDGE_FADE = 0.15f
+private val SYNCED_LINE_GAP = SegueSpacing.xl
+
+/** Closer than synced lines, which stand alone: these are read on from one to the next. */
+private val UNSYNCED_LINE_GAP = SegueSpacing.lg
+
+/** Between unsynced stanzas, which the text separates with blank lines. */
+private val STANZA_GAP = SegueSpacing.xl
 private const val RESUME_FOLLOW_MILLIS = 5_000L
-private val SYNCED_LINE_HEIGHT = 1.25.em
-private val UNSYNCED_LINE_HEIGHT = 1.4.em
+private val LINE_HEIGHT = 1.25.em

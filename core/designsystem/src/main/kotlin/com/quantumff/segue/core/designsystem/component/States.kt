@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,13 +163,13 @@ fun SkeletonBlock(modifier: Modifier = Modifier, shape: Shape = SegueShapes.xs) 
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape))
 }
 
-/** Skeleton for [TrackRow], using its real layout. */
+/** Skeleton for [TrackRow], using its real layout, as tall as the row is at the font size. */
 @Composable
 fun TrackRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(SegueSizes.trackRow)
+            .height(trackRowHeight())
             .padding(horizontal = SegueSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -179,6 +180,14 @@ fun TrackRowSkeleton(modifier: Modifier = Modifier) {
             SkeletonBlock(Modifier.fillMaxWidth(SUBTITLE_FRACTION).height(SegueSpacing.md))
         }
     }
+}
+
+/** [TrackRow]'s height: 56, or what its two lines need at a larger font size. */
+@Composable
+private fun trackRowHeight(): Dp {
+    val type = MaterialTheme.typography
+    val text = with(LocalDensity.current) { type.titleSmall.lineHeight.toDp() + type.bodySmall.lineHeight.toDp() }
+    return maxOf(SegueSizes.trackRow, text + SegueSpacing.xs * 2)
 }
 
 /** Skeleton for [AlbumCard], using its real layout. */

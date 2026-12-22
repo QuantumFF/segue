@@ -61,7 +61,7 @@ internal data class LyricLineMotion(val inactiveScale: Float, val smoothScroll: 
     fun scale(active: Boolean): Float = if (active) 1f else inactiveScale
 
     companion object {
-        val Full = LyricLineMotion(inactiveScale = 0.96f, smoothScroll = true)
+        val Full = LyricLineMotion(inactiveScale = 0.95f, smoothScroll = true)
         val Calm = LyricLineMotion(inactiveScale = 1f, smoothScroll = false)
     }
 }

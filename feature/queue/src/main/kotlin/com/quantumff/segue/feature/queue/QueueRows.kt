@@ -1,11 +1,7 @@
 package com.quantumff.segue.feature.queue
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,48 +15,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.quantumff.segue.core.designsystem.component.SwipeAction
 import com.quantumff.segue.core.designsystem.component.SwipeActionBox
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
-import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
-import kotlin.math.abs
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
- * A queue track: the shared track row on a `primaryContainer` background when current, with its ⋮
- * ([onMoreClick]) and a `grip-vertical` drag handle on the right. [handleModifier] attaches the
+ * A queue track: the shared track row, with a line of [progress] along its bottom edge when current,
+ * its ⋮ ([onMoreClick]) and a `grip-vertical` drag handle on the right. [handleModifier] attaches the
  * reorder gesture to the handle. The ⋮ is hidden while the row is dragged; its space stays, so the
- * title and duration do not shift. Other rows are transparent, so the queue also sits on Now
+ * title and duration do not shift. Rows have no fill until they are dragged, so the queue sits on Now
  * Playing's art backdrop.
+ *
+ * @param narrow the row has little width for its title, so the duration joins the line under it.
+ * @param progress how far into the current song playback is, from 0 to 1; read only while drawing.
  */
 @Composable
 internal fun QueueTrackRow(
@@ -70,16 +57,15 @@ internal fun QueueTrackRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     handleModifier: Modifier = Modifier,
+    narrow: Boolean = false,
+    progress: () -> Float = { 0f },
 ) {
-    val background = when {
-        isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
-        state.isCurrent -> MaterialTheme.colorScheme.primaryContainer
-        else -> Color.Transparent
-    }
+    val background = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(background),
+            .background(background)
+            .then(if (state.isCurrent) Modifier.progressLine(progress) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TrackRow(
@@ -87,10 +73,32 @@ internal fun QueueTrackRow(
             onClick = onClick,
             onMoreClick = onMoreClick.takeUnless { isDragging },
             modifier = Modifier.weight(1f),
+            durationInSubtitle = narrow,
         )
         // Without the ⋮ the row's end padding grows from xs to lg; this makes up the rest.
         if (isDragging) Spacer(Modifier.width(SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg))
         DragHandle(stringResource(R.string.feature_queue_reorder), handleModifier)
+    }
+}
+
+/** A 2 tall line of [progress] along the bottom edge, under the title and duration. */
+@Composable
+private fun Modifier.progressLine(progress: () -> Float): Modifier {
+    val color = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = PROGRESS_TRACK_ALPHA)
+    return drawBehind {
+        val start = PROGRESS_START.toPx()
+        val width = size.width - start - PROGRESS_END.toPx()
+        val height = SegueSizes.progressLine.toPx()
+        val top = size.height - height - PROGRESS_BOTTOM.toPx()
+        val corner = CornerRadius(height / 2)
+        val mirrored = layoutDirection == LayoutDirection.Rtl
+        fun line(color: Color, length: Float) {
+            val left = if (mirrored) size.width - start - length else start
+            drawRoundRect(color, Offset(left, top), Size(length, height), corner)
+        }
+        line(track, width)
+        line(color, width * progress())
     }
 }
 
@@ -180,3 +188,11 @@ internal fun QueueSwipeBox(
 }
 
 private const val HALF_TURN = 180f
+private const val PROGRESS_TRACK_ALPHA = 0.1f
+
+/** Where the title starts: the track row's side padding, its art and the gap after it. */
+private val PROGRESS_START = SegueSpacing.lg + SegueSizes.trackRowArt + SegueSpacing.md
+
+/** Where the ⋮ starts: its button and the row's end padding, then the drag handle. */
+private val PROGRESS_END = SegueSizes.overflowButton + SegueSpacing.xs + SegueSizes.touchTarget
+private val PROGRESS_BOTTOM = SegueSpacing.xxs

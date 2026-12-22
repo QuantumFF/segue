@@ -95,12 +95,16 @@ object SegueSizes {
     /** Around the player bar's 40 play circle, 2 clear of it. */
     val playerBarBufferingRing = 48.dp
 
-    /** Around the mini player's 24 play/pause icon, inside its 48 target. */
-    val miniPlayerBufferingRing = 40.dp
+    val miniPlayerPlay = 40.dp
+
+    /** Around the mini player's 40 play circle, as wide as its 48 target. */
+    val miniPlayerBufferingRing = 48.dp
     val bufferingRingStroke = 2.dp
     val volumeSlider = 96.dp
 
-    val heroArtCompact = 220.dp
+    val heroArtCompact = 200.dp
+    val heroPillWidth = 64.dp
+    val heroPillHeight = 40.dp
     val heroArtWide = 250.dp
     val heroArtArtist = 160.dp
 
@@ -122,9 +126,15 @@ object SegueSizes {
     val albumCard = 144.dp
     val albumCardSmall = 112.dp
     val albumCardLarge = 176.dp
-    val albumGridCell = 150.dp
+    val albumGridCell = 112.dp
     val artistCircle = 96.dp
 
+    val genreTile = 56.dp
+    val genreStrip = 8.dp
+    val favoriteBadgeIcon = 14.dp
+    val selectionToolbar = 56.dp
+    val selectionRing = 2.dp
+    val quickAction = 56.dp
     val chip = 32.dp
     val pill = 28.dp
     val spinner = 20.dp

@@ -22,10 +22,13 @@ import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
@@ -193,11 +196,32 @@ class SettingsSemanticsTest {
     fun `at large font sizes the active server's summary wraps rather than clips`() {
         show(uiState = twoServers, fontScale = 2f)
 
-        val summary = compose.onNode(hasText("Active", substring = true), useUnmergedTree = true)
+        val summary = compose.onNode(hasText("home.example.com", substring = true), useUnmergedTree = true)
         val layout = summary.textLayout()
         assertTrue("wraps", layout.lineCount > 1)
         assertFalse("clipped", layout.hasVisualOverflow)
         summary.assertIsDisplayed()
+    }
+
+    @Test
+    fun `a server named after its host does not repeat it`() {
+        val server = Server("1", "home.example.com", "https://home.example.com", "me")
+        show(uiState = SettingsUiState(servers = persistentListOf(server), activeServerId = "1"))
+
+        compose.onAllNodesWithText("home.example.com", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("me", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the title heads the list, and the bar shows it once it has scrolled away`() {
+        show()
+        compose.onAllNodes(hasText("Settings") and isHeading()).assertCountEquals(1)
+        val large = compose.onNode(hasText("Settings") and isHeading()).getBoundsInRoot()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version"))
+
+        val bar = compose.onNode(hasText("Settings") and isHeading()).getBoundsInRoot()
+        assertTrue("above the list", bar.bottom < large.bottom)
     }
 
     private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {

@@ -7,6 +7,10 @@
     <string name="tab_search">Search</string>
     <string name="sidebar_playlists">Playlists</string>
     <string name="sidebar_no_playlists">No playlists yet</string>
+    <plurals name="sidebar_track_count">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
     <string name="player_nothing_to_play">Nothing to play</string>
     <string name="player_load_failed">Couldn\'t load the songs. Check your connection.</string>
     <string name="player_instant_mix_failed">Couldn\'t start an instant mix</string>

@@ -62,6 +62,42 @@ class PlayerUiStateProjectionTest {
     }
 
     @Test
+    fun `playItem plays the chosen item from its start, also from paused and idle`() {
+        exo.setMediaItems(items("a", "b", "c"), 0, 5_000)
+        assertThat(exo.playbackState).isEqualTo(Player.STATE_IDLE)
+
+        exo.playItem(2)
+
+        assertThat(exo.currentMediaItemIndex).isEqualTo(2)
+        assertThat(exo.currentPosition).isEqualTo(0)
+        assertThat(exo.playWhenReady).isTrue()
+        assertThat(exo.playbackState).isNotEqualTo(Player.STATE_IDLE)
+    }
+
+    @Test
+    fun `a restored queue can be seeked before it is prepared`() {
+        exo.setMediaItems(items("a", "b"), 1, 3_000)
+        assertThat(exo.playbackState).isEqualTo(Player.STATE_IDLE)
+        // Like a MediaController, which drops a command the player says is unavailable.
+        val controller = object : ForwardingPlayer(exo) {
+            override fun seekTo(positionMs: Long) {
+                if (isCommandAvailable(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) super.seekTo(positionMs)
+            }
+
+            override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+                if (isCommandAvailable(COMMAND_SEEK_TO_MEDIA_ITEM)) super.seekTo(mediaItemIndex, positionMs)
+            }
+        }
+        controller.seekTo(90_000)
+        assertThat(exo.currentPosition).isEqualTo(3_000)
+
+        controller.seekInCurrentItem(90_000)
+
+        assertThat(exo.currentMediaItemIndex).isEqualTo(1)
+        assertThat(exo.currentPosition).isEqualTo(90_000)
+    }
+
+    @Test
     fun `the playback speed is the player's`() {
         exo.setPlaybackSpeed(1.5f)
 

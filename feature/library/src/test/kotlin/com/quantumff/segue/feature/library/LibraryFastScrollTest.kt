@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarInset
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.GridSize
@@ -166,7 +167,8 @@ class LibraryFastScrollTest {
         }
         compose.waitForIdle()
 
-        assertThat(events).containsExactly(LibraryEvent.OpenAlbum(albums[1].id))
+        // The last of the first row's three.
+        assertThat(events).containsExactly(LibraryEvent.OpenAlbum(albums[2].id))
     }
 
     @Test
@@ -233,7 +235,7 @@ class LibraryFastScrollTest {
         showThumb()
         tabList().performTouchInput {
             grabThumb()
-            dragTo(0.5f, bottomPadding = if (state.tab == LibraryTab.Albums) 72f else 0f)
+            dragTo(0.5f)
             up()
         }
         compose.waitForIdle()
@@ -259,8 +261,11 @@ class LibraryFastScrollTest {
     private fun TouchInjectionScope.grabThumb() = down(Offset(right - 20f, 30f))
 
     /** Moves the finger [fraction] of the thumb's way down the track; past the end for 1. */
-    private fun TouchInjectionScope.dragTo(fraction: Float, bottomPadding: Float = 72f) {
-        // By default the Albums tab's bottom padding: the floating buttons' 72.
+    private fun TouchInjectionScope.dragTo(fraction: Float) {
+        // Grids end 16 above the bottom, lists right at it; both end above the selection's toolbar.
+        val isGrid = state.tab == LibraryTab.Albums && state.albumViewMode == LibraryViewMode.Grid
+        val toolbar = if (state.selection == null) 0f else FloatingSelectionToolbarInset.value
+        val bottomPadding = toolbar + if (isGrid) 16f else 0f
         val travel = height - bottomPadding - 48f
         moveTo(Offset(right - 20f, 30f + travel * fraction / 2))
         moveTo(Offset(right - 20f, 30f + travel * fraction + if (fraction == 1f) 40f else 0f))

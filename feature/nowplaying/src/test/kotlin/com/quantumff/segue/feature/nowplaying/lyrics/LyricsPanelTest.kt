@@ -131,13 +131,13 @@ class LyricsPanelTest {
     }
 
     @Test
-    fun `unsynced lyrics are pinched too, from their own size`() {
+    fun `unsynced lyrics are pinched too`() {
         show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
 
         pinchBy(1.35f)
 
         assertThat(steps).containsExactly(1)
-        assertThat(textSizeOf("First line")).isEqualTo(22.sp)
+        assertThat(textSizeOf("First line")).isEqualTo(29.sp)
     }
 
     @Test

@@ -38,7 +38,7 @@ Neutrals are pure gray in every mode and never tinted by dynamic color. That is 
 | `onSurface` / `onBackground` | `#E1E1E1` | `#E1E1E1` | `#191919` |
 | `onSurfaceVariant` (muted text, icons) | `#969696` | `#8C8C8C` | `#505050` |
 | `outline` | `#3B3B3B` | `#2E2E2E` | `#BDBDBD` |
-| `outlineVariant` (dividers, pill borders) | `#FFFFFF` @ 10% | `#FFFFFF` @ 8% | `#000000` @ 6% |
+| `outlineVariant` (dividers, pill borders) | `#FFFFFF` @ 10% | `#FFFFFF` @ 8% | `#000000` @ 14% |
 | `primary` (fixed default accent) | `#3574FC` | `#3574FC` | `#0066E0` |
 | `onPrimary` | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` |
 | `play` / `onPlay` (extended: hero pills, round play buttons) | `#FFFFFF` / `#000000` | same | `#000000` / `#FFFFFF` |
@@ -134,7 +134,10 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 |---|---|---|
 | Compact (< 600) | `NavigationBar`, 64 tall, `surfaceContainer`, no tonal elevation | Mini player docked above the bar |
 | Medium (600 to 839) | `NavigationRail`, 80 wide | Mini player across the content area, at the bottom |
-| Expanded (≥ 840) | Permanent sidebar, 240 wide, Feishin-style: destinations, then a "Playlists" list | Player bar, 80 tall, full width (§5.5) |
+| Expanded (≥ 840) | Permanent sidebar, 240 wide, Feishin-style: 48 tall destinations, then a "Playlists" list, each with its art and track count | Player bar, 80 tall, full width (§5.5) |
+| Under 480 tall and 600 or wider (a phone held sideways), whatever its width class | `NavigationRail`, 80 wide | Mini player across the content area, at the bottom |
+
+Heights here are minimums: the bars grow with the font size so no label is clipped.
 
 - **Destinations:** Home, Library, Playlists, Search (four tabs). Settings opens from the settings icon in the Home, Library and Playlists top bars. Downloads is a Library tab and is also linked from Settings > Storage.
 - **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root; re-selecting at the root scrolls to the top, and on Search also focuses the field (§4.6). Back at the root of another tab goes to Home; back at Home's root leaves the app.
@@ -146,19 +149,19 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Content scrolls under it: lists add bottom padding equal to the height of mini player + nav bar.
 - Foldables: tabletop posture puts Now Playing art in the top half and controls in the bottom half. Book posture gives Now Playing its two panes, whatever the window's width (§4.7).
 - Edge-to-edge everywhere. Hero headers and Now Playing draw behind the status bar. Use light status-bar icons over art, regardless of theme. A Tint hero is not art: its icons follow the theme, because the light-theme tint is light (L 0.82 to 0.90).
-- A top-level screen whose top bar scrolls away (Home) draws a `background` @ 92% scrim behind the status bar once content scrolls under it, so the clock and icons never sit on art. It fades in (`medium`), or appears at once with reduce motion on. At the top of the list there is no scrim. Screens with a pinned top bar (Library, Playlists, Search) need none: nothing scrolls under their status bar. Hero screens never get one.
+- A top-level screen whose top bar scrolls away (Home) draws a `background` @ 92% scrim behind the status bar once content scrolls under it, so the clock and icons never sit on art. It fades in (`medium`), or appears at once with reduce motion on. At the top of the list there is no scrim. Its lower edge fades out over the 16 below the bar. Screens with a pinned top bar (Library, Playlists, Search) need none: nothing scrolls under their status bar. Hero screens never get one.
 
 ## 4. Screens
 
 ### 4.1 Home
 - Top bar (not pinned, scrolls away): "Home" in `headlineSmall`. On the right, a settings icon that opens Settings and shows the server name in a tooltip.
 - **Feature carousel** (Feishin): a `HorizontalPager` of 10 random albums. Each item:
-  - Card: at least 200 tall, growing with the font size so no text is clipped; radius `md`, page spacing 12, peek 16.
+  - Card: at least 200 tall, growing with the font size so no text is clipped; radius `md`, page spacing 12, peek 16. A short window (§5.4) gets a 104 tall strip.
   - Backdrop: pre-blurred art at 80% opacity, plus a bottom gradient to black 60%.
-  - Content: 120dp art on the left, then the overline "FEATURED", title `titleLarge` in white, artist, year · track count, and a 48dp play button in the bottom-end corner. The text keeps clear of the play button: room for it is reserved under the text.
+  - Content: 120dp art on the left, then the overline "FEATURED", title `titleLarge` in white (a long title drops a size, then hyphenates), artist, year · track count, and a 48dp play button in the bottom-end corner. The text keeps clear of the play button: room for it is reserved under the text.
   - No auto-advance (battery). Pager dots below, 6dp.
 - Default section order: Recently played (`getAlbumList2 type=recent`), Recently added (`newest`), Most played (`frequent`), Explore (`random`, with a refresh icon in the header), Playlists, Genres (tiles as in §4.2, in a row that scrolls sideways).
-- Section = section header (§5.3; the whole header opens the full list) + `LazyRow` with contentPadding 16, spacing 12, snap fling, 20 items, and a trailing "See all" tile.
+- Section = section header (§5.3; the whole header opens the full list) + `LazyRow` with contentPadding 16, spacing 12, snap fling, 20 items, and a trailing "See all" tile when the section has more than it shows.
 - Settings > Home lets the user reorder and toggle sections, and set a size per section: S 112 / M 144 (default) / L 176 card width (Symfonium).
 
 ```
@@ -196,22 +199,23 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - The indicator follows the finger, and the tab row scrolls to keep the tab under it in view. A tap on a tab glides there; with reduce motion it switches at once, crossfading in place from the tab it leaves (`medium`).
   - The filter row, the count, the top-bar actions and Play / Shuffle albums follow the settled tab: mid-swipe they keep the previous tab's, and a swipe that snaps back changes nothing. Each tab keeps its scroll position.
   - TalkBack changes tabs with the tab row; the pager doesn't announce itself.
-- Filter row, 48 tall: a sort chip ("Recently added ▾" opens a bottom sheet), filter chips (Favorites, Downloaded; Year and Genre for Albums), and the item count on the right in `labelMedium` muted.
+- Filter row, 48 tall: a sort chip ("Recently added ▾" opens a bottom sheet), filter chips (Favorites, Downloaded; Year and Genre for Albums). The item count is in `labelMedium` muted: on compact width at the start of a line of its own under the chips, on wider screens at the end of the filter row.
   - Each tab keeps its own sort (across launches) and filters: changing Albums' sort or filters leaves Artists' as they were, and the other way round. Changing the sort or a filter scrolls the tab back to the top.
-  - The row fits any width: the chips scroll sideways within 16 margins, and the count keeps its own slot at the end. While more chips lie past it, the chip row fades out over its last 24 before the count. When everything fits, nothing scrolls or fades.
+  - The row fits any width: the chips scroll sideways within 16 margins, and the count keeps its own slot. While more chips lie past the end, the chip row fades out over its last 48. When everything fits, nothing scrolls or fades.
   - Albums sort by name, artist, recently added or year. Artists sort by name, recently added (the newest added date among the artist's albums) or album count. Songs sort by title, artist, album, recently added (the server's added date), year (newest first) or play count (most played first); the artist, album, recently added and year sorts keep each album's songs together in track order.
   - Favorites and Downloaded cycle on each tap: the first keeps what the chip names, the second inverts it (albums, artists or songs that are not favorites, or have no downloaded song), the third turns it off. Offline holds Downloaded on. An artist counts as downloaded with a downloaded song of theirs, or a downloaded song on one of their albums.
-- **Albums:** grid `GridCells.Adaptive(112)` with album cards, so a phone shows three columns, or a list of 64-tall rows with 48 art. Paging 3.
-  - **Play / Shuffle albums** (§5.9) float at the bottom start, just above the mini player, whenever the tab has albums. They queue exactly the albums shown: current sort, all filters, downloaded only while offline. The list adds the buttons' height plus margins to its bottom padding, so the last row scrolls clear of them.
-  - The genre album grid (Genres → a genre) gets the same buttons for its albums, sorted by name.
+- **Albums:** an adaptive grid of album cards, or a list of 64-tall rows with 48 art. Paging 3.
+  - Cells are at least 100 wide on compact width, so a phone 360 wide or more shows three columns, and at least 112 on wider screens.
+  - **Play / Shuffle albums** (§5.9) sit at the end of the count's line whenever the tab has albums. They queue exactly the albums shown: current sort, all filters, downloaded only while offline.
+  - The genre album grid (Genres → a genre) gets the same line for its albums, sorted by name.
 - **Artists:** list rows with a 48 circular image, name, and "N albums". The grid toggle switches to circular cards. Filter row: sort chip, Favorites, Downloaded. Offline it lists only artists of downloaded music.
-- **Pinch to resize** the Albums and Artists grids, from one column up to eight (or the usual count, where more fit). The usual count is what `GridCells.Adaptive` gives (112 for both), and the kept size is the columns added to it, so it carries across screen widths.
+- **Pinch to resize** the Albums and Artists grids, from one column up to eight (or the usual count, where more fit). The usual count is the adaptive grid's (the cells above, for both), and the kept size is the columns added to it, so it carries across screen widths.
   - The cards follow the fingers' spread continuously, and the row under the fingers stays under them (moving both fingers scrolls). When the card width comes nearer another column count's width (in proportion, with a 4% margin against flicker), the grid reflows with a haptic tick, and the cards glide from their old places to their new ones (`player`). Cards wider than their row overflow both sides alike until then.
   - On release, the cards spring to fill the row (`player`) and the column count is kept. With reduce motion, the cards still follow the fingers but neither glide nor spring.
   - Each tab keeps its own size across launches. Accessibility services get "Larger cards" and "Smaller cards" as custom actions on the grid, each a column, with the same motion.
 - **Songs:** track rows (§5.2), paged. Filter row: "Shuffle all" (first, so it stays in view), sort chip, Favorites, Downloaded. Offline it lists only downloaded songs. "Shuffle all" shows while the tab has songs; it replaces the queue with every song in the library at once, in a tracks shuffle (downloaded songs only while offline).
 - **Playlists:** 64-tall rows with 48 art, name, and "N tracks · 1 h 12 m". A "+" in the top bar creates a playlist.
-- **Genres:** 2-column tiles (Feishin), at least 56 tall, radius `md`, `surfaceContainer` fill, with an 8 wide strip down the left edge in a color hashed from the genre name. Name in `titleSmall`, counts in `bodySmall` muted.
+- **Genres:** tiles (Feishin), two columns on a phone, more on wider screens and one when the font is too large for two. At least 56 tall, radius `md`, `surfaceContainer` fill, with an 8 wide strip down the left edge in a color hashed from the genre name. Name in `titleSmall`, counts in `bodySmall` muted.
 - Name sorts get a fast scroller: a 4dp thumb on the right and a 56dp letter bubble while dragging, with a light tick at each new letter. Digits, symbols and missing names go under "#". It shows only when the list is longer than about three screens, fades in on scroll and fades out 1.5s after scrolling stops. With reduce motion it appears and disappears without the fades.
 - **Multi-select** (Albums, Artists and Songs tabs, grid or list; §5.10):
   - Long-press an item (with a haptic) to start selecting with it. Here long-press selects instead of opening the context sheet; the sheet stays on the rows' ⋮ and on the selection's ⋮.
@@ -224,7 +228,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 4.3 Album detail (Feishin hero)
 - Hero header (§5.4): 200 centered art, the overline "ALBUM", title, artist link, then "2019 · 12 tracks · 48 min".
-- Actions, in two centered rows (§5.4): the pills Play · Play next · Add to queue, then the icon buttons Shuffle · Favorite · rating · Download · ⋮. Play next and Add to queue take the whole album in track order, and confirm like the menu's (§5.7). Shuffle replaces the queue with the tracks in a fresh shuffled order, as does every "Shuffle" action (there is no player shuffle mode, §4.7). Shuffle long-press opens "Shuffle albums" options where relevant.
+- Actions, in two centered rows (§5.4), as in Feishin: Shuffle · the pills Play, Play next and Add to queue · Download, then the five rating stars · Favorite · ⋮. Play next and Add to queue take the whole album in track order, and confirm like the menu's (§5.7). Shuffle replaces the queue with the tracks in a fresh shuffled order, as does every "Shuffle" action (there is no player shuffle mode, §4.7). 
 - Download on a page that is already pinned opens its download sheet, whose rows follow the pin's status: failed offers Retry download and Remove download, paused Resume download and Remove download, queued or downloading Pause download and Cancel download, and downloaded only Remove download. Cancel and Remove unpin with Undo (§5.7). Artist and playlist pages open the same sheet.
 - While the album is the queue source and plays, Play shows Pause and a tap pauses. While it is the paused queue source, Play resumes the queue where it was. On any other page, Play replaces the queue with the page. Compare the kind and the id of the queue source: ids are unique per kind only. Shuffle always replaces the queue.
 - Genre pills below the actions (§5.6).
@@ -246,8 +250,8 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 │           In Rainbows            │
 │            Radiohead             │
 │    2007 · 10 tracks · 42 min     │
-│       ( ▶ ) ( ↱ ) ( ⇥ )          │
-│     ⤨   ♡   ★★★★☆   ⤓   ⋮        │
+│    ⤨  ( ▶ ) ( ↱ ) ( ⇥ )  ⤓       │
+│       ★ ★ ★ ★ ☆   ♡   ⋮          │
 │      (Alternative) (Rock)        │
 │──────────────────────────────────│
 │  1  15 Step               3:57 ⋮ │
@@ -259,8 +263,8 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 4.4 Artist detail
 - Hero: follows the "Hero style" setting like albums (Tint by default). With Blurred art, the background is the pre-blurred artist image (or the art of the artist's newest album) at 70% opacity under a gradient to `background`. On top: a 160 circular image, the overline "ARTIST", the name, and "N albums · N tracks".
-- Actions, in two rows as on albums (§4.3): the pills Play · Play next · Add to queue, then Shuffle · **Shuffle albums** · Instant mix (`getSimilarSongs2`) · Favorite. Play next and Add to queue take the songs Play would play. Long-press a top song starts multi-select (§5.10). ⋮ sits in the top bar: Play, Shuffle, Shuffle albums, Favorite, then Download. Download pins the artist; once pinned it reads Remove download and opens the download sheet for the pin's status, as the album's Download button does (§4.3). Play and the collapsed top bar's play pause and resume while the artist is the queue source, as on albums (§4.3): the artist's Play, a top song, and their "Play / Shuffle albums" all make the artist the queue source. While a pill, Shuffle or Instant mix fetches its songs, all of them are disabled and the tapped one shows an inline spinner in place of its icon; a second tap does nothing.
-- **Play / Shuffle albums** (§5.9) float at the bottom start whenever the artist has albums. They queue the artist's albums in the order the page lists them: section by section (Albums, EPs & Singles, Compilations, then "Appears on"), each newest first. The list adds the buttons' inset to its bottom padding. Snackbars rise by the same inset, so they sit above the buttons.
+- Actions, in two rows as on albums (§4.3): Shuffle · the pills · Instant mix (`getSimilarSongs2`), then **Shuffle albums** · Favorite · Download. Play next and Add to queue take the songs Play would play. Long-press a top song starts multi-select (§5.10). ⋮ sits in the top bar and repeats them. Download pins the artist; once pinned it reads Remove download and opens the download sheet for the pin's status, as the album's Download button does (§4.3). Play and the collapsed top bar's play pause and resume while the artist is the queue source, as on albums (§4.3): the artist's Play, a top song, and their "Play albums" and "Shuffle albums" all make the artist the queue source. While a pill, Shuffle or Instant mix fetches its songs, all of them are disabled and the tapped one shows an inline spinner in place of its icon; a second tap does nothing.
+- **Play albums** and **Shuffle albums** are rows of the ⋮ whenever the artist has albums. Play albums opens a sheet with Play, Play next and Add to queue; Shuffle albums plays at once. They queue the artist's albums in the order the page lists them: section by section (Albums, EPs & Singles, Compilations, then "Appears on"), each newest first.
 - Sections, in this order:
   1. Top songs: 5 rows, with "See all".
   2. Album carousels grouped by OpenSubsonic `releaseTypes`: Albums, EPs & Singles, Compilations, Appears on. Without that extension, show one "Albums" carousel sorted by year descending.
@@ -269,7 +273,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 4.5 Playlist detail
 - Same hero as the album, with the overline "PLAYLIST", title, comment (2 lines), and "owner · N tracks · 2 h 4 m · Public".
-- Actions, in two rows as on albums (§4.3): the pills Play · Play next · Add to queue, then Shuffle · Shuffle albums · Download · ⋮. Owners also get a top-bar pencil (Lucide `pencil`) that starts edit mode; there is no Edit in the ⋮. Play and the collapsed top bar's play pause and resume while the playlist is the queue source, as on albums (§4.3): its Play, Shuffle, a track tap and its "Shuffle albums" all make it the queue source.
+- Actions, in one row: Shuffle · the pills Play, Play next and Add to queue · Download. Shuffle albums is in the ⋮, last in the top bar. Before it, owners also get a pencil (Lucide `pencil`) that starts edit mode; there is no Edit in the ⋮. Play and the collapsed top bar's play pause and resume while the playlist is the queue source, as on albums (§4.3): its Play, Shuffle, a track tap and its "Shuffle albums" all make it the queue source.
 - The ⋮ (also in the collapsed top bar) is the same for everyone, so a shared playlist you don't own can be queued, added to another playlist and downloaded too: Play · Shuffle · Shuffle albums · Play next · Add to queue · Add to playlist · Download (Remove download once pinned, which opens the download sheet). The owner also gets Rename and Delete. The Playlists tab's row ⋮ offers the same.
 - Track rows show art. Long-press starts multi-select (§5.10), except in edit mode. In edit mode (top-bar pencil), each row gets a drag handle on the right and supports swipe-left to remove. Save and Cancel go in the top bar. Save stays disabled until the order differs from the saved one. Back with unsaved changes asks "Discard changes?" (Discard / Keep editing); without changes it just leaves edit mode.
 - A track's ⋮ "Remove from playlist" (outside edit mode) hides the row at once and shows "Removed <title>" with Undo (§5.7). The server write waits until the snackbar has gone, so Undo sends nothing; a newer removal takes down the snackbar of the one before, as in the queue (§4.8). Starting edit mode takes the Undo away too, so the removal is written before the new order. Delete asks first, then shows "Deleted <name>" once the screen has closed.
@@ -295,7 +299,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - Text and icons on this screen are always light (`#FFFFFF` at 100% for primary, 70% for secondary), except with Plain on the Light theme.
 - Containers inside the panels (the lyrics Sync chip, the Continue-from-device banner, a dragged queue row) are opaque and dark in every theme, so the light content stays readable and nothing under a floating chip or row shows through: Dark and Black use their own `surfaceContainer*`, and Light uses Dark's. Sheets and dialogs opened from Now Playing use the app's own colors, like every other sheet.
 - Layout, top to bottom:
-  - Top bar, 56 tall: chevron-down · an overline such as "PLAYING FROM ALBUM" (`labelSmall`) over the source name (`bodySmall`) · the sleep timer chip, while a timer is set · ⋮. Both lines name the queue source (see **Source copy** below). A shade of black @ 70% sits behind the status bar and top bar only, fading out over the bar's bottom quarter, so the 70% overline keeps 4.5:1 over white art.
+  - Top bar, 56 tall: chevron-down · an overline such as "PLAYING FROM ALBUM" (`labelSmall`) over the source name (`bodySmall`) · the sleep timer chip, while a timer is set · ⋮. Both lines name the queue source (see **Source copy** below). A shade of black @ 70% sits behind the status bar and top bar only, fading out below the bar, so the 70% overline keeps 4.5:1 over white art. Behind an open panel the background darkens by a further 45%.
     The sleep timer chip sits at the end of the source line in every layout, two-pane included: a timer icon and the time left, such as "23 min" or "1 h 30 min" (part of a minute counts as a whole one), updated each minute, or "End of track" or "End of album". It is a 28 tall pill, radius `full`, in the opaque dark art container like the panels' chips, with a 48 target. Screen readers hear "Sleep timer: 23 min" and hear it again as it changes (a polite live region). Tapping it opens the sleep timer sheet.
   - Art: square, width = screen − 48, radius `lg`, shadow.
   - Metadata row: the title in `titleLarge` at 22sp (marquee), then artists in `bodyLarge` at 70%, each one a link. The album name is a link too. A favorite heart (48 target) sits on the right.
@@ -332,7 +336,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Art swipe left/right: next/previous. Threshold 30% of the width or 1000dp/s. The art slides out and the next one slides in. Haptic tick at the threshold.
   - Tap on art: play or pause, once the platform's double-tap timeout has passed, with a haptic tick. The play/pause button is the accessible equivalent. Lyrics has its own button in the bottom row.
   - Double-tap on art: favorite the song. A favorite stays one; only the heart button unfavorites. A white filled heart (96) with a soft shadow pops over the art: it fades in and grows from 0.6 (`medium`), holds for 400ms, then fades out (`medium`), with a haptic tick. With reduce motion it only fades. Screen readers get it as the art's "Favorite" action. If the favorite can't be saved, the heart beside the title reverts and a short snackbar says "Couldn't update favorites", as for the heart button.
-  - Long-press on art: track context sheet.
+  - Long-press on art: the song's own context sheet (§5.7).
   - Swipe up anywhere outside a panel: open Queue.
   - Long-press play/pause: stop.
 - **Lyrics** (synced):
@@ -340,16 +344,16 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Lines fade out over the top and bottom 15% of the panel, synced and unsynced alike.
   - Pinch to change the text size, in steps: one for each 1.3× of the fingers' spread, each with a haptic tick. Between steps the lines follow the fingers within ±6% and settle on release (`player`); with reduce motion they don't. The active line keeps its place as the size changes, and a pinch doesn't pause auto-follow. The size is kept across songs and launches, for synced and unsynced lyrics alike. Accessibility services get "Larger lyrics" and "Smaller lyrics" as custom actions on the panel, each a step.
 
-    | Size | Multiplier | Synced | Unsynced |
-    |---|---|---|---|
-    | Small | 0.85× | 20sp | 15sp |
-    | Default | 1× | 24sp | 18sp |
-    | Large | 1.2× | 29sp | 22sp |
-    | Extra large | 1.45× | 35sp | 26sp |
+    | Size | Multiplier | Text |
+    |---|---|---|
+    | Small | 0.85× | 20sp |
+    | Default | 1× | 24sp |
+    | Large | 1.2× | 29sp |
+    | Extra large | 1.45× | 35sp |
 
   - The active line is at 100% opacity and scale 1.0. Other lines are at 35% and scale 0.95 (`lyric` motion). The active line is held at 35% of the panel height.
   - When the user scrolls manually, auto-follow pauses until they tap the "Sync" chip (bottom-right) or 5s pass.
-  - Tapping a line seeks to it. Unsynced lyrics: 18sp, weight 500, 100% opacity. No lyrics: empty state.
+  - Tapping a line seeks to it. Unsynced lyrics: the same text, all at 100% opacity. No lyrics: empty state.
   - Offline with no lyrics kept on the device (§4.9): "Lyrics aren't available offline" empty state, with no Retry.
 - **Related:** `getSimilarSongs2` / `getTopSongs` as track rows, with "Play all" and "Add to queue" at the top. Rows follow Available like every track list (§5.2): download badges, and rows that can't play are dimmed and not clickable. Offline, when they can't load: "Related songs need a connection" empty state, with no Retry.
 - **Playback errors:** when a song fails to play, a snackbar names it and says why, with its actions on their own line: Skip (plays the next item) and, for network errors only, Retry (prepares the song again and plays it). It shows in the app's one snackbar host (§5.7): above the mini player, or over Now Playing while it is open. It goes away when playback moves to another item or a retry plays.
@@ -370,7 +374,8 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   | Landscape, under 480 tall (a phone held sideways), whatever its width | Phone landscape |
   | 840 wide or more, or landscape and 480 tall or more | Two panes |
 
-  - **Phone landscape:** three regions side by side: art | metadata, seekbar, transport and the bottom row, under the top bar | the open panel. The panel's area appears only while a panel is open; it grows out from the controls (`long`). Widths, in this order of priority: the art is a square sized from the window's height minus padding (24 each side, 24 above and below together), not from what is left after the controls. With no panel open it is narrower only so the controls keep 312, the narrowest their transport and bottom rows fit. An open panel is 280 wide, plus any width to spare; to make room, the art gives up width down to a floor of 160, then the panel narrows, down to 120. A window too narrow even for that shares the rest between art and panel in proportion to those floors, so nothing vanishes or overlaps. At 640 × 360 with a panel open: art 160, controls 312, panel 120. With reduce motion the area appears at its full width and the panel only crossfades. Tapping the active bottom button, or back, closes the panel.
+  - **Phone landscape:** three regions side by side: art | metadata, seekbar, transport and the bottom row, under the top bar | the open panel. The panel's area appears only while a panel is open; it grows out from the controls (`long`). Widths, in this order of priority: the art is a square sized from the window's height minus padding (24 each side, 24 above and below together), not from what is left after the controls. With no panel open it is narrower only so the controls keep 312, the narrowest their transport and bottom rows fit. An open panel is 280 wide, plus any width to spare up to 360; to make room, the art gives up width down to a floor of 160, then the panel narrows, down to 120. A window too narrow even for that shares the rest between art and panel in proportion to those floors, so nothing vanishes or overlaps. At 640 × 360 with a panel open: art 160, controls 312, panel 120. With reduce motion the area appears at its full width and the panel only crossfades. Tapping the active bottom button, or back, closes the panel.
+    A short window also gets a 56 play button, and an open panel has no compact track header, since the metadata stays beside it.
   - **Two panes:** art on the left at 45% width, and the active panel on the right as tabs (Queue · Lyrics · Related). Both are visible at the same time, and controls run under the art. The tab shown is the open panel, or Queue when none is open, and choosing a tab opens that panel.
   - The open panel is one choice across the layouts: rotating, folding or unfolding keeps it. Two panes left on Queue without a choice leave no panel open in the other layouts.
   - **Tabletop:** split at the hinge. Above it, the top bar and the art; below it, where the device rests, the metadata, seekbar, transport and bottom row. An open panel takes the art's place above the hinge, as in portrait, without the compact track header since the metadata stays below.
@@ -400,7 +405,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 ### 4.8 Queue
 - The queue is Now Playing's Queue panel (§4.7); there is no separate queue screen. The wide player bar's queue button opens Now Playing, where Queue is the first tab.
 - Header row above the list, two lines on the left (Symfonium): "3 of 11" in `titleSmall`, then "48 min · ends 21:40" in `bodySmall` muted tnum. The first is the current track's place in the queue. The second is the queue's total time and the clock time it ends at the current speed; the end time follows the device's 12 or 24 hour setting, and is left out while paused or with repeat on. On the right: jump to current track (Lucide `locate-fixed`, shown only when the current track is off-screen), Upload queue and Download queue (cloud icons). Save queue as playlist and Clear queue (with a confirm) live in Now Playing's ⋮ menu, so there is one ⋮. The download's dialog uses the app's own colors, not the on-art ones. Upload and Download save to or take the server's queue at once, whatever the queue sync setting; Download over a queue with tracks asks "Replace the queue?" first.
-- No shuffle or repeat controls here. A queue is never reshuffled; the queue order is the play order. Repeat lives on the Now Playing transport (§4.7) and the player bar. To add shuffled albums to a queue, use "Shuffle albums → Add to queue" (§5.9).
+- No shuffle or repeat controls here. A queue is never reshuffled; the queue order is the play order. Repeat lives on the Now Playing transport (§4.7) and the player bar. To add shuffled albums to a queue, use Shuffle to queue (§5.9).
 - **Continue from another device** banner, shown when the server queue is newer and `changedBy` is a different client:
   - Card: radius `lg`, `surfaceContainerHighest`, 16 padding, Lucide `monitor-smartphone` icon.
   - Text: "Continue from **Feishin**" in `titleSmall`, then "Nude · 2:31 · 5 min ago" in `bodySmall` muted.
@@ -410,14 +415,14 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - List:
   - Collapsed history row at the top: "N played", tap to expand.
   - Rows have no fill of their own: they sit on Now Playing's background.
-  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), a white @ 10% fill, an animated 3-bar equalizer over its art (paused = static bars), and a 2dp progress line along the row's bottom edge (`primary` over white @ 10%).
-  - Then the upcoming tracks, each naming its album ("Artist · Album").
+  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, an animated 3-bar equalizer over its art (paused = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
+  - Then the upcoming tracks, each naming its album ("Artist · Album"). A narrow panel puts the duration under the title.
 - Row actions:
   - Drag handle (Lucide `grip-vertical`) on the right to reorder. Long-press anywhere on a row also starts a drag.
   - Swipe right: play next (icon `list-start`, `primary`).
   - Swipe left: remove (icon `trash`, `error`), with a "Removed <title>" snackbar and Undo. It stays when Now Playing switches panels or collapses. Undo puts back only the last removal, so a newer removal takes down the snackbar of the one before.
   - Both swipes trigger at 40% of the width with haptic feedback.
-  - ⋮ (Lucide `ellipsis-vertical`) between the duration and the drag handle opens the song's context sheet (§5.7) in the app's own colors, with the queue's own order: Play next, Remove from queue, Add to playlist, Go to album, Go to artist, Favorite (Remove from favorites when starred), Info. Play next and Remove from queue are the swipes: Play next moves the track (left out for the current track and the one after it, where it would not move), and Remove from queue (`error`) shows the same "Removed <title>" snackbar with Undo. Favorite stars the song on every queue row and Now Playing's heart. Info is Now Playing's details sheet for that song. The ⋮ hides while its row is dragged; the row keeps its space.
+  - ⋮ (Lucide `ellipsis-vertical`) between the duration and the drag handle opens the song's context sheet (§5.7) in the app's own colors, with the queue's own order: Play next, Add to playlist, Favorite (Remove from favorites when starred), Go to album, Go to artist, Info, then Remove from queue. Play next and Remove from queue are the swipes: Play next moves the track (left out for the current track and the one after it, where it would not move), and Remove from queue (`error`) shows the same "Removed <title>" snackbar with Undo. Favorite stars the song on every queue row and Now Playing's heart. Info is Now Playing's details sheet for that song. The ⋮ hides while its row is dragged; the row keeps its space.
 
 ### 4.9 Downloads (Library tab)
 - Storage bar at the top: an 8-tall `LinearProgressIndicator` labelled "3.2 GB used · limit 10 GB", plus an "Offline mode" switch row.
@@ -432,8 +437,8 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 4.10 Settings
 - Title: "Settings" in `headlineSmall` at the top of the list, under the back arrow; the bar shows it in `titleMedium` once it scrolls away.
-- Each group is a card (Symfonium): radius `lg`, `surfaceContainer`, 16 side margins, 16 between cards, rows divided by `outlineVariant`. Its header sits above it in `labelLarge` muted.
-- Rows: M3 `ListItem`s, 56 tall for one line, 72 for two, each with a 24 leading Lucide icon in muted color. A row that opens a screen or a picker ends in a chevron; a switch row ends in its switch.
+- Each group is a card (Symfonium): radius `lg`, `surfaceContainer`, 16 side margins, 16 between cards, rows divided by `outlineVariant`, at most 640 wide. Its header sits above it in `labelLarge` muted.
+- Rows: at least 56 tall for one line, 72 for two, each with a 24 leading Lucide icon in muted color. A row that opens a screen or a picker ends in a chevron; a switch row ends in its switch.
 - Groups:
   - **Servers:** list, add, switch, remove. Tapping a server switches to it and says "Switched to <server>" (§5.7); tapping the active one does nothing. Removing asks first, and when the server is the active one the dialog names the server that takes over (the first one left), or says the user will be signed out. Each row also has an **Advanced** button (Lucide `settings`), which screen readers call "Advanced options for <server>".
     - Advanced replaces the list with a screen titled "Advanced": the server's name, "username · address", the editor of §4.11 filled with the account's options, and a full-width **Save**. Back discards the edits and stops a running check. Edits survive rotation.
@@ -442,12 +447,12 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
     - "Trust this certificate" in the review sheet replaces the pin and saves.
     - When the active server's certificate no longer matches its pin on app start, a snackbar says "The certificate for <server> changed" with **Review**, which opens that server's Advanced screen with the "Certificate changed" sheet up.
   - **Appearance:** Theme, Accent source with preset swatches, Now Playing background, Hero style (Tint / Blurred art), Compact headers, Dense rows (48), Home sections.
-  - **Playback:** gapless; ReplayGain mode (Off, Track, Album), ReplayGain normalisation (−18 LUFS ReplayGain 2.0, the default, or −23 LUFS EBU; a picker), and "Boost quiet tracks" (a switch, off by default; its summary says it uses more battery). Normalisation and boost are disabled while the mode is Off. "Play when Bluetooth connects" (a switch, off by default): a Bluetooth audio device connecting resumes the queue, or this device's saved queue, unless something is already playing; turning it on asks for the Nearby devices permission, and losing that permission turns it off. Audio offload, crossfade (later).
+  - **Playback:** gapless; ReplayGain mode (Off, Track, Album), ReplayGain normalization (−18 LUFS ReplayGain 2.0, the default, or −23 LUFS EBU; a picker), and "Boost quiet tracks" (a switch, off by default; its summary says it uses more battery). Normalization and boost are disabled while the mode is Off. "Play when Bluetooth connects" (a switch, off by default): a Bluetooth audio device connecting resumes the queue, or this device's saved queue, unless something is already playing; turning it on asks for the Nearby devices permission, and losing that permission turns it off. Audio offload, crossfade (later).
   - **Streaming:** max bitrate and format for Wi-Fi and for mobile data.
   - **Downloads & storage:** download quality, cache size, storage limit.
   - **Queue sync:** "Sync play queue"; "Continue automatically" (auto-continue from other devices); "Ask in a notification" (a switch, on by default, disabled while Continue automatically is on): play pressed outside the app offers a newer queue in the *Continue from another device* notification (§4.8). Turning it on asks for the notification permission. Without that permission it reads off, but the choice is kept, so granting the permission later brings it back. A `bodySmall` note under the section says what play pressed outside the app does.
   - **Lyrics**, **Scrobbling**.
-  - **About:** version; "Check for updates" (asks GitHub for the latest release and opens its page when it is newer; the summary says "Up to date" or that the check failed); "Check for updates automatically" (a switch, on by default: once a day on app start, a newer release shows a snackbar with **View**); licenses.
+  - **About:** version; "Check for updates" (asks GitHub for the latest release and opens its page when it is newer; the summary says "Up to date" or that the check failed); "Check for updates automatically" (a switch, on by default: once a day on app start, a newer release shows a snackbar with **View**, never over the sign-in screen); licenses.
 - Pickers open as bottom sheets with radio rows. Do not use dialogs for pickers.
 
 ### 4.11 Login / server setup
@@ -471,9 +476,9 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 5.1 Album card
 - Width W comes from the grid cell or the section size. Art is a W×W square, radius `md`, with a `surfaceContainerHigh` placeholder showing a 24 Lucide `disc-3` icon in muted color.
-- Below the art (Feishin "poster" style: no card surface, no padding): 8 gap, title in `titleSmall` (1 line), 2 gap, subtitle in `bodySmall` muted (1 line). The subtitle is the artist, or the year on artist pages.
+- Below the art (Feishin "poster" style: no card surface, no padding): 8 gap, title in `titleSmall` (1 line, or 2 at a font size of 150% or more), 2 gap, subtitle in `bodySmall` muted (1 line). The subtitle is the artist, or the year on artist pages.
 - Artist variant: circular art, centered text.
-- Press: scale 0.97 (`medium`). Long-press: context sheet with a haptic (in the Library it starts multi-select, §5.10). Download badge per §4.9. A favorite has a 14 filled heart in `primary` on a 24 `scrim` circle at the top end of its art (Symfonium).
+- Press: scale 0.97 (`medium`). Long-press: context sheet with a haptic (in the Library it starts multi-select, §5.10). Download badge per §4.9. A favorite has a 14 filled heart in `primary` on a 24 circle of black @ 60%, in every theme, at the top end of its art (Symfonium).
 
 ### 5.2 Track row
 - 56 tall, 48 in dense mode. Horizontal padding 16. The row is the touch target; tap plays.
@@ -487,7 +492,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 | Duration | `labelMedium` muted tnum | Duration column |
 | Trailing | ⋮ 40 icon button | ♡ · ⋮ |
 
-- Expanded width gets a sticky column header row: 36 tall, `labelSmall` uppercase muted, `outlineVariant` bottom divider. Columns can be configured via the header's ⋮.
+- Expanded width gets a sticky column header row: 36 tall, `labelSmall` uppercase muted, `outlineVariant` bottom divider. Windows under 480 tall keep the phone rows, whatever their width.
 - **Long-press:** starts multi-select (§5.10) in the Library and on album, artist and playlist pages; elsewhere it opens the context sheet. The sheet is always on ⋮.
 - Playing: title and number in `primary`, and the equalizer bars replace the number or overlay the art. Unavailable offline: 38% alpha, not clickable.
 - **Swipes** (Symfonium, like the queue's §4.8): swipe right for Play next (Lucide `list-start`), left for Add to queue (`list-end`), both `primary`, revealed on `surfaceContainerHigh`. Both trigger at 40% of the width with a haptic tick, then the row springs back (`player`); there is no snackbar: the haptic tick and the revealed row are the feedback, unlike the menu's Play next (§5.7). They apply to album, artist (top songs), playlist, search and Library Songs rows. They do not apply in the queue (which has its own), in playlist edit mode, to unavailable rows, or while selecting. Accessibility services get both as custom actions.
@@ -496,21 +501,21 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - 48 tall, horizontal padding 16. Title in `titleLarge`, followed by a 20 muted chevron when the section has a full list. The whole header is then one button that opens it (Symfonium), read as "<title>, see all". An extra icon (Explore refresh) sits at the end, with its own 48 target.
 
 ### 5.4 Hero header
-- Height wraps its content. Top padding = status bar + 56. Bottom padding 8.
+- Height wraps its content. Top padding = status bar + 8 on compact width, where the art sits between the top bar's buttons, and status bar + 56 on wider screens. Bottom padding 8.
 - Background, set by the "Hero style" setting:
   - **Tint** (default): a vertical gradient from the art tint at 100% to `background`, spanning hero height + 64.
   - **Blurred art** (Feishin `albumBackground`): pre-blurred bitmap at 70% opacity under `background`-colored gradients (top 5% to bottom 100%).
-- Art: 200 on compact width, 250 on medium and wider, radius `md`, shadow per §2.4.
-- Compact width is centered: art, then 12, overline, title (max 3 lines, `headlineMedium`), metadata. Medium and wider follows the Feishin desktop grid: art on the left, text bottom-aligned on the right, title in `displaySmall`, min height 340.
-- **Pills** (Feishin): Play · Play next · Add to queue, 72 wide and 40 tall with a 48 target, radius `full`, gap 12, `play` fill with a 20 `onPlay` icon (filled play, `list-start`, `list-end`), no visible label. Screen readers hear "Play", "Play next" and "Add to queue". Pressed: scale 0.95 (`short`). While one fetches its songs, a spinner replaces its icon.
-- **Second row**, 4 below: 48 icon buttons in `onSurface`, gap 8. A starred favorite is a filled heart in `primary`.
+- Art: 200 on compact width, or as little as 120 where the screen is too short to show a track row under the actions; 250 on medium and wider, radius `md`, shadow per §2.4.
+- Compact width is centered: art, then 12, overline, title (max 3 lines, `headlineMedium`), metadata. Medium and wider follows the Feishin desktop grid: art on the left, text bottom-aligned on the right, title in `displaySmall`, min height 340 (less in a window too short for it).
+- **Pills** (Feishin): Play · Play next · Add to queue, 64 wide and 40 tall with a 48 target, radius `full`, gap 8, in the middle of the first row with an icon button on each side, `play` fill with a 20 `onPlay` icon (filled play, `list-start`, `list-end`), no visible label. Screen readers hear "Play", "Play next" and "Add to queue". Pressed: scale 0.95 (`short`). While one fetches its songs, a spinner replaces its icon.
+- **Second row**, 4 below: the rating stars and 48 icon buttons in `onSurface`, gap 4, or 16 where the row has room to spare. On compact width both rows have a side margin of 8, so five stars and two buttons fit a 360 wide phone. A starred favorite is a filled heart in `primary`.
 - Each action row wraps onto another line, 8 below, when its buttons don't fit, in every layout, so none is squeezed at narrow widths or large font sizes.
 - **Short screens** (window height under 480, such as a phone in landscape): the wide grid needs both width 600 or more and height 480 or more. At width 600 or more a short window gets one compact strip, with no min height and 8 of bottom padding: an 88 art thumbnail, then 16, the text (title in `titleLarge`, at most 2 lines), then 16 and the actions at the end, pills and icon buttons in one row. The actions take the width they need, leaving the text at least 160, and wrap past that. Narrower short windows keep the centered layout, with the art at most 40% of the window height. Album details under the hero (genre pills, offline chip) go on one line. So in an 800 × 360 window, under a 24 status bar and above the 64 mini player, a single-disc album shows at least its first whole track without scrolling. The hero still draws art under the status bar.
 
 ### 5.5 Player bar (expanded) and mini player
 - **Mini player:** see §3.
   - Layout: 16 start padding, 48 art (radius `sm`), 12 gap, title `titleSmall` / artist `bodySmall` muted, play/pause (a 40 `play` circle with a 20 filled `onPlay` icon, Feishin, 48 target), next (48).
-  - Tap: expand. Drag up: interactive expand, where progress 0..1 drives the morph.
+  - Tap: expand. Drag up: Now Playing follows the finger up, and opens past 20% of the height or 1000dp/s; before that it falls back (`player`).
   - Horizontal swipe on the text area: next/previous. The text pages like a pager to reveal the adjacent track. Threshold 30% or 1000dp/s, with a haptic.
   - Swipe down: stop and clear the queue, with an Undo snackbar; direction locks at touch slop. It works from anywhere on the mini player, buttons included. The mini player follows the finger and fades. Threshold half its height or 1000dp/s, with a haptic: past it, it slides out (`medium`), or with reduce motion fades out in place; before it, it springs back (`player`).
   - Long-press: track context sheet.
@@ -521,7 +526,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Seek line: the thin variant of Now Playing's seekbar (§4.7), between the elapsed time and the total. It looks like the mini player's progress line (2 tall, `primary` over `outlineVariant`, no thumb), and grows a 12 thumb only while dragged. It takes 24 in the layout but takes touches over 48, centered on the line; where that overlaps the transport buttons, the buttons win. Tap or drag to seek; a drag seeks once, where it ends. Screen readers get the seekbar's semantics: "Seek", the elapsed time, and a set-progress action.
   - Repeat is announced as "Repeat" with its mode as the state: Off, All or One.
   - Right: lyrics, queue, volume slider (96 wide), ⋮.
-  - Volume slider: sets the device's media volume, snapping to its volume steps, and follows the volume keys. Named "Volume" for screen readers, with its level as a percentage. Phones have none: the volume keys are enough.
+  - Volume slider: sets the device's media volume, snapping to its volume steps, and follows the volume keys. Named "Volume" for screen readers, with its level as a percentage. Drawn as a filled bar in the neutral text color with no thumb (Feishin). Phones have none, in landscape either: the volume keys are enough.
   - Clicking the art or title opens Now Playing as the mini player does. Lyrics opens it on the Lyrics panel, and ⋮ with its ⋮ menu (§4.7) already open; queue opens it as the mini player does. Now Playing stays an overlay (ADR 0007); collapsing it forgets the panel, so the next open from anywhere else starts as before.
 - **Buffering ring:** while the stream buffers, an indeterminate `CircularProgressIndicator` (stroke 2) circles play/pause. It shows only once buffering has lasted 300ms, so quick rebuffers don't flash it, and goes the moment buffering ends. The button keeps its icon: Pause while playback was asked for, so a tap pauses. The ring never moves the layout.
   - Mini player: 48, `onSurface`, around the 40 play circle.
@@ -564,24 +569,20 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Lyrics follow the downloads: offline, a downloaded song still shows its lyrics, kept with the download (§4.9).
   - Image load failure: keep the placeholder. Never show a broken-image icon.
 
-### 5.9 Play / Shuffle albums buttons
-- Two split pills in a row with an 8 gap, floating at the bottom start of an album list. Bottom offset: shell chrome (mini player + navigation bar + system bar, `LocalShellContentPadding`) + 16. Side margin: 16 on compact width, 24 on medium and wider. On expanded width they sit at the bottom start of the content area, above the player bar.
-- Each pill: 48 tall, radius `full`, no shadow (flat tonal, §2.4).
-  - Main part: 16 start padding, a 20 icon, 8 gap, a `labelLarge` label, 12 end padding.
-  - Then a 1 × 20 divider in the content color at 24%.
-  - Then a chevron part: a 20 `chevron-down`, 8 start padding, 12 end padding.
-- **Play** (filled `play` icon): `primary` fill, `onPrimary` content. **Shuffle** (shuffle-albums icon): `surfaceContainerHighest` fill, `onSurface` content, 1dp `outlineVariant` border. The visible labels are "Play" and "Shuffle"; content descriptions are "Play albums" and "Shuffle albums".
-- Tap: play now. The queue is replaced and playback starts. Play keeps the albums in the order shown; Shuffle queues them in a fresh album order. Either way every album is written into the queue at once, in that order (no player shuffle mode), each whole, in disc and track order.
-- Long-press (with a haptic), or tap the chevron: a `DropdownMenu` anchored to the pill (radius `lg`, `surfaceContainerHigh`) with 48-tall rows: **Play next** (`list-start`) and **Add to queue** (`list-end`).
-- While the list scrolls down, the labels collapse so only icons and chevrons show. They come back on scroll up. The label animates with expand/shrink + fade (`medium`), or a plain fade with reduce motion.
-- Hidden while the keyboard is up and when the list is empty. Fades in and out with `medium`.
+### 5.9 Play / Shuffle albums
+- Three 48 buttons at the end of the line that counts an album list's items (Feishin's list header), scrolling with nothing and covering nothing:
+  - **Shuffle albums:** a 24 shuffle-albums icon in `onSurface`.
+  - **Play albums:** a 36 `play` circle with a 20 filled `onPlay` icon.
+  - **⋮** ("Queue options for these albums"): Play next, Add to queue, Shuffle next, Shuffle to queue.
+- Tap Play or Shuffle: play now. The queue is replaced and playback starts. Play keeps the albums in the order shown; Shuffle queues them in a fresh album order. Either way every album is written into the queue at once, in that order (no player shuffle mode), each whole, in disc and track order.
+- Long-press Play or Shuffle (with a haptic): its own half of the ⋮ menu.
+- Hidden while the list is empty and while selecting.
 
 ```
-│ ┌────┐ ┌────┐ ┌────┐            │
-│ └────┘ └────┘ └────┘            │
-│ (▶ Play │⌄)  (⤨ Shuffle │⌄)     │
-├──────────────────────────────────┤
-│[▣] Song title          (▶)  ⏭   │ ← mini player
+│ (Recently added ▾)(Favorites)(Do │
+│ 412 albums           ⤨  (▶)   ⋮  │
+│ ┌──────┐ ┌──────┐ ┌──────┐       │
+│ │      │ │      │ │      │       │
 ```
 
 ### 5.10 Multi-select
@@ -593,7 +594,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - ⋮ opens what §4.2 says, for one pick or several. On a playlist its owner also gets Remove from playlist, last and in `error`, with Undo.
 - **Selected card** (album, artist): `scrim` over the art in the art's shape, with a 24 `primary` circle holding a 16 `onPrimary` check at the top start of the art.
 - **Selected row** (media row, track row): `primary` @ 16% fill across the row, and the same mark over its art. A track row with a number instead of art shows the mark in place of the number.
-- **Unselected items** show an empty 24 circle, a 2 wide outline, in the same place while selecting: white over art (on a `scrim` circle), `onSurfaceVariant` in place of a number. Selected items report the selected state to accessibility services, and long-press is announced as "Select".
+- **Unselected items** show an empty 24 circle, a 2 wide outline, in the same place while selecting: white over art (on a black @ 60% circle), `onSurfaceVariant` in place of a number. Selected items report the selected state to accessibility services, and long-press is announced as "Select".
 
 ## 6. Performance constraints that shape the design
 

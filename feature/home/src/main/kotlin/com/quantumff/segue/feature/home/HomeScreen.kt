@@ -3,8 +3,8 @@ package com.quantumff.segue.feature.home
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,8 +29,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,14 +40,13 @@ import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.AccountAction
 import com.quantumff.segue.core.designsystem.component.AlbumCard
 import com.quantumff.segue.core.designsystem.component.AlbumCardSkeleton
-import com.quantumff.segue.core.designsystem.component.AlbumCarouselSection
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
+import com.quantumff.segue.core.designsystem.component.GenreTile
 import com.quantumff.segue.core.designsystem.component.HorizontalCarousel
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
-import com.quantumff.segue.core.designsystem.component.Pill
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SkeletonBlock
@@ -54,8 +55,11 @@ import com.quantumff.segue.core.designsystem.component.StatusBarScrim
 import com.quantumff.segue.core.designsystem.component.SyncStatusBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TopLevelTopBar
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
+import com.quantumff.segue.core.designsystem.component.isShortWindow
 import com.quantumff.segue.core.designsystem.component.rememberDelayedVisibility
 import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.component.text
@@ -125,7 +129,7 @@ fun HomeScreen(
 }
 
 /**
- * Home (DESIGN.md §4.1): feature carousel, then album sections, playlists and genre pills. The
+ * Home (DESIGN.md §4.1): feature carousel, then album sections, playlists and genre tiles. The
  * offline chip retries through [onRefresh], or in Offline mode opens the setting through
  * [onOfflineModeSettingClick]. Each of [reselections] (Home tapped again) scrolls it to the top.
  */
@@ -175,7 +179,9 @@ fun HomeScreen(
         listState.scrollToTop(reduceMotion)
         titleFocus.request()
     }
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val margin = screenMargin(maxWidth)
+        val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
         PullToRefreshBox(
             isRefreshing = uiState.showsRefreshIndicator,
             onRefresh = onRefresh,
@@ -189,13 +195,21 @@ fun HomeScreen(
                 item(key = "topBar", contentType = "topBar") {
                     TopLevelTopBar(
                         title = stringResource(R.string.feature_home_title),
+                        modifier = sidePadding,
                         titleModifier = Modifier.screenReaderFocus(titleFocus),
                     ) {
                         AccountAction(serverName = uiState.serverName, onClick = onAccountClick)
                     }
                 }
-                item(key = "sync", contentType = "sync") {
-                    SyncStatusBar(progress = uiState.syncProgress, onRetryClick = onRetrySync)
+                // Offline, a sync that waits for the network has nothing to add to the offline chip.
+                if (!(uiState.offlineStatus.isShowingDownloads && uiState.syncProgress == SyncProgress.Pending)) {
+                    item(key = "sync", contentType = "sync") {
+                        SyncStatusBar(
+                            progress = uiState.syncProgress,
+                            onRetryClick = onRetrySync,
+                            modifier = sidePadding,
+                        )
+                    }
                 }
                 // Offline the chip explains an empty Home too; an unreachable server with nothing cached has the empty state.
                 val status = uiState.offlineStatus
@@ -205,12 +219,14 @@ fun HomeScreen(
                             status = status,
                             onRetry = onRefresh,
                             onOpenOfflineModeSetting = onOfflineModeSettingClick,
-                            modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                            modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.xs),
                         )
                     }
                 }
                 when (val screen = uiState.screenState) {
-                    ScreenState.Loading -> item(key = "skeleton", contentType = "skeleton") { HomeSkeleton() }
+                    ScreenState.Loading -> item(key = "skeleton", contentType = "skeleton") {
+                        HomeSkeleton(margin)
+                    }
 
                     is ScreenState.Error -> item(key = "error", contentType = "error") {
                         HomeErrorState(screen.cause, onRefresh)
@@ -218,8 +234,15 @@ fun HomeScreen(
 
                     ScreenState.Empty -> item(key = "empty", contentType = "empty") { HomeEmptyState(onRefresh) }
 
-                    ScreenState.Content ->
-                        homeSections(uiState, sections, onPlayAlbum, onPlaylistClick, onGenreClick, onRefreshExplore)
+                    ScreenState.Content -> homeSections(
+                        uiState,
+                        margin,
+                        sections,
+                        onPlayAlbum,
+                        onPlaylistClick,
+                        onGenreClick,
+                        onRefreshExplore,
+                    )
                 }
             }
         }
@@ -248,6 +271,7 @@ private class AlbumSectionCallbacks(
 
 private fun LazyListScope.homeSections(
     uiState: HomeUiState,
+    margin: Dp,
     callbacks: AlbumSectionCallbacks,
     onPlayAlbum: (Album) -> Unit,
     onPlaylistClick: (String) -> Unit,
@@ -260,6 +284,7 @@ private fun LazyListScope.homeSections(
                 albums = uiState.featured,
                 onAlbumClick = callbacks.onAlbumClick,
                 onPlayClick = onPlayAlbum,
+                margin = margin,
                 modifier = Modifier.padding(top = SegueSpacing.sm),
             )
         }
@@ -269,10 +294,25 @@ private fun LazyListScope.homeSections(
         R.string.feature_home_recently_played,
         uiState.recentlyPlayed,
         AlbumListType.Recent,
+        margin,
         callbacks,
     )
-    albumSection("newest", R.string.feature_home_recently_added, uiState.recentlyAdded, AlbumListType.Newest, callbacks)
-    albumSection("frequent", R.string.feature_home_most_played, uiState.mostPlayed, AlbumListType.Frequent, callbacks)
+    albumSection(
+        "newest",
+        R.string.feature_home_recently_added,
+        uiState.recentlyAdded,
+        AlbumListType.Newest,
+        margin,
+        callbacks,
+    )
+    albumSection(
+        "frequent",
+        R.string.feature_home_most_played,
+        uiState.mostPlayed,
+        AlbumListType.Frequent,
+        margin,
+        callbacks,
+    )
     if (uiState.explore.isNotEmpty()) {
         item(key = "explore", contentType = "albumSection") {
             Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
@@ -284,20 +324,28 @@ private fun LazyListScope.homeSections(
                     onExtraIconClick = onRefreshExplore,
                     extraIconLoading = uiState.isRefreshingExplore,
                     extraIconEnabled = uiState.canRefreshExplore,
+                    horizontalPadding = margin,
                 )
-                AlbumRow(uiState.explore, callbacks)
+                AlbumRow(uiState.explore, AlbumListType.Random, margin, callbacks)
             }
         }
     }
-    albumSection("favorites", R.string.feature_home_favorites, uiState.favorites, AlbumListType.Starred, callbacks)
+    albumSection(
+        "favorites",
+        R.string.feature_home_favorites,
+        uiState.favorites,
+        AlbumListType.Starred,
+        margin,
+        callbacks,
+    )
     if (uiState.playlists.isNotEmpty()) {
         item(key = "playlists", contentType = "playlistSection") {
-            PlaylistSection(uiState.playlists, onPlaylistClick, callbacks.onPlaylistsSeeAllClick)
+            PlaylistSection(uiState.playlists, margin, onPlaylistClick, callbacks.onPlaylistsSeeAllClick)
         }
     }
     if (uiState.genres.isNotEmpty()) {
         item(key = "genres", contentType = "genreSection") {
-            GenreSection(uiState.genres, onGenreClick, callbacks.onGenresSeeAllClick)
+            GenreSection(uiState.genres, margin, onGenreClick, callbacks.onGenresSeeAllClick)
         }
     }
     item(key = "bottomGap", contentType = "spacer") { Spacer(Modifier.height(SegueSpacing.sectionGap)) }
@@ -308,30 +356,32 @@ private fun LazyListScope.albumSection(
     title: Int,
     albums: ImmutableList<Album>,
     type: AlbumListType,
+    margin: Dp,
     callbacks: AlbumSectionCallbacks,
 ) {
     if (albums.isEmpty()) return
     item(key = key, contentType = "albumSection") {
-        AlbumCarouselSection(
-            title = stringResource(title),
-            albums = remember(albums) { albums.map { it.toCardState() }.toImmutableList() },
-            onAlbumClick = { card -> albums.firstOrNull { it.id == card.id }?.let(callbacks.onAlbumClick) },
-            onAlbumLongClick = { card -> albums.firstOrNull { it.id == card.id }?.let(callbacks.onAlbumLongClick) },
-            onSeeAllClick = { callbacks.onSeeAllClick(type) },
-            modifier = Modifier.padding(top = SegueSpacing.sectionGap),
-        )
+        Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
+            SectionHeader(
+                title = stringResource(title),
+                onSeeAllClick = { callbacks.onSeeAllClick(type) },
+                horizontalPadding = margin,
+            )
+            AlbumRow(albums, type, margin, callbacks)
+        }
     }
 }
 
-/** The Explore row: a carousel without its own header (the header carries the refresh icon). */
+/** A section's cards, ending in "See all" for [type]'s full list. */
 @Composable
-private fun AlbumRow(albums: ImmutableList<Album>, callbacks: AlbumSectionCallbacks) {
+private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: Dp, callbacks: AlbumSectionCallbacks) {
     HorizontalCarousel(
         items = albums,
         key = { it.id },
         itemWidth = SegueSizes.albumCard,
-        onSeeAllClick = { callbacks.onSeeAllClick(AlbumListType.Random) },
+        onSeeAllClick = { callbacks.onSeeAllClick(type) }.takeIf { albums.isCutShort },
         contentType = "albumCard",
+        horizontalPadding = margin,
     ) { album ->
         AlbumCard(
             state = remember(album) { album.toCardState() },
@@ -343,20 +393,32 @@ private fun AlbumRow(albums: ImmutableList<Album>, callbacks: AlbumSectionCallba
     }
 }
 
+/**
+ * Whether a section leaves items out, so a trailing "See all" tile leads somewhere new. A short row, such
+ * as one download while Offline, shows everything it has; its header still opens the list.
+ */
+private val ImmutableList<*>.isCutShort: Boolean get() = size >= HOME_SECTION_SIZE
+
 @Composable
 private fun PlaylistSection(
     playlists: ImmutableList<Playlist>,
+    margin: Dp,
     onPlaylistClick: (String) -> Unit,
     onSeeAllClick: () -> Unit,
 ) {
     Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
-        SectionHeader(title = stringResource(R.string.feature_home_playlists), onSeeAllClick = onSeeAllClick)
+        SectionHeader(
+            title = stringResource(R.string.feature_home_playlists),
+            onSeeAllClick = onSeeAllClick,
+            horizontalPadding = margin,
+        )
         HorizontalCarousel(
             items = playlists,
             key = { it.id },
             itemWidth = SegueSizes.albumCard,
-            onSeeAllClick = onSeeAllClick,
+            onSeeAllClick = onSeeAllClick.takeIf { playlists.isCutShort },
             contentType = "playlistCard",
+            horizontalPadding = margin,
         ) { playlist ->
             val subtitle =
                 pluralStringResource(R.plurals.feature_home_track_count, playlist.songCount, playlist.songCount)
@@ -371,18 +433,32 @@ private fun PlaylistSection(
 }
 
 @Composable
-private fun GenreSection(genres: ImmutableList<Genre>, onGenreClick: (String) -> Unit, onSeeAllClick: () -> Unit) {
+private fun GenreSection(
+    genres: ImmutableList<Genre>,
+    margin: Dp,
+    onGenreClick: (String) -> Unit,
+    onSeeAllClick: () -> Unit,
+) {
     Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
-        // Pills wrap rather than scroll, so there is no trailing tile: "See all" is in the header only.
-        SectionHeader(title = stringResource(R.string.feature_home_genres), onSeeAllClick = onSeeAllClick)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SegueSpacing.lg),
+        SectionHeader(
+            title = stringResource(R.string.feature_home_genres),
+            onSeeAllClick = onSeeAllClick,
+            horizontalPadding = margin,
+        )
+        val tileWidth = GENRE_TILE_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, GENRE_TILE_MAX_SCALE)
+        HorizontalCarousel(
+            items = genres,
+            key = { it.name },
+            itemWidth = tileWidth,
+            contentType = "genreTile",
+            horizontalPadding = margin,
         ) {
-            genres.forEach { genre -> Pill(label = genre.name, onClick = { onGenreClick(genre.name) }) }
+            GenreTile(
+                name = it.name,
+                onClick = { onGenreClick(it.name) },
+                subtitle = pluralStringResource(R.plurals.feature_home_album_count, it.albumCount, it.albumCount),
+                modifier = Modifier.width(tileWidth),
+            )
         }
     }
 }
@@ -404,31 +480,31 @@ private fun HomeEmptyState(onRefresh: () -> Unit) {
  * shown only once loading has taken longer than 150ms (DESIGN.md §5.8).
  */
 @Composable
-private fun HomeSkeleton() {
+private fun HomeSkeleton(margin: Dp) {
     if (!rememberDelayedVisibility()) return
     SkeletonPulse {
         Column(Modifier.padding(top = SegueSpacing.sm)) {
             SkeletonBlock(
                 Modifier
-                    .padding(horizontal = SegueSpacing.lg + SegueSpacing.gutter)
+                    .padding(featuredPadding(margin))
                     .fillMaxWidth()
-                    .height(CARD_HEIGHT),
+                    .height(cardHeight(isShortWindow())),
                 shape = SegueShapes.md,
             )
-            repeat(SKELETON_SECTIONS) { CarouselSkeleton() }
+            repeat(SKELETON_SECTIONS) { CarouselSkeleton(margin) }
         }
     }
 }
 
 /** A carousel section's skeleton: its header's title, then a row of album cards. */
 @Composable
-private fun CarouselSkeleton() {
+private fun CarouselSkeleton(margin: Dp) {
     Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .height(SegueSizes.sectionHeader)
-                .padding(horizontal = SegueSpacing.lg),
+                .padding(horizontal = margin),
         ) {
             SkeletonBlock(
                 Modifier
@@ -440,7 +516,7 @@ private fun CarouselSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
             modifier = Modifier
                 .horizontalScroll(rememberScrollState(), enabled = false)
-                .padding(horizontal = SegueSpacing.lg),
+                .padding(horizontal = margin),
         ) {
             repeat(SKELETON_CARDS) { AlbumCardSkeleton(width = SegueSizes.albumCard) }
         }
@@ -467,6 +543,10 @@ private fun HomeErrorState(cause: ScreenState.Cause, onRetry: () -> Unit) {
     )
 }
 
+private val GENRE_TILE_WIDTH = 168.dp
+
+/** Genre tiles widen with the text up to this much, so that at least one stays whole on a phone. */
+private const val GENRE_TILE_MAX_SCALE = 1.5f
 private const val SKELETON_SECTIONS = 3
 private const val SKELETON_CARDS = 4
 private val SKELETON_HEADER_WIDTH = 140.dp

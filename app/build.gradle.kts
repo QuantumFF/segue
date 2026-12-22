@@ -97,6 +97,7 @@ dependencies {
 
     baselineProfile(projects.baselineprofile)
 
+    testImplementation(projects.core.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)

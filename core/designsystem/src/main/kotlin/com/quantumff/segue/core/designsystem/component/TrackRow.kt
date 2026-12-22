@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,9 +69,11 @@ enum class TrackRowLeading {
 }
 
 /**
- * Phone track row: 56 tall (48 when [dense]), horizontal padding 16. Tap plays.
- * The tablet table layout (DESIGN.md §5.2, Expanded column) is built with the browse screens.
+ * Phone track row: 56 tall (48 when [dense]), horizontal padding 16. It grows with large text. Tap plays.
+ * Expanded width shows [TrackTableRow]s instead (DESIGN.md §5.2).
  *
+ * @param durationInSubtitle the duration leads the secondary line instead of having its own column, which
+ *   leaves the title more of a narrow row.
  * @param onClick null for a row that can't be tapped or long-pressed, such as a playlist edit row.
  */
 @Composable
@@ -82,18 +85,21 @@ fun TrackRow(
     dense: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
-    selected: Boolean = false,
+    selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
+    durationInSubtitle: Boolean = false,
 ) {
     val titleColor = if (state.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val isSelected = selection == SelectionState.Selected
+    val duration = formatDuration(state.durationSeconds)
     // An explicit state replaces Compose's own "Selected", so a selected playing row says both.
-    val playingState = stringResource(if (selected) R.string.ds_selected_now_playing else R.string.ds_now_playing)
+    val playingState = stringResource(if (isSelected) R.string.ds_selected_now_playing else R.string.ds_now_playing)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (dense) SegueSizes.trackRowDense else SegueSizes.trackRow)
-            .selectedRow(selected)
+            .heightIn(min = if (dense) SegueSizes.trackRowDense else SegueSizes.trackRow)
+            .selectableRow(selection)
             .then(
                 if (onClick != null) {
                     Modifier.rowClickable(state.isAvailable, onClick, onLongClick, onLongClickLabel)
@@ -103,7 +109,9 @@ fun TrackRow(
             )
             .then(if (state.isCurrent) Modifier.semantics { stateDescription = playingState } else Modifier)
             .then(if (state.isAvailable) Modifier else Modifier.alpha(SegueAlpha.DISABLED))
-            .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs),
+            .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs)
+            // Only shows once large text fills the row.
+            .padding(vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (leading) {
@@ -114,8 +122,8 @@ fun TrackRow(
                     shape = SegueShapes.sm,
                     modifier = Modifier.size(SegueSizes.trackRowArt),
                 )
-                if (selected) {
-                    SelectedArtOverlay(shape = SegueShapes.sm, modifier = Modifier.size(SegueSizes.trackRowArt))
+                if (selection != SelectionState.Off) {
+                    SelectionArtOverlay(selection, SegueShapes.sm, Modifier.size(SegueSizes.trackRowArt))
                 } else if (state.isCurrent) {
                     Box(
                         modifier = Modifier
@@ -127,16 +135,12 @@ fun TrackRow(
             }
 
             TrackRowLeading.Number -> Box(
-                modifier = Modifier.width(SegueSizes.trackNumberWidth),
+                // Wider for a large three-digit number.
+                modifier = Modifier.widthIn(min = SegueSizes.trackNumberWidth),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = SegueIcons.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(SegueSizes.iconSmall),
-                    )
+                if (selection != SelectionState.Off) {
+                    SelectionMark(selected = isSelected)
                 } else if (state.isCurrent) {
                     EqualizerBars(animating = state.isPlaying)
                 } else {
@@ -145,6 +149,7 @@ fun TrackRow(
                         style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                         color = muted,
                         textAlign = TextAlign.Start,
+                        maxLines = 1,
                     )
                 }
             }
@@ -163,12 +168,13 @@ fun TrackRow(
                     ExplicitBadge()
                     Spacer(Modifier.width(SegueSpacing.xs))
                 }
+                val subtitle = if (leading == TrackRowLeading.Number || state.album == null) {
+                    state.artist
+                } else {
+                    "${state.artist} · ${state.album}"
+                }
                 Text(
-                    text = if (leading == TrackRowLeading.Number || state.album == null) {
-                        state.artist
-                    } else {
-                        "${state.artist} · ${state.album}"
-                    },
+                    text = if (durationInSubtitle) "$duration · $subtitle" else subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
                     maxLines = 1,
@@ -180,12 +186,14 @@ fun TrackRow(
             Spacer(Modifier.width(SegueSpacing.sm))
             DownloadBadge(it)
         }
-        Spacer(Modifier.width(SegueSpacing.sm))
-        Text(
-            text = formatDuration(state.durationSeconds),
-            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-            color = muted,
-        )
+        if (!durationInSubtitle) {
+            Spacer(Modifier.width(SegueSpacing.sm))
+            Text(
+                text = duration,
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                color = muted,
+            )
+        }
         if (onMoreClick != null) {
             IconButton(
                 onClick = onMoreClick,
@@ -209,7 +217,7 @@ private fun TrackRowPreview() {
     SeguePreview {
         Column {
             PreviewData.tracks.forEach { TrackRow(state = it, onClick = {}, onMoreClick = {}) }
-            TrackRow(state = PreviewData.tracks.first(), onClick = {}, selected = true)
+            TrackRow(state = PreviewData.tracks.first(), onClick = {}, selection = SelectionState.Selected)
             PreviewData.tracks.forEach {
                 TrackRow(state = it, onClick = {}, leading = TrackRowLeading.Number, onMoreClick = {})
             }

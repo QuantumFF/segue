@@ -93,7 +93,7 @@ class AddToPlaylistViewModelTest {
         val song = TestData.song("s1")
         playlists.songsByPlaylist.value = mapOf("mine" to listOf(TestData.song("s0"), song))
         val removals = removals()
-        removals.remove("mine", PlaylistEntry(song))
+        removals.remove("mine", listOf(PlaylistEntry(song)))
 
         viewModel(removals).addTo(mine, listOf("s1"))
 

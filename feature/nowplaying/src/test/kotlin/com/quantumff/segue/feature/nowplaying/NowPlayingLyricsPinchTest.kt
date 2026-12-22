@@ -34,7 +34,7 @@ class NowPlayingLyricsPinchTest {
     fun `the lyrics show at the stored size`() {
         show(LyricsSize.Small)
 
-        assertThat(lyric().textSize()).isEqualTo(15.sp)
+        assertThat(lyric().textSize()).isEqualTo(20.sp)
     }
 
     @Test
@@ -52,7 +52,7 @@ class NowPlayingLyricsPinchTest {
         compose.waitForIdle()
 
         lyric().assertIsDisplayed()
-        assertThat(lyric().textSize()).isEqualTo(26.sp)
+        assertThat(lyric().textSize()).isEqualTo(35.sp)
     }
 
     @Test

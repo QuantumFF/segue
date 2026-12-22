@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -44,7 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -71,6 +74,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.designsystem.util.fadeOutStops
 
 /**
  * Top-level screen title bar ("Home", "Library"), DESIGN.md §4.1: `headlineSmall`, not pinned.
@@ -88,7 +92,7 @@ fun TopLevelTopBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .height(SegueSizes.topBar)
+            .heightIn(min = SegueSizes.topBar)
             .padding(start = SegueSpacing.lg, end = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -109,7 +113,7 @@ fun TopLevelTopBar(
 
 /**
  * Keeps the status bar readable over content that scrolls under it (a [TopLevelTopBar] that has
- * scrolled away): a `background` band the height of the status bar, DESIGN.md §4.1. Pass the
+ * scrolled away): a `background` band the height of the status bar that fades out over the next 16, DESIGN.md §3. Pass the
  * state of the list that scrolls under the status bar and align it to the top. At the top of the
  * list it isn't drawn; once the list scrolls it fades in (`medium`), or appears at once with
  * reduce motion on. Hero screens don't use it: their art stays under the status bar.
@@ -123,13 +127,21 @@ fun StatusBarScrim(scrollState: ScrollableState, modifier: Modifier = Modifier) 
         exit = if (reduceMotion) ExitTransition.None else fadeOut(SegueMotion.medium()),
         modifier = modifier,
     ) {
-        Spacer(
-            Modifier
-                .testTag(STATUS_BAR_SCRIM_TAG)
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(MaterialTheme.colorScheme.background.copy(alpha = STATUS_BAR_SCRIM_ALPHA)),
-        )
+        val color = MaterialTheme.colorScheme.background.copy(alpha = STATUS_BAR_SCRIM_ALPHA)
+        Column(Modifier.testTag(STATUS_BAR_SCRIM_TAG)) {
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(color),
+            )
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(SegueSpacing.lg)
+                    .background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)))),
+            )
+        }
     }
 }
 
@@ -240,7 +252,11 @@ fun DetailTopBar(
 
 /**
  * Opaque bar for secondary screens (Settings, Downloads, Queue): back, then [title] in
- * `titleMedium` with an optional muted [subtitle] ("Playing from …"), then [actions].
+ * `titleMedium` with an optional muted [subtitle] ("Playing from …"), then [actions]. It grows with
+ * large text.
+ *
+ * @param titleVisible false while the screen shows the title itself, large, at the top of its list
+ *   (Settings): the bar's fades in (`medium`) once that has scrolled away. Only one of them is read.
  */
 @Composable
 fun SubScreenTopBar(
@@ -248,14 +264,20 @@ fun SubScreenTopBar(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    titleVisible: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val titleAlpha = animateFloatAsState(
+        targetValue = if (titleVisible) 1f else 0f,
+        animationSpec = SegueMotion.medium(),
+        label = "subScreenTitle",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .height(SegueSizes.topBar)
+            .heightIn(min = SegueSizes.topBar)
             .padding(horizontal = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -267,7 +289,9 @@ fun SubScreenTopBar(
         Column(
             Modifier
                 .weight(1f)
-                .padding(horizontal = SegueSpacing.sm),
+                .padding(horizontal = SegueSpacing.sm)
+                .graphicsLayer { alpha = titleAlpha.value }
+                .then(if (titleVisible) Modifier else Modifier.clearAndSetSemantics {}),
         ) {
             Text(
                 text = title,
@@ -287,46 +311,6 @@ fun SubScreenTopBar(
                 )
             }
         }
-        actions()
-    }
-}
-
-/**
- * Multi-select's bar (DESIGN.md §5.10), in place of a [TopLevelTopBar] while items are selected:
- * close (ends multi-select), the [title] ("3 selected") in `titleMedium`, then [actions].
- * Same height as the bar it replaces, so the content does not move.
- */
-@Composable
-fun SelectionTopBar(
-    title: String,
-    onCloseClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .height(SegueSizes.topBar)
-            .padding(horizontal = SegueSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SegueIconButton(
-            icon = SegueIcons.Close,
-            contentDescription = stringResource(R.string.ds_clear_selection),
-            onClick = onCloseClick,
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = SegueSpacing.sm)
-                .semantics { heading() },
-        )
         actions()
     }
 }
@@ -357,7 +341,7 @@ fun SearchTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SegueSizes.touchTarget)
+                .heightIn(min = SegueSizes.touchTarget)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest, SegueShapes.full)
                 .padding(start = SegueSpacing.md, end = SegueSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
@@ -418,6 +402,7 @@ fun SearchTopBar(
  *   what a tap does, for accessibility.
  * @param onMoreClick opens the ⋮ menu; null hides the ⋮ when there is nothing to act on.
  * @param moreBadge draws a dot on ⋮: something in its menu is set, such as a sleep timer.
+ * @param shaded false when the layout draws [nowPlayingTopBarShade] itself, across more than this bar.
  * @param status drawn at the end of the source line, before the ⋮, such as the sleep timer chip; it
  *   should be 48 tall at most.
  */
@@ -431,23 +416,18 @@ fun NowPlayingTopBar(
     onSourceClick: (() -> Unit)? = null,
     sourceClickLabel: String? = null,
     moreBadge: Boolean = false,
+    shaded: Boolean = true,
     status: (@Composable () -> Unit)? = null,
 ) {
     val onArt = SegueTheme.colors.onArt
-    val shade = SegueTheme.colors.artShade
-    val topBarShade = remember(shade) {
-        val color = shade.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE)
-        // Solid where the overline and name sit; only the bar's bottom edge fades into the art.
-        Brush.verticalGradient(0f to color, NOW_PLAYING_SHADE_HOLD to color, 1f to color.copy(alpha = 0f))
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // Behind the status bar and top bar only, so the overline reads over bright art.
-            .background(topBarShade)
+            .then(if (shaded) Modifier.nowPlayingTopBarShade() else Modifier)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .height(SegueSizes.topBar)
-            .padding(horizontal = SegueSpacing.xs),
+            .heightIn(min = SegueSizes.topBar)
+            // Puts the icons' outer edges on the art's 24 margin.
+            .padding(horizontal = SegueSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SegueIconButton(
@@ -464,7 +444,7 @@ fun NowPlayingTopBar(
         Column(
             Modifier
                 .weight(1f)
-                .height(SegueSizes.touchTarget)
+                .heightIn(min = SegueSizes.touchTarget)
                 .then(source),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -474,6 +454,7 @@ fun NowPlayingTopBar(
                 style = MaterialTheme.typography.labelSmall,
                 color = SegueTheme.colors.onArtMuted,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (sourceName != null) {
                 Text(
@@ -508,6 +489,28 @@ fun NowPlayingTopBar(
     }
 }
 
+/**
+ * The shade behind Now Playing's status bar and top bar, so the source line reads over bright art. It
+ * fades out just below them, behind whatever is drawn next. [NowPlayingTopBar] draws it itself; a
+ * layout whose top bar covers only part of the window draws it across the whole width instead.
+ */
+@Composable
+fun Modifier.nowPlayingTopBarShade(): Modifier {
+    val color = SegueTheme.colors.artShade
+    val statusBar = WindowInsets.statusBars
+    return drawWithCache {
+        val top = statusBar.getTop(this).toFloat()
+        val bar = size.height - top
+        val end = size.height + NOW_PLAYING_SHADE_TAIL.toPx()
+        val full = color.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE)
+        val brush = Brush.verticalGradient(
+            *fadeOutStops(full, from = (top + bar * NOW_PLAYING_SHADE_HOLD) / end),
+            endY = end,
+        )
+        onDrawBehind { drawRect(brush, size = Size(size.width, end)) }
+    }
+}
+
 @PreviewSegueThemes
 @Composable
 private fun TopBarsPreview() {
@@ -516,9 +519,6 @@ private fun TopBarsPreview() {
             TopLevelTopBar(title = "Home") { AccountAction(serverName = "Navidrome", onClick = {}) }
             DetailTopBar(title = "In Rainbows", collapsed = true, onBackClick = {}, onPlayClick = {}, onMoreClick = {})
             SubScreenTopBar(title = "Up next", subtitle = "Playing from In Rainbows", onBackClick = {})
-            SelectionTopBar(title = "3 selected", onCloseClick = {}) {
-                SegueIconButton(icon = SegueIcons.MoreVertical, contentDescription = null, onClick = {})
-            }
             SearchTopBar(query = "", onQueryChange = {})
         }
     }
@@ -539,5 +539,8 @@ private fun NowPlayingTopBarPreview() {
     }
 }
 
-/** How far down the Now Playing top bar its shade stays solid before fading out. */
-private const val NOW_PLAYING_SHADE_HOLD = 0.75f
+/** How far down the bar the shade is full, for the muted overline. The white name needs less. */
+private const val NOW_PLAYING_SHADE_HOLD = 0.5f
+
+/** How far below the bar the shade takes to fade out, so it has no visible edge. */
+private val NOW_PLAYING_SHADE_TAIL = 128.dp

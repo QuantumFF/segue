@@ -32,12 +32,12 @@ class PhoneLandscapeWidthsTest {
     fun aPanelTakesWidthFromTheArtDownToItsFloor() {
         assertWidths(art = 160.dp, panel = 164.dp, controls = 312.dp, width = 684.dp, height = 360.dp, open = true)
         assertWidths(art = 160.dp, panel = 280.dp, controls = 312.dp, width = 800.dp, height = 360.dp, open = true)
-        assertWidths(art = 275.dp, panel = 280.dp, controls = 312.dp, width = 915.dp, height = 412.dp, open = true)
+        assertWidths(art = 195.dp, panel = 360.dp, controls = 312.dp, width = 915.dp, height = 412.dp, open = true)
     }
 
     @Test
     fun aWideWindowGivesThePanelTheSpareWidthAndTheArtItsFullHeight() {
-        assertWidths(art = 352.dp, panel = 288.dp, controls = 312.dp, width = 1000.dp, height = 400.dp, open = true)
+        assertWidths(art = 352.dp, panel = 388.dp, controls = 312.dp, width = 1100.dp, height = 400.dp, open = true)
     }
 
     @Test

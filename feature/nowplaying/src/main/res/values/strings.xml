@@ -12,6 +12,7 @@
     <string name="feature_nowplaying_open_source">Open %1$s</string>
     <string name="feature_nowplaying_nothing_playing">Nothing playing</string>
 
+    <string name="feature_nowplaying_art">Cover art</string>
     <string name="feature_nowplaying_favorite">Favorite</string>
     <string name="feature_nowplaying_unfavorite">Remove from favorites</string>
     <string name="feature_nowplaying_previous">Previous</string>
@@ -68,7 +69,8 @@
     <string name="feature_nowplaying_speed_title">Playback speed</string>
     <!-- A playback speed as a multiplier: "1.5×". The number is already formatted for the locale. -->
     <string name="feature_nowplaying_speed_value">%1$s×</string>
-    <string name="feature_nowplaying_menu_details">Details</string>
+    <!-- Heading of the ⋮ menu, whose rows are about the player and the queue as well as the song. -->
+    <string name="feature_nowplaying_menu_title">More actions</string>
 
     <string name="feature_nowplaying_sleep_title">Sleep timer</string>
     <string name="feature_nowplaying_sleep_minutes">%1$d min</string>
@@ -92,20 +94,4 @@
     <string name="feature_nowplaying_sleep_set_cancel">Cancel</string>
     <string name="feature_nowplaying_sleep_chip_description">Sleep timer: %1$s</string>
     <string name="feature_nowplaying_sleep_chip_open">Change sleep timer</string>
-
-    <string name="feature_nowplaying_details_title">Details</string>
-    <string name="feature_nowplaying_details_format">Format</string>
-    <string name="feature_nowplaying_details_bitrate">Bit rate</string>
-    <string name="feature_nowplaying_details_bitrate_value">%1$d kbps</string>
-    <string name="feature_nowplaying_details_sample_rate">Sample rate</string>
-    <string name="feature_nowplaying_details_sample_rate_value">%1$s kHz</string>
-    <string name="feature_nowplaying_details_bit_depth">Bit depth</string>
-    <string name="feature_nowplaying_details_channels">Channels</string>
-    <string name="feature_nowplaying_details_size">Size</string>
-    <string name="feature_nowplaying_details_track_gain">Track gain</string>
-    <string name="feature_nowplaying_details_album_gain">Album gain</string>
-    <string name="feature_nowplaying_details_track_peak">Track peak</string>
-    <string name="feature_nowplaying_details_album_peak">Album peak</string>
-    <string name="feature_nowplaying_details_path">Path</string>
-    <string name="feature_nowplaying_details_none">No details for this track</string>
 </resources>

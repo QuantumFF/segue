@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.google.common.truth.Truth.assertThat
@@ -43,7 +44,7 @@ class HomeSeeAllTest {
                     onAccountClick = {},
                     onAlbumClick = {},
                     onPlaylistClick = {},
-                    onGenreClick = {},
+                    onGenreClick = { taps += "genre $it" },
                     onSeeAllClick = { taps += "albums $it" },
                     onPlayAlbum = {},
                     onAlbumAction = { _, _ -> },
@@ -59,33 +60,50 @@ class HomeSeeAllTest {
         }
     }
 
-    /** The header "See all" on the same line as the section title [title], scrolled into view. */
-    private fun seeAllOf(title: String): SemanticsNodeInteraction {
+    /** The header of the section called [title], which is one button, scrolled into view. */
+    private fun headerOf(title: String): SemanticsNodeInteraction {
+        scrollTo(title)
+        return compose.onNode(hasText(title) and hasClickAction())
+    }
+
+    private fun scrollTo(text: String) {
         val homeList =
             hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        compose.onNode(homeList).performScrollToNode(hasText(title))
-        val titleMiddle = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot.center.y
-        val onTitleLine = SemanticsMatcher("on the line of $title") { node ->
-            node.boundsInRoot.top <= titleMiddle && titleMiddle <= node.boundsInRoot.bottom
-        }
-        return compose.onNode(hasText("See all") and hasClickAction() and onTitleLine)
+        compose.onNode(homeList).performScrollToNode(hasText(text))
     }
 
     @Test
-    fun `the Playlists section's See all opens the playlists`() {
+    fun `the Playlists section's header opens the playlists`() {
         show()
 
-        seeAllOf("Playlists").performClick()
+        headerOf("Playlists").performClick()
 
         assertThat(taps).containsExactly("playlists")
     }
 
     @Test
-    fun `the Genres section's See all opens the genres`() {
+    fun `the Genres section's header opens the genres`() {
         show()
 
-        seeAllOf("Genres").performClick()
+        headerOf("Genres").performClick()
 
         assertThat(taps).containsExactly("genres")
+    }
+
+    @Test
+    fun `a genre tile opens its genre`() {
+        show()
+        scrollTo("Genres")
+
+        compose.onNodeWithText("Rock").performClick()
+
+        assertThat(taps).containsExactly("genre Rock")
+    }
+
+    @Test
+    fun `a section that shows all it has gets no See all tile`() {
+        show()
+
+        compose.onNodeWithText("See all").assertDoesNotExist()
     }
 }

@@ -32,13 +32,6 @@ class NowPlayingUiStateTest {
     }
 
     @Test
-    fun sampleRatesReadInKilohertz() {
-        assertThat(formatKiloHertz(44_100)).isEqualTo("44.1")
-        assertThat(formatKiloHertz(48_000)).isEqualTo("48")
-        assertThat(formatKiloHertz(88_200)).isEqualTo("88.2")
-    }
-
-    @Test
     fun aMinuteTimerEndsThatManyMinutesFromNow() {
         assertThat(SleepTimerChoice.Minutes(30).toSleepTimer(nowMillis = 1_000))
             .isEqualTo(SleepTimer.AtTime(1_000 + 30 * 60_000L))
@@ -110,6 +103,7 @@ class NowPlayingUiStateTest {
                 suffix = "mp3",
             )
         assertThat(player.toNowPlayingUiState(stale, null).quality).isNull()
+        assertThat(player.toNowPlayingUiState(stale, null).song).isNull()
 
         val song = Song(
             id = "s0",
@@ -124,7 +118,7 @@ class NowPlayingUiStateTest {
         val state = player.toNowPlayingUiState(song, SongFileInfo("a/b.flac", 44_100, 16, 2))
         assertThat(state.quality).isEqualTo("FLAC · 16/44.1")
         assertThat(state.track?.artists?.map { it.id }).containsExactly("ar-1")
-        assertThat(state.details?.path).isEqualTo("a/b.flac")
+        assertThat(state.song).isEqualTo(song)
     }
 
     @Test

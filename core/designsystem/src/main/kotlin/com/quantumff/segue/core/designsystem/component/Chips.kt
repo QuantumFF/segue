@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.quantumff.segue.core.designsystem.R
@@ -42,6 +43,17 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.OfflineStatus
+
+/** A chip's text. Its vertical padding fits inside the chip's height, and keeps large text off the border. */
+@Composable
+fun ChipLabel(label: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = modifier.padding(vertical = SegueSpacing.xs),
+    )
+}
 
 /**
  * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is transparent
@@ -76,7 +88,7 @@ fun SegueFilterChip(
     FilterChip(
         selected = shownSelected,
         onClick = if (lockedOffline) ({}) else onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        label = { ChipLabel(label) },
         leadingIcon = leadingIcon?.let { icon ->
             {
                 Icon(
@@ -108,8 +120,39 @@ fun SegueFilterChip(
             selectedBorderWidth = SegueSizes.hairline,
         ),
         modifier = modifier
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
+    )
+}
+
+/**
+ * Choice chip (DESIGN.md §5.6), for a row where exactly one is always on, such as Search's kinds: a
+ * [SegueFilterChip] that fills with `primary` when [selected], with no check.
+ */
+@Composable
+fun SegueChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { ChipLabel(label) },
+        shape = SegueShapes.full,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.Transparent,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = Color.Transparent,
+            borderWidth = SegueSizes.hairline,
+            selectedBorderWidth = SegueSizes.hairline,
+        ),
+        modifier = modifier
+            .heightIn(min = SegueSizes.chip)
+            .semantics { role = Role.RadioButton },
     )
 }
 
@@ -123,7 +166,7 @@ fun SegueSortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modif
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .clip(SegueShapes.full)
             .border(SegueSizes.hairline, MaterialTheme.colorScheme.outlineVariant, SegueShapes.full)
             .clickable(
@@ -134,7 +177,7 @@ fun SegueSortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .padding(start = SegueSpacing.lg, end = SegueSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(SegueSpacing.sm))
         Icon(
             imageVector = SegueIcons.ChevronDown,
@@ -156,7 +199,7 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
     Box(
         modifier = modifier
             .then(if (onClick != null) Modifier.touchTargetClickable(interactions, onClick = onClick) else Modifier)
-            .height(SegueSizes.pill)
+            .heightIn(min = SegueSizes.pill)
             .clip(SegueShapes.full)
             .background(MaterialTheme.colorScheme.background.copy(alpha = SegueAlpha.PILL_FILL))
             .border(SegueSizes.hairline, MaterialTheme.colorScheme.outlineVariant, SegueShapes.full)
@@ -164,7 +207,7 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
             .padding(horizontal = SegueSpacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -185,7 +228,7 @@ fun StatusChip(
     Row(
         modifier = modifier
             .then(if (onClick != null) Modifier.touchTargetClickable(interactions, onClickLabel, onClick) else Modifier)
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .clip(SegueShapes.full)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(if (onClick != null) Modifier.indication(interactions, ripple()) else Modifier)
@@ -199,7 +242,7 @@ fun StatusChip(
             modifier = Modifier.size(FilterChipDefaults.IconSize),
         )
         Spacer(Modifier.width(SegueSpacing.sm))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -245,6 +288,10 @@ private fun ChipsPreview() {
                 SegueFilterChip(label = "Favorites", selected = true, onClick = {})
                 SegueFilterChip(label = "Downloaded", selected = true, excluded = true, onClick = {})
                 SegueFilterChip(label = "Downloaded", selected = false, lockedOffline = true, onClick = {})
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
+                SegueChoiceChip(label = "All", selected = true, onClick = {})
+                SegueChoiceChip(label = "Songs", selected = false, onClick = {})
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
                 Pill(label = "Alternative", onClick = {})

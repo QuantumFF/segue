@@ -23,11 +23,18 @@ class SongCopyTest {
 
     @Test
     fun `removing a copy moves the song's later copies up one`() {
-        val removed = SongCopy("a", 1)
+        val removed = listOf(SongCopy("a", 1))
 
         assertThat(SongCopy("a", 0).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 0))
         assertThat(SongCopy("a", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 1))
         assertThat(SongCopy("b", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("b", 2))
+    }
+
+    @Test
+    fun `removing several copies moves a later one up by as many`() {
+        val removed = listOf(SongCopy("a", 0), SongCopy("a", 1), SongCopy("b", 0))
+
+        assertThat(SongCopy("a", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 0))
     }
 
     @Test

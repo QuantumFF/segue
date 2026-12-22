@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="feature_queue_subtitle">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
-    </plurals>
+    <!-- The current track's place in the queue: "3 of 11". -->
+    <string name="feature_queue_place">%1$d of %2$d</string>
+    <!-- The queue's total time, then the clock time it ends: "48 min · ends 21:40". -->
+    <string name="feature_queue_times">%1$s · ends %2$s</string>
+    <string name="feature_queue_minutes">%1$d min</string>
+    <string name="feature_queue_hours_minutes">%1$d h %2$d min</string>
     <plurals name="feature_queue_played">
         <item quantity="one">%d played</item>
         <item quantity="other">%d played</item>
@@ -31,7 +33,6 @@
     <string name="feature_queue_play_next">Play next</string>
     <string name="feature_queue_remove">Remove</string>
     <string name="feature_queue_menu_remove">Remove from queue</string>
-    <string name="feature_queue_menu_info">Info</string>
     <string name="feature_queue_removed">Removed %s</string>
     <string name="feature_queue_empty_title">Nothing queued</string>
     <string name="feature_queue_empty_message">Play an album, a playlist or a song to fill the queue</string>

@@ -80,7 +80,7 @@ internal object SeguePalettes {
         onSurface = Color(0xFF191919),
         onSurfaceVariant = Color(0xFF505050),
         outline = Color(0xFFBDBDBD),
-        outlineVariant = Color.Black.copy(alpha = 0.06f),
+        outlineVariant = Color.Black.copy(alpha = 0.14f),
         error = Color(0xFFD93025),
         success = Color(0xFF1E8E3E),
         scrim = Color.Black.copy(alpha = 0.40f),
@@ -98,6 +98,9 @@ object SegueAlpha {
 
     /** A multi-selected row's fill: `primary` @ 16%, like the indicator pill (DESIGN.md §5.10). */
     const val SELECTED = 0.16f
+
+    /** The dark disc behind a small mark on art, such as a favorite's heart: the same in every theme. */
+    const val ART_MARK = 0.60f
 
     /** Secondary text over art. */
     const val ON_ART_MUTED = 0.70f
@@ -150,8 +153,14 @@ data class SegueExtendedColors(
     val onArt: Color,
     /** Secondary text over album art. */
     val onArtMuted: Color,
+    /** Fill of the main play buttons: white, or black in the light theme (Feishin, DESIGN.md §2.1). */
+    val play: Color,
+    /** Icons on [play]. */
+    val onPlay: Color,
     /** Gradient end for art backdrops. */
     val artShade: Color,
+    /** The disc behind a small mark on art (the empty selection circle, a favorite's heart). */
+    val artMark: Color,
     /** Base color of the four allowed shadows (DESIGN.md §2.4); apply the per-shadow alpha. */
     val shadow: Color,
     /** Containers for chips, banners and rows drawn over art, under [onArt] content. */
@@ -189,7 +198,10 @@ internal val LocalSegueColors = staticCompositionLocalOf {
         success = SeguePalettes.Dark.success,
         onArt = Color.White,
         onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
+        play = Color.White,
+        onPlay = Color.Black,
         artShade = Color.Black,
+        artMark = Color.Black.copy(alpha = SegueAlpha.ART_MARK),
         shadow = Color.Black,
         artContainers = SeguePalettes.Dark.artContainers(),
     )
@@ -199,7 +211,10 @@ internal fun NeutralPalette.extendedColors() = SegueExtendedColors(
     success = success,
     onArt = Color.White,
     onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
+    play = if (isDark) Color.White else Color.Black,
+    onPlay = if (isDark) Color.Black else Color.White,
     artShade = Color.Black,
+    artMark = Color.Black.copy(alpha = SegueAlpha.ART_MARK),
     shadow = Color.Black,
     artContainers = artContainers(),
 )

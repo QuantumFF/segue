@@ -82,6 +82,13 @@ class QueueViewModelTest {
     }
 
     @Test
+    fun `tapping a row plays it`() {
+        actions.onTrackClick(row("c"))
+
+        assertThat(controls.commands).containsExactly("playItem 2")
+    }
+
+    @Test
     fun `Favorite stars that queued song`() {
         actions.onMenuAction(row("b"), QueueMenuAction.Favorite)
 

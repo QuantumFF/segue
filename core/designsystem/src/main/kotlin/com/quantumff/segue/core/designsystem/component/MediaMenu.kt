@@ -54,10 +54,36 @@ private fun mediaMenuItems(actions: ImmutableList<MediaAction>): ImmutableList<C
                 destructive = action == MediaAction.Delete ||
                     action == MediaAction.RemoveFromPlaylist ||
                     action == MediaAction.RemoveDownload,
+                group = action.group,
+                quick = action in QUICK_ACTIONS,
             )
-        }.toImmutableList()
+        }.sortedBy { it.group }.toImmutableList()
     }
 }
+
+/** The buttons across the top of the sheet (DESIGN.md §5.7). */
+private val QUICK_ACTIONS = setOf(MediaAction.Play, MediaAction.PlayNext, MediaAction.AddToQueue)
+
+/** The sheet's groups, in order: playing, the library, going somewhere, then what takes something away. */
+private val MediaAction.group: Int
+    get() = when (this) {
+        MediaAction.Play,
+        MediaAction.PlayNext,
+        MediaAction.AddToQueue,
+        MediaAction.Shuffle,
+        MediaAction.ShuffleAlbums,
+        MediaAction.ShuffleArtistAlbums,
+        MediaAction.InstantMix,
+        -> 0
+
+        MediaAction.AddToPlaylist, MediaAction.Favorite, MediaAction.Unfavorite, MediaAction.Download -> 1
+
+        MediaAction.GoToAlbum, MediaAction.GoToArtist, MediaAction.Info -> 2
+
+        MediaAction.Rename -> 3
+
+        MediaAction.RemoveDownload, MediaAction.RemoveFromPlaylist, MediaAction.Delete -> 4
+    }
 
 private val MediaAction.label: Int
     get() = when (this) {
@@ -73,6 +99,7 @@ private val MediaAction.label: Int
         MediaAction.Unfavorite -> R.string.ds_action_unfavorite
         MediaAction.GoToAlbum -> R.string.ds_action_go_to_album
         MediaAction.GoToArtist -> R.string.ds_action_go_to_artist
+        MediaAction.Info -> R.string.ds_action_info
         MediaAction.Download -> R.string.ds_action_download
         MediaAction.RemoveDownload -> R.string.ds_action_remove_download
         MediaAction.Rename -> R.string.ds_action_rename
@@ -102,6 +129,7 @@ private val MediaAction.icon: ImageVector
         MediaAction.Unfavorite -> SegueIcons.HeartFilled
         MediaAction.GoToAlbum -> SegueIcons.Disc3
         MediaAction.GoToArtist -> SegueIcons.Artist
+        MediaAction.Info -> SegueIcons.Info
         MediaAction.Download -> SegueIcons.Download
         MediaAction.Rename -> SegueIcons.Edit
         MediaAction.RemoveFromPlaylist, MediaAction.Delete, MediaAction.RemoveDownload -> SegueIcons.Remove

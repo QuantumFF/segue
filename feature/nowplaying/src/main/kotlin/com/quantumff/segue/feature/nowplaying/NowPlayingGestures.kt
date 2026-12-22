@@ -62,16 +62,7 @@ internal fun rememberDismissGestures(
     }
     val modifier = Modifier
         .onSizeChanged { height = it.height.toFloat() }
-        .graphicsLayer {
-            val back = backProgress.value
-            translationY = dragOffset.value + back * backShiftPx
-            scaleX = 1f - back * BACK_SCALE
-            scaleY = 1f - back * BACK_SCALE
-            if (back > 0f) {
-                shape = SegueShapes.xl
-                clip = true
-            }
-        }
+        // Outside the layer it moves: inside, the finger's own movement would be cut by the layer's.
         .draggable(
             state = dragState,
             orientation = Orientation.Vertical,
@@ -93,6 +84,16 @@ internal fun rememberDismissGestures(
                 }
             },
         )
+        .graphicsLayer {
+            val back = backProgress.value
+            translationY = dragOffset.value + back * backShiftPx
+            scaleX = 1f - back * BACK_SCALE
+            scaleY = 1f - back * BACK_SCALE
+            if (back > 0f) {
+                shape = SegueShapes.xl
+                clip = true
+            }
+        }
     val predictiveBack: @Composable () -> Unit = {
         PredictiveBackHandler { progress ->
             try {

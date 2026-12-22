@@ -65,6 +65,20 @@ class TopBarsTest {
         compose.onNodeWithText(TITLE).assert(isHeading())
     }
 
+    @Test
+    fun `the secondary bar's title is out of the tree while the screen shows its own`() {
+        var titleVisible by mutableStateOf(false)
+        compose.setContent {
+            SegueTheme { SubScreenTopBar(title = TITLE, onBackClick = {}, titleVisible = titleVisible) }
+        }
+        compose.onNodeWithText(TITLE).assertDoesNotExist()
+
+        titleVisible = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText(TITLE).assert(isHeading())
+    }
+
     private companion object {
         const val TITLE = "In Rainbows"
         const val SERVER = "demo.navidrome.org"

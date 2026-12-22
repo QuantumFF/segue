@@ -21,12 +21,15 @@ import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 
 /**
- * Circular `primary` play button. 56 on hero action rows, 36 in the collapsed detail top bar,
- * 48 on feature carousel items. Shows pause while [isPlaying]; disabled when nothing could play.
+ * Circular play button in Feishin's `play` color: white with a black icon, or black with a white one
+ * in the light theme. 40 in the mini player, 36 in the collapsed detail top bar, 48 on feature carousel
+ * items. Shows pause while [isPlaying]; disabled when nothing could play.
  * While [loading] (its play is being prepared) the icon turns into the inline spinner (DESIGN.md
  * §5.8), keeping the button's name.
  */
@@ -44,8 +47,8 @@ fun PlayButton(
         enabled = enabled,
         shape = SegueShapes.full,
         colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = SegueTheme.colors.play,
+            contentColor = SegueTheme.colors.onPlay,
         ),
         modifier = modifier
             .size(size)
@@ -66,6 +69,7 @@ fun PlayButton(
 /**
  * A 48 icon button with a 24 icon, for hero action rows and top bars. While [loading] the icon
  * turns into the inline spinner (DESIGN.md §5.8) in the same slot, keeping the button's name.
+ * Disabled, it dims whatever its [tint].
  */
 @Composable
 fun SegueIconButton(
@@ -87,7 +91,11 @@ fun SegueIconButton(
         if (loading) {
             InlineSpinner(color = LocalContentColor.current)
         } else {
-            Icon(imageVector = icon, contentDescription = contentDescription, tint = tint)
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) tint else tint.copy(alpha = tint.alpha * SegueAlpha.DISABLED),
+            )
         }
     }
 }
@@ -109,6 +117,7 @@ private fun ButtonsPreview() {
             PlayButton(onClick = {}, isPlaying = true, size = SegueSizes.detailTopBarPlay)
             SegueIconButton(icon = SegueIcons.Shuffle, contentDescription = null, onClick = {})
             SegueIconButton(icon = SegueIcons.HeartFilled, contentDescription = null, onClick = {})
+            SegueIconButton(icon = SegueIcons.Shuffle, contentDescription = null, onClick = {}, enabled = false)
             PlayButton(onClick = {}, enabled = false, loading = true)
             SegueIconButton(icon = SegueIcons.Shuffle, contentDescription = null, onClick = {}, loading = true)
         }

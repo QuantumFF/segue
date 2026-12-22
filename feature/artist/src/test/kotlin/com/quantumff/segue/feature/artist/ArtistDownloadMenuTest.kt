@@ -1,6 +1,8 @@
 package com.quantumff.segue.feature.artist
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,12 +15,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
- * The artist page offers Download from its ⋮ menu, not its action row (DESIGN.md §4.4), and the menu
- * item does what the row's button did: it pins the artist, or opens the download sheet once pinned.
+ * The artist page offers Download in its second action row and its ⋮ menu (DESIGN.md §4.4), and both do
+ * the same: pin the artist, or opens the download sheet once pinned.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h914dp-xhdpi")
 class ArtistDownloadMenuTest {
     @get:Rule
     val compose = createComposeRule()
@@ -28,18 +32,27 @@ class ArtistDownloadMenuTest {
     private val artistActions = mutableListOf<MediaAction>()
 
     @Test
-    fun `the action row has no Download button`() {
+    fun `the action row's Download pins the artist`() {
         show(download = null)
 
-        compose.onNodeWithContentDescription("Download").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Instant mix").assertExists()
+        compose.onNodeWithContentDescription("Download").performClick()
+
+        assertThat(downloads).isEqualTo(1)
+    }
+
+    @Test
+    fun `once pinned the action row's button opens the download sheet`() {
+        show(download = DownloadStatus.Downloaded)
+
+        compose.onNodeWithContentDescription("Downloaded").performClick()
+        compose.onNodeWithText("Remove download").assertExists()
     }
 
     @Test
     fun `Download in the menu pins the artist`() {
         show(download = null)
 
-        compose.onNodeWithContentDescription("More options").performClick()
+        openMenu()
         compose.onNodeWithText("Download").performClick()
 
         assertThat(downloads).isEqualTo(1)
@@ -50,13 +63,16 @@ class ArtistDownloadMenuTest {
     fun `once pinned the menu opens the download sheet for the pin's status`() {
         show(download = DownloadStatus.Downloading(0.4f))
 
-        compose.onNodeWithContentDescription("More options").performClick()
+        openMenu()
         compose.onNodeWithText("Remove download").performClick()
         compose.onNodeWithText("Pause download").performClick()
 
         assertThat(pinActions).containsExactly(PinAction.Pause)
         assertThat(artistActions).isEmpty()
     }
+
+    /** The top bar's ⋮, which comes after the rows' own. */
+    private fun openMenu() = compose.onAllNodesWithContentDescription("More options").onLast().performClick()
 
     private fun show(download: DownloadStatus?) {
         compose.setContent {

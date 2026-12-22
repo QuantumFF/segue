@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,6 +43,8 @@ data class AlbumCardState(
     val subtitle: String,
     val coverArtId: String?,
     val download: DownloadBadgeState? = null,
+    /** A small heart on the art. */
+    val isFavorite: Boolean = false,
 )
 
 /**
@@ -54,10 +59,10 @@ fun AlbumCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     artDisplaySize: Dp = SegueSizes.albumCard,
-    selected: Boolean = false,
+    selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
 ) {
-    Column(modifier = modifier.selectedCard(selected).pressableCard(onClick, onLongClick, onLongClickLabel)) {
+    Column(modifier = modifier.selectableCard(selection).pressableCard(onClick, onLongClick, onLongClickLabel)) {
         Box {
             CoverArt(
                 coverArtId = state.coverArtId,
@@ -67,13 +72,14 @@ fun AlbumCard(
                     .fillMaxWidth()
                     .aspectRatio(1f),
             )
-            if (selected) SelectedArtOverlay(shape = SegueShapes.md, modifier = Modifier.matchParentSize())
+            SelectionArtOverlay(selection, SegueShapes.md, Modifier.matchParentSize(), corner = true)
+            if (state.isFavorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(SegueSpacing.sm))
             state.download?.let {
                 DownloadBadge(
                     state = it,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(SegueSpacing.xs),
+                        .padding(SegueSpacing.sm),
                 )
             }
         }
@@ -90,7 +96,14 @@ fun AlbumCardPlaceholder(modifier: Modifier = Modifier) {
 
 /** Artist variant of the card: circular art and centered text (DESIGN.md §5.1). */
 @Immutable
-data class ArtistCardState(val id: String, val name: String, val subtitle: String?, val coverArtId: String?)
+data class ArtistCardState(
+    val id: String,
+    val name: String,
+    val subtitle: String?,
+    val coverArtId: String?,
+    /** A small heart on the art. */
+    val isFavorite: Boolean = false,
+)
 
 @Composable
 fun ArtistCard(
@@ -99,11 +112,11 @@ fun ArtistCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     artDisplaySize: Dp = SegueSizes.artistCircle,
-    selected: Boolean = false,
+    selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
 ) {
     Column(
-        modifier = modifier.selectedCard(selected).pressableCard(onClick, onLongClick, onLongClickLabel),
+        modifier = modifier.selectableCard(selection).pressableCard(onClick, onLongClick, onLongClickLabel),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -116,7 +129,8 @@ fun ArtistCard(
                     .fillMaxWidth()
                     .aspectRatio(1f),
             )
-            if (selected) SelectedArtOverlay(shape = SegueShapes.full, modifier = Modifier.matchParentSize())
+            SelectionArtOverlay(selection, SegueShapes.full, Modifier.matchParentSize(), corner = true)
+            if (state.isFavorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(SegueSpacing.sm))
         }
         Spacer(Modifier.height(SegueSpacing.sm))
         CardText(title = state.name, subtitle = state.subtitle, textAlign = TextAlign.Center)
@@ -144,14 +158,30 @@ private fun CardPlaceholder(artShape: Shape, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A card's title and subtitle, one line each. At large text a card is too narrow for a title on one line,
+ * so it may take two, and every card keeps room for them so that a row of cards stays one height.
+ */
 @Composable
 private fun CardText(title: String, subtitle: String?, textAlign: TextAlign) {
-    Column(Modifier.fillMaxWidth()) {
+    val titleStyle = MaterialTheme.typography.titleSmall
+    val subtitleStyle = MaterialTheme.typography.bodySmall
+    val density = LocalDensity.current
+    val wraps = density.fontScale >= LARGE_FONT_SCALE
+    val minHeight = if (wraps) {
+        with(density) {
+            titleStyle.lineHeight.toDp() * 2 +
+                if (subtitle == null) SegueSpacing.none else SegueSpacing.xxs + subtitleStyle.lineHeight.toDp()
+        }
+    } else {
+        Dp.Unspecified
+    }
+    Column(Modifier.fillMaxWidth().heightIn(min = minHeight)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (wraps) titleStyle.copy(hyphens = Hyphens.Auto) else titleStyle,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = if (wraps) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
             modifier = Modifier.fillMaxWidth(),
@@ -160,7 +190,7 @@ private fun CardText(title: String, subtitle: String?, textAlign: TextAlign) {
             Spacer(Modifier.height(SegueSpacing.xxs))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = subtitleStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -170,6 +200,9 @@ private fun CardText(title: String, subtitle: String?, textAlign: TextAlign) {
         }
     }
 }
+
+/** The font scale from which a card's or tile's title may wrap to a second line. */
+internal const val LARGE_FONT_SCALE = 1.5f
 
 @PreviewSegueThemes
 @Composable
@@ -184,7 +217,7 @@ private fun AlbumCardPreview() {
                 state = PreviewData.album,
                 onClick = {},
                 modifier = Modifier.width(SegueSizes.albumCard),
-                selected = true,
+                selection = SelectionState.Selected,
             )
             ArtistCard(state = PreviewData.artist, onClick = {}, modifier = Modifier.width(SegueSizes.artistCircle))
         }

@@ -397,4 +397,140 @@ internal object LucidePaths {
         "M18 6 6 18",
         "m6 6 12 12",
     )
+
+    /** lucide:audio-lines */
+    val AudioLines: List<String> = listOf(
+        "M2 10v3",
+        "M6 6v11",
+        "M10 3v18",
+        "M14 8v7",
+        "M18 5v13",
+        "M22 10v3",
+    )
+
+    /** lucide:battery-charging */
+    val BatteryCharging: List<String> = listOf(
+        "m11 7-3 5h4l-3 5",
+        "M14.856 6H16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.935",
+        "M22 14v-4",
+        "M5.14 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2.936",
+    )
+
+    /** lucide:bell */
+    val Bell: List<String> = listOf(
+        "M10.268 21a2 2 0 0 0 3.464 0",
+        "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 " +
+            "4.499-1.411 5.956-2.738 7.326",
+    )
+
+    /** lucide:bluetooth */
+    val Bluetooth: List<String> = listOf(
+        "m7 7 10 10-5 5V2l5 5L7 17",
+    )
+
+    /** lucide:circle-arrow-up */
+    val CircleArrowUp: List<String> = listOf(
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0",
+        "m16 12-4-4-4 4",
+        "M12 16V8",
+    )
+
+    /** lucide:cloud-sync */
+    val CloudSync: List<String> = listOf(
+        "m17 18-1.535 1.605a5 5 0 0 1-8-1.5",
+        "M17 22v-4h-4",
+        "M20.996 15.251A4.5 4.5 0 0 0 17.495 8h-1.79a7 7 0 1 0-12.709 5.607",
+        "M7 10v4h4",
+        "m7 14 1.535-1.605a5 5 0 0 1 8 1.5",
+    )
+
+    /** lucide:database */
+    val Database: List<String> = listOf(
+        "M3 5a9 3 0 1 0 18 0a9 3 0 1 0-18 0",
+        "M3 5V19A9 3 0 0 0 21 19V5",
+        "M3 12A9 3 0 0 0 21 12",
+    )
+
+    /** lucide:droplet */
+    val Droplet: List<String> = listOf(
+        "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 " +
+            "7z",
+    )
+
+    /** lucide:file-music */
+    val FileMusic: List<String> = listOf(
+        "M11.65 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 " +
+            "2v10.35",
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "M8 20v-7l3 1.474",
+        "M4 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+    )
+
+    /** lucide:hard-drive */
+    val HardDrive: List<String> = listOf(
+        "M10 16h.01",
+        "M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 " +
+            "5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+        "M21.946 12.013H2.054",
+        "M6 16h.01",
+    )
+
+    /** lucide:palette */
+    val Palette: List<String> = listOf(
+        "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 " +
+            "0 1-1.4 2.8z",
+        "M13.5 6.5h.01",
+        "M17.5 10.5h.01",
+        "M6.5 12.5h.01",
+        "M8.5 7.5h.01",
+    )
+
+    /** lucide:scroll-text */
+    val ScrollText: List<String> = listOf(
+        "M15 12h-5",
+        "M15 8h-5",
+        "M19 17V5a2 2 0 0 0-2-2H4",
+        "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 " +
+            "0 1 1h3",
+    )
+
+    /** lucide:signal */
+    val Signal: List<String> = listOf(
+        "M2 20h.01",
+        "M7 20v-4",
+        "M12 20v-8",
+        "M17 20V8",
+        "M22 4v16",
+    )
+
+    /** lucide:sliders-horizontal */
+    val SlidersHorizontal: List<String> = listOf(
+        "M10 5H3",
+        "M12 19H3",
+        "M14 3v4",
+        "M16 17v4",
+        "M21 12h-9",
+        "M21 19h-5",
+        "M21 5h-7",
+        "M8 10v4",
+        "M8 12H3",
+    )
+
+    /** lucide:sun-moon */
+    val SunMoon: List<String> = listOf(
+        "M12 2v2",
+        "M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 " +
+            "1.396.09 1.248.715",
+        "M16 12a4 4 0 0 0-4-4",
+        "m19 5-1.256 1.256",
+        "M20 12h2",
+    )
+
+    /** lucide:wifi */
+    val Wifi: List<String> = listOf(
+        "M12 20h.01",
+        "M2 8.82a15 15 0 0 1 20 0",
+        "M5 12.859a10 10 0 0 1 14 0",
+        "M8.5 16.429a5 5 0 0 1 7 0",
+    )
 }

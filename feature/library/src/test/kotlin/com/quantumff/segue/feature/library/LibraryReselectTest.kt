@@ -20,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.google.common.truth.Truth.assertThat
@@ -138,18 +137,6 @@ class LibraryReselectTest {
         compose.waitForIdle()
 
         compose.onNodeWithText(albums[SCROLLED_TO].name).assertIsDisplayed()
-    }
-
-    @Test
-    fun `it expands the Play and Shuffle buttons, as at the top`() {
-        show()
-        compose.onNodeWithText("Shuffle").assertIsDisplayed()
-        repeat(3) { compose.onNode(tabList).performTouchInput { swipeUp() } }
-        compose.onNodeWithText("Shuffle").assertDoesNotExist()
-
-        reselectLibrary()
-
-        compose.onNodeWithText("Shuffle").assertIsDisplayed()
     }
 
     @Test

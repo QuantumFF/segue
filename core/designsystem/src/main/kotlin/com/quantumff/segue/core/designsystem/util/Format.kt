@@ -15,5 +15,15 @@ fun formatDuration(totalSeconds: Long): String {
     }
 }
 
+/** A sample rate in kilohertz: 44100 → "44.1", 48000 → "48". */
+fun formatKiloHertz(hertz: Int): String {
+    val tenths = (hertz + HERTZ_PER_TENTH_KHZ / 2) / HERTZ_PER_TENTH_KHZ
+    val whole = tenths / TENTHS
+    val fraction = tenths % TENTHS
+    return if (fraction == 0) whole.toString() else "$whole.$fraction"
+}
+
 private const val SECONDS_PER_MINUTE = 60
 private const val SECONDS_PER_HOUR = 3600
+private const val HERTZ_PER_TENTH_KHZ = 100
+private const val TENTHS = 10

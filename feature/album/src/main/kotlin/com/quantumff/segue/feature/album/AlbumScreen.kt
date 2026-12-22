@@ -3,15 +3,17 @@ package com.quantumff.segue.feature.album
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,9 +37,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.data.play.MediaActionHost
+import com.quantumff.segue.core.designsystem.R as DesignR
 import com.quantumff.segue.core.designsystem.art.rememberHeroTint
 import com.quantumff.segue.core.designsystem.component.AlbumCarouselSection
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
@@ -50,19 +53,30 @@ import com.quantumff.segue.core.designsystem.component.DownloadButton
 import com.quantumff.segue.core.designsystem.component.DownloadSheet
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
+import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarInset
 import com.quantumff.segue.core.designsystem.component.HeroDetailLayout
 import com.quantumff.segue.core.designsystem.component.HeroHeaderState
+import com.quantumff.segue.core.designsystem.component.HeroPills
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.Pill
-import com.quantumff.segue.core.designsystem.component.PlayButton
+import com.quantumff.segue.core.designsystem.component.PinnedTrackTableHeader
 import com.quantumff.segue.core.designsystem.component.RatingBar
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
+import com.quantumff.segue.core.designsystem.component.SelectableTrack
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
+import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
+import com.quantumff.segue.core.designsystem.component.TrackSelectionState
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
-import com.quantumff.segue.core.designsystem.component.isShortWindow
+import com.quantumff.segue.core.designsystem.component.TrackTableHeader
+import com.quantumff.segue.core.designsystem.component.TrackTableRow
+import com.quantumff.segue.core.designsystem.component.dragToSelectTracks
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
+import com.quantumff.segue.core.designsystem.component.rememberTrackSelectionState
+import com.quantumff.segue.core.designsystem.component.screenMargin
+import com.quantumff.segue.core.designsystem.component.showsTrackTable
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toCardState
@@ -87,7 +101,6 @@ import com.quantumff.segue.core.model.Song
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.launch
 
 /** Stateful album detail: binds [AlbumViewModel] to [AlbumScreen]. */
 @Composable
@@ -125,11 +138,13 @@ fun AlbumDetailRoute(
         onAlbumAction = { viewModel.onAlbumAction(it, menuHost) },
         onSongAction = { song, action -> viewModel.onSongAction(song, action, menuHost) },
         onSongSwipe = viewModel::onSongSwipe,
+        onSelectionAction = { songs, action -> viewModel.onSelectionAction(songs, action, menuHost) },
     )
 }
 
 /**
- * Album detail (DESIGN.md §4.3): tint hero, actions, rating and genres, disc-grouped tracks, "More by".
+ * Album detail (DESIGN.md §4.3): tint hero with the actions and rating, genres, disc-grouped tracks,
+ * "More by". A long-press on a track starts multi-select, whose actions are [onSelectionAction].
  * The offline chip retries through [onRetry], or in Offline mode opens the setting through
  * [onOfflineModeSettingClick].
  */
@@ -154,11 +169,14 @@ fun AlbumScreen(
     onAlbumAction: (MediaAction) -> Unit = {},
     onSongAction: (Song, MediaAction) -> Unit = { _, _ -> },
     onSongSwipe: (Song, QueuePlacement) -> Unit = { _, _ -> },
+    onSelectionAction: (List<Song>, MediaAction) -> Unit = { _, _ -> },
     onOfflineModeSettingClick: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val selection = rememberTrackSelectionState()
 
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val margin = screenMargin(maxWidth)
         when (state) {
             AlbumUiState.Loading -> DetailLoadingSkeleton(onBackClick)
 
@@ -180,6 +198,8 @@ fun AlbumScreen(
 
             is AlbumUiState.Success -> AlbumContent(
                 state = state,
+                selection = selection,
+                margin = margin,
                 onBackClick = onBackClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
@@ -196,9 +216,15 @@ fun AlbumScreen(
                 onAlbumAction = onAlbumAction,
                 onSongAction = onSongAction,
                 onSongSwipe = onSongSwipe,
+                onSelectionAction = onSelectionAction,
             )
         }
-        SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        SegueSnackbarHost(
+            snackbarHostState,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (selection.isActive) FloatingSelectionToolbarInset else SegueSpacing.none),
+        )
     }
 
     val message = (state as? AlbumUiState.Success)?.message
@@ -223,6 +249,8 @@ fun AlbumScreen(
 @Composable
 private fun AlbumContent(
     state: AlbumUiState.Success,
+    selection: TrackSelectionState,
+    margin: Dp,
     onBackClick: () -> Unit,
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
@@ -239,12 +267,20 @@ private fun AlbumContent(
     onAlbumAction: (MediaAction) -> Unit,
     onSongAction: (Song, MediaAction) -> Unit,
     onSongSwipe: (Song, QueuePlacement) -> Unit,
+    onSelectionAction: (List<Song>, MediaAction) -> Unit,
 ) {
     val album = state.album
     var albumMenuOpen by rememberSaveable { mutableStateOf(false) }
     var downloadMenuOpen by rememberSaveable { mutableStateOf(false) }
     var shuffleSheetOpen by rememberSaveable { mutableStateOf(false) }
     var menuSongId by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val asTable = showsTrackTable()
+    val tracks = remember(state.songs, state.availability) {
+        state.songs.mapIndexed { index, song ->
+            SelectableTrack(trackKey(index, song), song, state.availability.isAvailable(song))
+        }.toImmutableList()
+    }
 
     HeroDetailLayout(
         hero = HeroHeaderState(
@@ -255,16 +291,46 @@ private fun AlbumContent(
             coverArtId = album.coverArtId,
             tint = rememberHeroTint(album.coverArtId),
         ),
+        listState = listState,
+        listModifier = Modifier.dragToSelectTracks(selection, listState, tracks),
+        extraBottomPadding = if (selection.isActive) FloatingSelectionToolbarInset else SegueSpacing.none,
+        overlay = {
+            if (asTable) PinnedTrackTableHeader(listState, headerKey = COLUMNS_KEY, rowContentType = TRACK_TYPE)
+            TrackSelectionOverlay(
+                selection = selection,
+                tracks = tracks,
+                onAction = { picked, action -> onSelectionAction(picked.map { it.song }, action) },
+                onOpenSongMenu = { menuSongId = it.song.id },
+            )
+        },
         onBackClick = onBackClick,
         onPlayClick = onHeroPlay,
         isPlaying = state.heroPlayback == HeroPlayback.Playing,
         onMoreClick = { albumMenuOpen = true },
         onSubtitleClick = album.artistId?.let { id -> { onArtistClick(id) } },
         heroActions = {
-            PlayButton(onClick = onHeroPlay, isPlaying = state.heroPlayback == HeroPlayback.Playing)
             ShuffleButton(
                 onClick = { onPlay(0, true) },
                 onLongClick = if (state.shuffleOptions.isEmpty()) null else ({ shuffleSheetOpen = true }),
+            )
+            // Play next and Add to queue are the ⋮ menu's, so they confirm the same way.
+            HeroPills(
+                onPlay = onHeroPlay,
+                onPlayNext = { onAlbumAction(MediaAction.PlayNext) },
+                onAddToQueue = { onAlbumAction(MediaAction.AddToQueue) },
+                isPlaying = state.heroPlayback == HeroPlayback.Playing,
+            )
+            DownloadButton(
+                status = state.download,
+                onClick = { if (state.download == null) onDownload() else downloadMenuOpen = true },
+            )
+        },
+        heroSecondaryActions = {
+            RatingBar(
+                rating = album.userRating ?: 0,
+                onRatingChange = onRatingChange,
+                // Beside wide art the first star starts where the text and the button above it do.
+                modifier = if (margin == SegueSpacing.screenMarginWide) Modifier.offset(x = -STAR_INSET) else Modifier,
             )
             SegueIconButton(
                 icon = if (album.isStarred) SegueIcons.HeartFilled else SegueIcons.Heart,
@@ -274,31 +340,42 @@ private fun AlbumContent(
                 onClick = onToggleStar,
                 tint = if (album.isStarred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
-            DownloadButton(
-                status = state.download,
-                onClick = { if (state.download == null) onDownload() else downloadMenuOpen = true },
-            )
             SegueIconButton(
                 icon = SegueIcons.MoreVertical,
-                contentDescription = stringResource(com.quantumff.segue.core.designsystem.R.string.ds_more_options),
+                contentDescription = stringResource(DesignR.string.ds_more_options),
                 onClick = { albumMenuOpen = true },
             )
         },
     ) {
-        item(key = "details", contentType = "details") {
-            AlbumDetailsRow(
-                rating = album.userRating ?: 0,
-                genres = album.genres,
-                offlineStatus = state.offlineStatus,
-                onRatingChange = onRatingChange,
-                onGenreClick = onGenreClick,
-                onRetry = onRetry,
-                onOpenOfflineModeSetting = onOfflineModeSettingClick,
-            )
+        if (album.genres.isNotEmpty() || state.offlineStatus != OfflineStatus.Online) {
+            item(key = "details", contentType = "details") {
+                AlbumDetailsRow(
+                    genres = album.genres,
+                    offlineStatus = state.offlineStatus,
+                    margin = margin,
+                    onGenreClick = onGenreClick,
+                    onRetry = onRetry,
+                    onOpenOfflineModeSetting = onOfflineModeSettingClick,
+                )
+            }
         }
-        trackItems(state, onPlay = { onPlay(it, false) }, onMoreClick = { menuSongId = it.id }, onSongSwipe)
+        trackItems(
+            state = state,
+            selection = selection,
+            asTable = asTable,
+            margin = margin,
+            onPlay = { onPlay(it, false) },
+            onMoreClick = { menuSongId = it.id },
+            onSongAction = onSongAction,
+            onSongSwipe = onSongSwipe,
+        )
         item(key = "footer", contentType = "footer") {
-            AlbumFooter(year = album.year, trackCount = state.trackCount, durationSeconds = state.durationSeconds)
+            AlbumFooter(
+                year = album.year,
+                trackCount = state.trackCount,
+                durationSeconds = state.durationSeconds,
+                margin = margin,
+            )
         }
         if (state.moreByArtist.isNotEmpty()) {
             item(key = "moreBy", contentType = "carousel") {
@@ -310,6 +387,7 @@ private fun AlbumContent(
                     albums = cards,
                     onAlbumClick = { onAlbumClick(it.id) },
                     modifier = Modifier.padding(top = SegueSpacing.sectionGap, bottom = SegueSpacing.lg),
+                    horizontalPadding = margin,
                 )
             }
         }
@@ -359,32 +437,65 @@ private fun AlbumContent(
     }
 }
 
+/** A track row's key in the list, which names it in the selection too: [index] is its place in the album. */
+private fun trackKey(index: Int, song: Song) = "track-$index-${song.id}"
+
+/** The tracks under their disc headers: rows on the side [margin], or with [asTable] a table (DESIGN.md §5.2). */
+@Suppress("LongParameterList")
 private fun LazyListScope.trackItems(
     state: AlbumUiState.Success,
+    selection: TrackSelectionState,
+    asTable: Boolean,
+    margin: Dp,
     onPlay: (Int) -> Unit,
     onMoreClick: (Song) -> Unit,
+    onSongAction: (Song, MediaAction) -> Unit,
     onSongSwipe: (Song, QueuePlacement) -> Unit,
 ) {
+    if (asTable) item(key = COLUMNS_KEY, contentType = COLUMNS_KEY) { TrackTableHeader() }
     state.discs.forEach { disc ->
         if (state.showDiscHeaders) {
             item(key = "disc-${disc.number}", contentType = "discHeader") {
-                DiscHeader(number = disc.number, title = disc.title)
+                DiscHeader(number = disc.number, title = disc.title, margin = margin)
             }
         }
-        items(items = disc.tracks, key = { "track-${it.index}-${it.song.id}" }, contentType = { "track" }) { entry ->
+        items(items = disc.tracks, key = { trackKey(it.index, it.song) }, contentType = { TRACK_TYPE }) { entry ->
+            val key = trackKey(entry.index, entry.song)
             val row = remember(entry.song, state.availability, state.currentSong) { state.trackRow(entry.song) }
+            // Swipes queue the song; while selecting, rows only pick.
             TrackSwipeBox(
                 onPlayNext = { onSongSwipe(entry.song, QueuePlacement.Next) },
                 onAddToQueue = { onSongSwipe(entry.song, QueuePlacement.End) },
-                enabled = row.isAvailable,
+                modifier = Modifier.padding(horizontal = if (asTable) SegueSpacing.none else extraScreenMargin(margin)),
+                enabled = row.isAvailable && !selection.isActive,
             ) {
-                TrackRow(
-                    state = row,
-                    onClick = { onPlay(entry.index) },
-                    leading = TrackRowLeading.Number,
-                    onLongClick = { onMoreClick(entry.song) },
-                    onMoreClick = { onMoreClick(entry.song) },
-                )
+                val onClick = { if (selection.isActive) selection.toggle(key) else onPlay(entry.index) }
+                val onLongClick = { selection.longPress(entry.index, key) }
+                if (asTable) {
+                    val starred = entry.song.isStarred
+                    TrackTableRow(
+                        state = row,
+                        isFavorite = starred,
+                        onClick = onClick,
+                        onFavoriteClick = {
+                            onSongAction(entry.song, if (starred) MediaAction.Unfavorite else MediaAction.Favorite)
+                        },
+                        onMoreClick = { onMoreClick(entry.song) },
+                        onLongClick = onLongClick,
+                        selection = selection.stateOf(key),
+                        onLongClickLabel = stringResource(DesignR.string.ds_select),
+                    )
+                } else {
+                    TrackRow(
+                        state = row,
+                        onClick = onClick,
+                        leading = TrackRowLeading.Number,
+                        onLongClick = onLongClick,
+                        onMoreClick = if (selection.isActive) null else ({ onMoreClick(entry.song) }),
+                        selection = selection.stateOf(key),
+                        onLongClickLabel = stringResource(DesignR.string.ds_select),
+                    )
+                }
             }
         }
     }
@@ -426,57 +537,43 @@ private fun ShuffleButton(onClick: () -> Unit, onLongClick: (() -> Unit)?, modif
     }
 }
 
+/**
+ * What sits between the hero and the tracks: the genre pills and the offline chip, on one line when they
+ * fit. It lines up with the hero's text: centered on compact width, at the start beside wide art.
+ */
 @Composable
 private fun AlbumDetailsRow(
-    rating: Int,
     genres: ImmutableList<String>,
     offlineStatus: OfflineStatus,
-    onRatingChange: (Int) -> Unit,
+    margin: Dp,
     onGenreClick: (String) -> Unit,
     onRetry: () -> Unit,
     onOpenOfflineModeSetting: () -> Unit,
 ) {
-    val details: @Composable () -> Unit = {
-        RatingBar(rating = rating, onRatingChange = onRatingChange)
-        if (genres.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm, Alignment.CenterHorizontally)) {
-                genres.forEach { genre -> Pill(label = genre, onClick = { onGenreClick(genre) }) }
-            }
-        }
+    val alignment = if (margin == SegueSpacing.screenMarginWide) Alignment.Start else Alignment.CenterHorizontally
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = margin),
+        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm, alignment),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        genres.forEach { genre -> Pill(label = genre, onClick = { onGenreClick(genre) }) }
         OfflineStatusChip(
             status = offlineStatus,
             onRetry = onRetry,
             onOpenOfflineModeSetting = onOpenOfflineModeSetting,
         )
     }
-    val modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = SegueSpacing.lg)
-        .padding(bottom = SegueSpacing.md)
-    if (isShortWindow()) {
-        // Phone landscape: one line, so the first tracks show under the short hero (DESIGN.md §5.4).
-        FlowRow(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(SegueSpacing.lg, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) { details() }
-    } else {
-        Column(
-            modifier = modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-        ) { details() }
-    }
 }
 
 @Composable
-private fun DiscHeader(number: Int, title: String?, modifier: Modifier = Modifier) {
+private fun DiscHeader(number: Int, title: String?, margin: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(DISC_HEADER_HEIGHT)
-            .padding(horizontal = SegueSpacing.lg),
+            .padding(horizontal = margin),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -496,7 +593,7 @@ private fun DiscHeader(number: Int, title: String?, modifier: Modifier = Modifie
 
 /** "Released 2019 · 12 tracks, 48:21" (the server gives the year, not the full date). */
 @Composable
-private fun AlbumFooter(year: Int?, trackCount: Int, durationSeconds: Long) {
+private fun AlbumFooter(year: Int?, trackCount: Int, durationSeconds: Long, margin: Dp) {
     val tracks = pluralStringResource(R.plurals.feature_album_tracks, trackCount, trackCount)
     val duration = formatDuration(durationSeconds)
     Text(
@@ -507,7 +604,7 @@ private fun AlbumFooter(year: Int?, trackCount: Int, durationSeconds: Long) {
         },
         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.lg),
+        modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.lg),
     )
 }
 
@@ -550,6 +647,11 @@ private fun ShuffleAlbumsSheet(
 }
 
 private const val SECONDS_PER_MINUTE = 60L
+private const val COLUMNS_KEY = "columns"
+private const val TRACK_TYPE = "track"
+
+/** How much further in its button a 20 star is drawn than a 24 icon. */
+private val STAR_INSET = (SegueSizes.icon - SegueSizes.iconSmall) / 2
 private val DISC_HEADER_HEIGHT = SegueSizes.touchTarget - SegueSpacing.sm
 
 internal val PreviewAlbumState = run {

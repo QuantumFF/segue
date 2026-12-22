@@ -3,6 +3,7 @@ package com.quantumff.segue.feature.downloads
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +47,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.art.CoverArt
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
-import com.quantumff.segue.core.designsystem.component.DownloadBadge
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
@@ -55,7 +56,9 @@ import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
@@ -149,18 +152,20 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.fillMaxSize()) {
-        SubScreenTopBar(title = stringResource(R.string.feature_downloads_title), onBackClick = onBackClick) {
-            if (!state.isEmpty) {
-                SegueIconButton(
-                    icon = SegueIcons.Remove,
-                    contentDescription = stringResource(R.string.feature_downloads_remove_all),
-                    onClick = { confirmRemoveAll = true },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = extraScreenMargin(screenMargin(maxWidth)))) {
+            SubScreenTopBar(title = stringResource(R.string.feature_downloads_title), onBackClick = onBackClick) {
+                if (!state.isEmpty) {
+                    SegueIconButton(
+                        icon = SegueIcons.Remove,
+                        contentDescription = stringResource(R.string.feature_downloads_remove_all),
+                        onClick = { confirmRemoveAll = true },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            DownloadsContent(state = state, actions = actions, modifier = Modifier.weight(1f), showRemoveAll = false)
         }
-        DownloadsContent(state = state, actions = actions, modifier = Modifier.weight(1f), showRemoveAll = false)
     }
     if (confirmRemoveAll) {
         RemoveAllDialog(onConfirm = actions.onRemoveAll, onDismissRequest = { confirmRemoveAll = false })
@@ -244,7 +249,8 @@ fun DownloadsContent(
                     item(key = "removeAll", contentType = "button") {
                         TextButton(
                             onClick = { confirmRemoveAll = true },
-                            modifier = Modifier.padding(horizontal = SegueSpacing.sm, vertical = SegueSpacing.md),
+                            // The label, not the button's edge, sits on the screen margin.
+                            modifier = Modifier.padding(horizontal = SegueSpacing.xs, vertical = SegueSpacing.md),
                         ) {
                             Text(
                                 text = stringResource(R.string.feature_downloads_remove_all),
@@ -404,8 +410,10 @@ private fun ActiveRow(pin: PinnedDownload, actions: DownloadsActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SegueSizes.mediaRow)
-            .padding(start = SegueSpacing.lg, end = SegueSpacing.xs),
+            .heightIn(min = SegueSizes.mediaRow)
+            .padding(start = SegueSpacing.lg, end = SegueSpacing.xs)
+            // Only shows once large text fills the row.
+            .padding(vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CoverArt(

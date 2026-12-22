@@ -13,7 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.quantumff.segue.core.designsystem.component.AlbumCard
-import com.quantumff.segue.core.designsystem.component.AlbumPlayButtons
+import com.quantumff.segue.core.designsystem.component.AlbumPlayActions
 import com.quantumff.segue.core.designsystem.component.ArtistCard
 import com.quantumff.segue.core.designsystem.component.ContextMenuContent
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
@@ -143,7 +143,7 @@ class ComponentScreenshotTest {
                 onPlayPauseClick = {},
                 onNextClick = {},
             )
-            AlbumPlayButtons(
+            AlbumPlayActions(
                 onPlay = { _, _ -> },
                 modifier = Modifier.padding(horizontal = SegueSpacing.lg),
             )

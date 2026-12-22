@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import kotlinx.collections.immutable.persistentListOf
@@ -46,6 +47,19 @@ class FeaturedCarouselTest {
             val overlaps = bounds.left < button.right && button.left < bounds.right &&
                 bounds.top < button.bottom && button.top < bounds.bottom
             assertFalse("\"$text\" at $bounds runs under the play button at $button", overlaps)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h411dp")
+    fun inAShortWindowTheCardIsAStripWithTextClearOfThePlayButton() {
+        setCarousel(fontScale = 1f)
+        val card = compose.onNode(hasClickAction() and hasText(album.name)).getUnclippedBoundsInRoot()
+        assertTrue("card is ${card.height} tall", card.height < 120.dp)
+        val button = compose.onNodeWithContentDescription("Play ${album.name}").getUnclippedBoundsInRoot()
+        texts.forEach { text ->
+            val bounds = textBounds(text)
+            assertTrue("\"$text\" at $bounds runs under the play button at $button", bounds.right <= button.left)
         }
     }
 

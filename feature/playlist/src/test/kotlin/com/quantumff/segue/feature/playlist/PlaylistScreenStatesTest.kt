@@ -149,7 +149,6 @@ class PlaylistScreenStatesTest {
                     onBackClick = { backs++ },
                     onPlayClick = {},
                     onShuffleClick = {},
-                    onShuffleAlbumsClick = {},
                     onTrackClick = {},
                     onTrackAction = { _, _, _ -> },
                     onTrackSwipe = { _, _ -> },

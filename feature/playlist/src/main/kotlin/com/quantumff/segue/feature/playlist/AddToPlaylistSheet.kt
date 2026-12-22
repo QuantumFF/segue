@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
 import com.quantumff.segue.core.designsystem.component.InlineSpinner
 import com.quantumff.segue.core.designsystem.component.MediaRow
+import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.component.SheetHeader
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -80,6 +81,7 @@ fun AddToPlaylistSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
         modifier = modifier,
     ) {
         AddToPlaylistSheetContent(
@@ -177,9 +179,9 @@ private fun NewPlaylistRow(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .alpha(if (enabled) 1f else SegueAlpha.DISABLED)
             .fillMaxWidth()
-            .height(SegueSizes.mediaRow)
+            .heightIn(min = SegueSizes.mediaRow)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = SegueSpacing.lg),
+            .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(SegueSizes.mediaRowArt), contentAlignment = Alignment.Center) {

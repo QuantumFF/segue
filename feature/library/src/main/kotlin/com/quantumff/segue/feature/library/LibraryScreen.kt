@@ -3,6 +3,7 @@ package com.quantumff.segue.feature.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SnackbarHostState
@@ -43,14 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -69,13 +72,15 @@ import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.AccountAction
 import com.quantumff.segue.core.designsystem.component.ArtistCard
 import com.quantumff.segue.core.designsystem.component.ArtistCardPlaceholder
-import com.quantumff.segue.core.designsystem.component.CollapseOnScrollState
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
+import com.quantumff.segue.core.designsystem.component.DragSelectState
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.FastScroller
 import com.quantumff.segue.core.designsystem.component.FastScrollerState
-import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtons
-import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtonsInset
+import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbar
+import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarInset
+import com.quantumff.segue.core.designsystem.component.GenreTile
+import com.quantumff.segue.core.designsystem.component.GenreTileCells
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.MediaRow
@@ -83,15 +88,22 @@ import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
-import com.quantumff.segue.core.designsystem.component.SelectionTopBar
+import com.quantumff.segue.core.designsystem.component.SelectionState
+import com.quantumff.segue.core.designsystem.component.SelectionToolbarState
 import com.quantumff.segue.core.designsystem.component.SyncStatusBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TopLevelTopBar
 import com.quantumff.segue.core.designsystem.component.TrackRow
+import com.quantumff.segue.core.designsystem.component.TrackRowLeading
+import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
-import com.quantumff.segue.core.designsystem.component.rememberCollapseOnScrollState
+import com.quantumff.segue.core.designsystem.component.TrackTableHeader
+import com.quantumff.segue.core.designsystem.component.TrackTableRow
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberFastScrollAdapter
 import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenMargin
+import com.quantumff.segue.core.designsystem.component.showsTrackTable
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
@@ -124,6 +136,7 @@ import com.quantumff.segue.core.model.ScreenState
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.model.SongSortOrder
+import com.quantumff.segue.core.model.SyncProgress
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -337,29 +350,34 @@ internal fun LibraryContent(
         }
     }
 
-    val collapse = rememberCollapseOnScrollState()
     val scroll = rememberLibraryScrollStates()
     PinTabsToTop(state, albums, artists, songs, scroll)
     val libraryPager = rememberLibraryPager(state.tab)
     SyncLibraryPager(libraryPager, state.tab, onSettle = { onEvent(LibraryEvent.SelectTab(it)) })
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val margin = screenMargin(maxWidth)
+        val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
         Column(Modifier.fillMaxSize()) {
-            if (selection != null) {
-                LibrarySelectionBar(selection, onEvent, onMoreClick = { selectionMenu = true })
-            } else {
-                LibraryTopBar(
-                    state = state,
-                    onEvent = onEvent,
-                    onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } },
-                )
-            }
-            LibraryTabRow(libraryPager.pager, onSelect = libraryPager::show)
+            LibraryTopBar(
+                modifier = sidePadding,
+                state = state,
+                onEvent = onEvent,
+                onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } },
+            )
+            LibraryTabRow(libraryPager.pager, margin, onSelect = libraryPager::show)
             // Says why the lists are shorter offline (DESIGN.md §5.8).
             OfflineStatusChip(
                 status = state.offlineStatus,
-                modifier = Modifier.padding(start = SegueSpacing.lg, top = SegueSpacing.sm, end = SegueSpacing.lg),
+                modifier = Modifier.padding(start = margin, top = SegueSpacing.sm, end = margin),
             )
-            SyncStatusBar(progress = state.syncProgress, onRetryClick = { onEvent(LibraryEvent.Refresh) })
+            // Offline, a sync that waits for the network has nothing to add to the offline chip.
+            if (!(state.offlineStatus.isShowingDownloads && state.syncProgress == SyncProgress.Pending)) {
+                SyncStatusBar(
+                    progress = state.syncProgress,
+                    onRetryClick = { onEvent(LibraryEvent.Refresh) },
+                    modifier = sidePadding,
+                )
+            }
             if (state.tab != LibraryTab.Downloads) {
                 FilterRow(
                     state = state,
@@ -388,9 +406,8 @@ internal fun LibraryContent(
                     songs = songs,
                     scroll = scroll,
                     onEvent = onEvent,
-                    modifier = pageModifier.fillMaxSize(),
+                    modifier = pageModifier.fillMaxSize().then(sidePadding),
                     onMenu = { menu = it },
-                    collapse = collapse,
                     downloadsTab = downloadsTab?.let { slot -> { slot(tabReselections) } },
                     playlistsTab = playlistsTab?.let { slot ->
                         { slot(creatingPlaylist, { creatingPlaylist = it }, tabReselections) }
@@ -399,10 +416,11 @@ internal fun LibraryContent(
                 )
             }
         }
-        FloatingAlbumPlayButtons(
-            visible = state.tab == LibraryTab.Albums && (state.albumCount ?: 0) > 0 && selection == null,
-            expanded = collapse.expanded,
-            onPlay = { order, placement -> onEvent(LibraryEvent.PlayAlbums(order, placement)) },
+        FloatingSelectionToolbar(
+            state = selection?.let { SelectionToolbarState(count = it.ids.size, allFavorites = it.allFavorites) },
+            onClose = { onEvent(LibraryEvent.ClearSelection) },
+            onAction = { onEvent(LibraryEvent.SelectionAction(it)) },
+            onMoreClick = { selectionMenu = true },
         )
         SegueSnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
@@ -414,45 +432,16 @@ internal fun LibraryContent(
     }
 }
 
-/** Multi-select's bar (DESIGN.md §4.2): the count, then Play, Add to queue and the selection menu. */
-@Composable
-private fun LibrarySelectionBar(selection: LibrarySelection, onEvent: (LibraryEvent) -> Unit, onMoreClick: () -> Unit) {
-    val count = selection.ids.size
-    SelectionTopBar(
-        title = pluralStringResource(
-            R.plurals.feature_library_selected_count,
-            count,
-            NumberFormat.getIntegerInstance().format(count),
-        ),
-        onCloseClick = { onEvent(LibraryEvent.ClearSelection) },
-    ) {
-        SegueIconButton(
-            icon = SegueIcons.Play,
-            contentDescription = stringResource(R.string.feature_library_play_selected),
-            onClick = { onEvent(LibraryEvent.SelectionAction(MediaAction.Play)) },
-        )
-        SegueIconButton(
-            icon = SegueIcons.AddToQueue,
-            contentDescription = stringResource(R.string.feature_library_queue_selected),
-            onClick = { onEvent(LibraryEvent.SelectionAction(MediaAction.AddToQueue)) },
-        )
-        SegueIconButton(
-            icon = SegueIcons.MoreVertical,
-            contentDescription = stringResource(R.string.feature_library_selection_options),
-            onClick = onMoreClick,
-        )
-    }
-}
-
 /** [onCreatePlaylistClick] is null when no Playlists tab body can create a playlist. */
 @Composable
 private fun LibraryTopBar(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
     onCreatePlaylistClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     // Sorting lives on each tab's sort chip, not here (DESIGN.md §4.2).
-    TopLevelTopBar(title = stringResource(R.string.feature_library_title)) {
+    TopLevelTopBar(title = stringResource(R.string.feature_library_title), modifier = modifier) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         if (state.tab == LibraryTab.Playlists && onCreatePlaylistClick != null) {
             SegueIconButton(
@@ -479,13 +468,15 @@ private fun LibraryTopBar(
  * keep the tab under it in view. A tap goes to [onSelect], which moves the pager.
  */
 @Composable
-private fun LibraryTabRow(pager: PagerState, onSelect: (LibraryTab) -> Unit) {
+private fun LibraryTabRow(pager: PagerState, margin: Dp, onSelect: (LibraryTab) -> Unit) {
     val current = pager.currentPage
     PrimaryScrollableTabRow(
         selectedTabIndex = current,
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        edgePadding = SegueSpacing.sm,
+        // With the tabs' own 16 padding, the first label sits on the screen margin.
+        edgePadding = extraScreenMargin(margin),
+        minTabWidth = SegueSpacing.none,
         indicator = {
             TabRowDefaults.PrimaryIndicator(
                 modifier = Modifier.tabIndicatorLayout { measurable, constraints, positions ->
@@ -542,9 +533,8 @@ private val TAB_INDICATOR_HEIGHT = 2.dp
 /**
  * One Library tab's page: what [tab] shows, whichever tab is selected, so a pager can render any
  * tab. Its place in its list or grid lives in [scroll], so it survives the page leaving and coming
- * back. [downloadsTab] and [playlistsTab] are the app's bodies for those tabs; [collapse] hears the
- * tab's scrolling, for the floating Play / Shuffle albums buttons. Each of [reselections] scrolls
- * the tab to its top, except the app's bodies, which get their own.
+ * back. [downloadsTab] and [playlistsTab] are the app's bodies for those tabs. Each of [reselections]
+ * scrolls the tab to its top, except the app's bodies, which get their own.
  */
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -559,7 +549,6 @@ internal fun LibraryTabPage(
     onEvent: (LibraryEvent) -> Unit,
     modifier: Modifier = Modifier,
     onMenu: (LibraryItem) -> Unit = {},
-    collapse: CollapseOnScrollState? = null,
     downloadsTab: (@Composable () -> Unit)? = null,
     playlistsTab: (@Composable () -> Unit)? = null,
     reselections: Flow<Unit> = emptyFlow(),
@@ -572,15 +561,13 @@ internal fun LibraryTabPage(
         else -> PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onEvent(LibraryEvent.Refresh) },
-            modifier = if (collapse != null) modifier.nestedScroll(collapse.connection) else modifier,
+            modifier = modifier,
         ) {
             val firstItemFocus = rememberScreenReaderFocus()
             // Without items there is nothing to scroll, and a waiting scroll would run once they load.
             if (state.screenState(tab) == ScreenState.Content) {
                 val reduceMotion = LocalReduceMotion.current
                 TabReselectEffect(reselections) {
-                    // Buttons only hear scrolls by touch.
-                    collapse?.expand()
                     scroll.scrollToTop(tab, state.showsGrid(tab), reduceMotion)
                     // A far fast scroller jump unloads the top, and only a loaded item takes the focus.
                     val paged = when (tab) {
@@ -643,7 +630,9 @@ private fun TabContent(
     firstItemFocus: ScreenReaderFocus,
 ) {
     val selected = state.selection?.ids ?: persistentSetOf()
-    val bottom = LocalShellContentPadding.current.calculateBottomPadding()
+    // While selecting, the last items stay clear of the floating toolbar.
+    val bottom = LocalShellContentPadding.current.calculateBottomPadding() +
+        if (selected.isEmpty()) SegueSpacing.none else FloatingSelectionToolbarInset
     val gridPadding = PaddingValues(
         start = SegueSpacing.lg,
         end = SegueSpacing.lg,
@@ -651,14 +640,6 @@ private fun TabContent(
         bottom = bottom + SegueSpacing.lg,
     )
     val listPadding = PaddingValues(bottom = bottom)
-    // The Albums tab keeps its last items clear of the floating Play / Shuffle albums buttons.
-    val albumGridPadding = PaddingValues(
-        start = SegueSpacing.lg,
-        end = SegueSpacing.lg,
-        top = SegueSpacing.sm,
-        bottom = bottom + FloatingAlbumPlayButtonsInset,
-    )
-    val albumListPadding = PaddingValues(bottom = bottom + FloatingAlbumPlayButtonsInset)
     val albumGridState = scroll.grid(LibraryTab.Albums)
     val albumListState = scroll.list(LibraryTab.Albums)
     val artistGridState = scroll.grid(LibraryTab.Artists)
@@ -666,7 +647,7 @@ private fun TabContent(
     val songListState = scroll.list(LibraryTab.Songs)
     val scroller = remember { FastScrollerState() }
     // The page is the tab's own, so a drag-select never carries over to another tab.
-    val picker = Picker(selected, remember { DragSelectState() }, scroller, onEvent)
+    val picker = Picker(selected, remember { DragSelectState<LibraryItem> { it.id } }, scroller, onEvent)
     val isGrid = state.viewMode(tab) == LibraryViewMode.Grid
     val sync = { onEvent(LibraryEvent.Refresh) }
     val screen = state.screenState(tab)
@@ -695,12 +676,11 @@ private fun TabContent(
             state.albumViewMode == LibraryViewMode.Grid -> FastScroller(
                 sections = state.albumSections,
                 adapter = rememberFastScrollAdapter(albumGridState),
-                contentPadding = albumGridPadding,
+                contentPadding = gridPadding,
                 state = scroller,
             ) {
                 PinchResizableGrid(
                     size = state.albumGridSize,
-                    cell = SegueSizes.albumGridCell,
                     horizontalPadding = SegueSpacing.lg,
                     state = albumGridState,
                     onResize = { onEvent(LibraryEvent.SetGridSize(LibraryTab.Albums, it)) },
@@ -711,7 +691,7 @@ private fun TabContent(
                             onEvent(tapEvent(selected, LibraryItem.OfAlbum(it), LibraryEvent.OpenAlbum(it.id)))
                         },
                         onAlbumLongClick = { index, album -> picker.longPress(index, LibraryItem.OfAlbum(album)) },
-                        contentPadding = albumGridPadding,
+                        contentPadding = gridPadding,
                         modifier = Modifier
                             .fillMaxSize()
                             .dragToSelect(
@@ -738,12 +718,12 @@ private fun TabContent(
             else -> FastScroller(
                 sections = state.albumSections,
                 adapter = rememberFastScrollAdapter(albumListState),
-                contentPadding = albumListPadding,
+                contentPadding = listPadding,
                 state = scroller,
             ) {
                 LazyColumn(
                     state = albumListState,
-                    contentPadding = albumListPadding,
+                    contentPadding = listPadding,
                     modifier = Modifier
                         .fillMaxSize()
                         .dragToSelect(picker.drag, albumListState, albums, { LibraryItem.OfAlbum(it) }, picker::pick),
@@ -765,7 +745,7 @@ private fun TabContent(
                             onLongClick = target?.let { { picker.longPress(index, it) } },
                             onMoreClick = target?.takeIf { selected.isEmpty() }?.let { { onMenu(it) } },
                             download = album?.let { state.pinnedAlbums[it.id]?.toBadgeState() },
-                            selected = target?.id in selected,
+                            selection = SelectionState.of(selected.isNotEmpty(), target?.id in selected),
                             onLongClickLabel = stringResource(R.string.feature_library_select),
                             modifier = Modifier.focusIfFirst(index, firstItemFocus),
                         )
@@ -951,7 +931,6 @@ private fun ArtistGrid(
     val format = NumberFormat.getIntegerInstance()
     PinchResizableGrid(
         size = size,
-        cell = ARTIST_GRID_CELL,
         horizontalPadding = SegueSpacing.lg,
         state = gridState,
         onResize = { onEvent(LibraryEvent.SetGridSize(LibraryTab.Artists, it)) },
@@ -1011,14 +990,12 @@ private fun LazyGridScope.artistItems(
             },
             onLongClick = { picker.longPress(index, LibraryItem.OfArtist(artist)) },
             artDisplaySize = cellWidth,
-            selected = artist.id in selected,
+            selection = SelectionState.of(selected.isNotEmpty(), artist.id in selected),
             onLongClickLabel = stringResource(R.string.feature_library_select),
             modifier = Modifier.reflow(zoom, index).focusIfFirst(index, firstItemFocus),
         )
     }
 }
-
-private val ARTIST_GRID_CELL = 112.dp
 
 @Composable
 private fun ArtistList(
@@ -1063,13 +1040,16 @@ private fun ArtistList(
                 artShape = SegueShapes.full,
                 placeholderIcon = SegueIcons.Artist,
                 download = artist?.let { downloads[it.id]?.toBadgeState() },
-                selected = target?.id in selected,
+                selection = SelectionState.of(selected.isNotEmpty(), target?.id in selected),
                 onLongClickLabel = stringResource(R.string.feature_library_select),
                 modifier = Modifier.focusIfFirst(index, firstItemFocus),
             )
         }
     }
 }
+
+/** Blank rather than empty: an empty line can be shorter than one with text. */
+private val LoadingTrack = TrackRowState(id = "", title = " ", artist = " ", album = null, durationSeconds = 0)
 
 @Composable
 private fun SongList(
@@ -1084,54 +1064,77 @@ private fun SongList(
     firstItemFocus: ScreenReaderFocus,
 ) {
     val selected = picker.selected
-    LazyColumn(
-        state = listState,
-        contentPadding = contentPadding,
-        modifier = Modifier
-            .fillMaxSize()
-            .dragToSelect(picker.drag, listState, songs, { LibraryItem.OfSong(it) }, picker::pick),
-    ) {
-        items(
-            count = songs.itemCount,
-            key = songs.itemKey { it.id },
-            contentType = songs.itemContentType { "song" },
-        ) { index ->
-            val song = songs[index]
-            if (song == null) {
-                androidx.compose.foundation.layout.Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(SegueSizes.trackRow),
-                )
-            } else {
-                val download = downloads[song.id]
-                // Swipes queue the song; while selecting, rows only pick.
-                TrackSwipeBox(
-                    onPlayNext = { onEvent(LibraryEvent.SongSwipe(song, QueuePlacement.Next)) },
-                    onAddToQueue = { onEvent(LibraryEvent.SongSwipe(song, QueuePlacement.End)) },
-                    enabled = selected.isEmpty(),
-                ) {
-                    TrackRow(
-                        state = remember(song, download, currentSong) {
-                            song.toTrackRowState(
-                                download = download?.status?.toBadgeState(),
-                                current = currentSong,
+    val asTable = showsTrackTable()
+    Column {
+        // The filter row above is pinned too, so the columns stay named as the songs scroll.
+        if (asTable) TrackTableHeader(leading = TrackRowLeading.Art, showAlbum = true)
+        LazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            modifier = Modifier
+                .fillMaxSize()
+                .dragToSelect(picker.drag, listState, songs, { LibraryItem.OfSong(it) }, picker::pick),
+        ) {
+            items(
+                count = songs.itemCount,
+                key = songs.itemKey { it.id },
+                contentType = songs.itemContentType { "song" },
+            ) { index ->
+                val song = songs[index]
+                if (song == null) {
+                    // A row's height grows with the text, so a real one, unseen, keeps the place.
+                    TrackRow(LoadingTrack, onClick = null, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+                } else {
+                    val download = downloads[song.id]
+                    val item = LibraryItem.OfSong(song)
+                    val row = remember(song, download, currentSong) {
+                        song.toTrackRowState(download = download?.status?.toBadgeState(), current = currentSong)
+                    }
+                    val onClick = { onEvent(tapEvent(selected, item, LibraryEvent.PlaySong(song))) }
+                    val onLongClick = { picker.longPress(index, item) }
+                    val selection = SelectionState.of(selected.isNotEmpty(), song.id in selected)
+                    val selectLabel = stringResource(R.string.feature_library_select)
+                    val rowModifier = Modifier.focusIfFirst(index, firstItemFocus)
+                    // Swipes queue the song; while selecting, rows only pick.
+                    TrackSwipeBox(
+                        onPlayNext = { onEvent(LibraryEvent.SongSwipe(song, QueuePlacement.Next)) },
+                        onAddToQueue = { onEvent(LibraryEvent.SongSwipe(song, QueuePlacement.End)) },
+                        enabled = selected.isEmpty(),
+                    ) {
+                        if (asTable) {
+                            TrackTableRow(
+                                state = row,
+                                isFavorite = song.isStarred,
+                                onClick = onClick,
+                                onFavoriteClick = { onEvent(LibraryEvent.SongMenu(song, favoriteToggle(song))) },
+                                onMoreClick = { onMenu(item) },
+                                leading = TrackRowLeading.Art,
+                                showAlbum = true,
+                                onLongClick = onLongClick,
+                                selection = selection,
+                                onLongClickLabel = selectLabel,
+                                modifier = rowModifier,
                             )
-                        },
-                        onClick = {
-                            onEvent(tapEvent(selected, LibraryItem.OfSong(song), LibraryEvent.PlaySong(song)))
-                        },
-                        onLongClick = { picker.longPress(index, LibraryItem.OfSong(song)) },
-                        onMoreClick = if (selected.isEmpty()) ({ onMenu(LibraryItem.OfSong(song)) }) else null,
-                        selected = song.id in selected,
-                        onLongClickLabel = stringResource(R.string.feature_library_select),
-                        modifier = Modifier.focusIfFirst(index, firstItemFocus),
-                    )
+                        } else {
+                            TrackRow(
+                                state = row,
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                                onMoreClick = if (selected.isEmpty()) ({ onMenu(item) }) else null,
+                                selection = selection,
+                                onLongClickLabel = selectLabel,
+                                modifier = rowModifier,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+private fun favoriteToggle(song: Song): MediaAction =
+    if (song.isStarred) MediaAction.Unfavorite else MediaAction.Favorite
 
 @Composable
 private fun GenreGrid(
@@ -1142,7 +1145,7 @@ private fun GenreGrid(
     onEvent: (LibraryEvent) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(GENRE_COLUMNS),
+        columns = GenreTileCells,
         state = gridState,
         contentPadding = gridPadding,
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
@@ -1151,16 +1154,32 @@ private fun GenreGrid(
     ) {
         itemsIndexed(genres, key = { _, genre -> genre.name }, contentType = { _, _ -> "genre" }) { index, genre ->
             GenreTile(
-                genre = genre,
+                name = genre.name,
                 onClick = { onEvent(LibraryEvent.OpenGenre(genre.name)) },
-                onShuffleAlbumsClick = { onEvent(LibraryEvent.ShuffleGenreAlbums(genre.name)) },
+                subtitle = pluralStringResource(
+                    R.plurals.feature_library_album_count,
+                    genre.albumCount,
+                    NumberFormat.getIntegerInstance().format(genre.albumCount),
+                ),
+                trailing = {
+                    // Small and muted: the same icon on every tile must not outweigh the names.
+                    IconButton(onClick = { onEvent(LibraryEvent.ShuffleGenreAlbums(genre.name)) }) {
+                        Icon(
+                            imageVector = SegueIcons.ShuffleAlbums,
+                            contentDescription =
+                                stringResource(R.string.feature_library_shuffle_genre_albums, genre.name),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = GENRE_SHUFFLE_ALPHA),
+                            modifier = Modifier.size(SegueSizes.iconSmall),
+                        )
+                    }
+                },
                 modifier = Modifier.focusIfFirst(index, firstItemFocus),
             )
         }
     }
 }
 
-internal const val GENRE_COLUMNS = 2
+private const val GENRE_SHUFFLE_ALPHA = 0.7f
 
 /** Offline with nothing downloaded in this tab. */
 @Composable
@@ -1258,7 +1277,7 @@ private fun LibraryMenu(
 @Stable
 private class Picker(
     val selected: ImmutableSet<String>,
-    val drag: DragSelectState,
+    val drag: DragSelectState<LibraryItem>,
     private val scroller: FastScrollerState,
     private val onEvent: (LibraryEvent) -> Unit,
 ) {

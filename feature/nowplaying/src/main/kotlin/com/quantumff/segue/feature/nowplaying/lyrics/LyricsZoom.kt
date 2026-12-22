@@ -30,11 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Synced lyrics' text size (DESIGN.md §4.7). In sp, so the system font size applies on top. */
-internal val LyricsSize.syncedTextSize: TextUnit get() = (SYNCED_SP * multiplier).roundToInt().sp
-
-/** Unsynced lyrics' text size (DESIGN.md §4.7). */
-internal val LyricsSize.unsyncedTextSize: TextUnit get() = (UNSYNCED_SP * multiplier).roundToInt().sp
+/** The lyrics' text size, synced or not (DESIGN.md §4.7). In sp, so the system font size applies on top. */
+internal val LyricsSize.textSize: TextUnit get() = (TEXT_SP * multiplier).roundToInt().sp
 
 /**
  * The pinch on the lyrics (DESIGN.md §4.7): their text [size] while the stored one catches up, and
@@ -160,8 +157,7 @@ internal fun Modifier.followFingers(zoom: LyricsZoom): Modifier = graphicsLayer 
     transformOrigin = TransformOrigin(0f, ACTIVE_LINE_POSITION)
 }
 
-private const val SYNCED_SP = 24
-private const val UNSYNCED_SP = 18
+private const val TEXT_SP = 24
 
 /** How far the fingers spread (or close) for each step. */
 private const val STEP_SPREAD = 1.3f

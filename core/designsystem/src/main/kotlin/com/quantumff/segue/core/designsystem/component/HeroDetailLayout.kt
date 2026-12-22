@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -40,20 +41,23 @@ fun HeroDetailLayout(
     hero: HeroHeaderState,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** For the list itself, such as [dragToSelect]. */
+    listModifier: Modifier = Modifier,
     heroStyle: HeroStyle = HeroStyle.Tint,
     onPlayClick: (() -> Unit)? = null,
     isPlaying: Boolean = false,
     onMoreClick: (() -> Unit)? = null,
     onSubtitleClick: (() -> Unit)? = null,
     heroActions: @Composable RowScope.() -> Unit = {},
+    heroSecondaryActions: (@Composable RowScope.() -> Unit)? = null,
     topBarActions: @Composable RowScope.() -> Unit = {},
-    /** Extra space under the last item, e.g. [FloatingAlbumPlayButtonsInset] under [overlay] buttons. */
+    listState: LazyListState = rememberLazyListState(),
+    /** Extra space under the last item, e.g. [FloatingSelectionToolbarInset] under an [overlay] toolbar. */
     extraBottomPadding: Dp = 0.dp,
-    /** Drawn over the list, under the top bar: e.g. [FloatingAlbumPlayButtons]. */
+    /** Drawn over the list, under the top bar: e.g. [TrackSelectionOverlay]. */
     overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val listState = rememberLazyListState()
     var titleBottom by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     // The bar's bottom edge: status bar plus the 56 bar.
@@ -69,7 +73,7 @@ fun HeroDetailLayout(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = shellPadding.calculateBottomPadding() + extraBottomPadding),
-            modifier = Modifier.fillMaxSize(),
+            modifier = listModifier.fillMaxSize(),
         ) {
             item(key = HERO_KEY, contentType = HERO_KEY) {
                 HeroHeader(
@@ -78,6 +82,7 @@ fun HeroDetailLayout(
                     onSubtitleClick = onSubtitleClick,
                     onTitleBottomChange = { titleBottom = it },
                     actions = heroActions,
+                    secondaryActions = heroSecondaryActions,
                 )
             }
             content()
@@ -113,7 +118,7 @@ private fun HeroDetailLayoutPreview() {
             onBackClick = {},
             onMoreClick = {},
             heroActions = {
-                PlayButton(onClick = {})
+                HeroPills(onPlay = {}, onPlayNext = {}, onAddToQueue = {})
                 SegueIconButton(icon = SegueIcons.Shuffle, contentDescription = null, onClick = {})
             },
         ) {

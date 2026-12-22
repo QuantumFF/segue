@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,16 +28,21 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.art.ArtNoise
 import com.quantumff.segue.core.designsystem.art.BlurredArt
 import com.quantumff.segue.core.designsystem.art.CoverArt
 import com.quantumff.segue.core.designsystem.component.PlayButton
+import com.quantumff.segue.core.designsystem.component.isShortWindow
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShadows
@@ -58,13 +65,15 @@ internal fun FeaturedCarousel(
     onAlbumClick: (Album) -> Unit,
     onPlayClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
+    margin: Dp = SegueSpacing.screenMarginCompact,
 ) {
     val pagerState = rememberPagerState { albums.size }
     Column(modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
             key = { albums[it].id },
-            contentPadding = PaddingValues(horizontal = SegueSpacing.lg + SegueSpacing.gutter),
+            // A single album (one download while Offline) has no next card to make room for.
+            contentPadding = if (albums.size > 1) featuredPadding(margin) else PaddingValues(horizontal = margin),
             pageSpacing = SegueSpacing.gutter,
             beyondViewportPageCount = 1,
         ) { page ->
@@ -72,12 +81,14 @@ internal fun FeaturedCarousel(
                 onPlayClick(albums[page])
             })
         }
-        Spacer(Modifier.height(SegueSpacing.sm))
-        PagerDots(
-            count = albums.size,
-            current = { pagerState.currentPage },
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
+        if (albums.size > 1) {
+            Spacer(Modifier.height(SegueSpacing.sm))
+            PagerDots(
+                count = albums.size,
+                current = { pagerState.currentPage },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
     }
 }
 
@@ -85,11 +96,15 @@ internal fun FeaturedCarousel(
 private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> Unit) {
     val onArt = SegueTheme.colors.onArt
     val onArtMuted = SegueTheme.colors.onArtMuted
+    // In a short window, such as a phone in landscape, the card is a strip: one title line, with the
+    // play button beside the text instead of under it, so Home's first shelf shows below.
+    val short = isShortWindow()
+    val artSize = if (short) SHORT_ART_SIZE else ART_SIZE
     val artShadow = SegueTheme.colors.shadow.copy(alpha = SegueShadows.FEATURE_CAROUSEL_ART_ALPHA)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = CARD_HEIGHT)
+            .heightIn(min = cardHeight(short))
             .clip(SegueShapes.md)
             // Black under the art in every theme: the card's text is always light (onArt).
             .background(Color.Black)
@@ -112,16 +127,16 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
         Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(SegueSpacing.lg),
+                .padding(horizontal = SegueSpacing.lg, vertical = if (short) SegueSpacing.md else SegueSpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CoverArt(
                 coverArtId = album.coverArtId,
-                displaySize = ART_SIZE,
+                displaySize = artSize,
                 shape = SegueShapes.md,
                 crossfade = false,
                 modifier = Modifier
-                    .size(ART_SIZE)
+                    .size(artSize)
                     .shadow(
                         SegueShadows.featureCarouselArt,
                         SegueShapes.md,
@@ -135,7 +150,13 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
                 // full width yet never runs under the button.
                 Modifier
                     .weight(1f)
-                    .padding(bottom = PLAY_BUTTON_CLEARANCE),
+                    .then(
+                        if (short) {
+                            Modifier.padding(end = SegueSizes.touchTarget + SegueSpacing.md)
+                        } else {
+                            Modifier.padding(bottom = PLAY_BUTTON_CLEARANCE)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(SegueSpacing.xxs),
             ) {
                 Text(
@@ -143,13 +164,7 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
                     style = MaterialTheme.typography.labelSmall,
                     color = onArtMuted,
                 )
-                Text(
-                    text = album.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = onArt,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FeaturedTitle(album.name, maxLines = if (short) 1 else 2)
                 album.artist?.let {
                     Text(
                         text = it,
@@ -174,9 +189,32 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
             onClick = onPlayClick,
             size = SegueSizes.touchTarget,
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(if (short) Alignment.CenterEnd else Alignment.BottomEnd)
                 .padding(SegueSpacing.md)
                 .semantics { contentDescription = playLabel },
+        )
+    }
+}
+
+/** The album's name on up to [maxLines] lines, a size smaller when a word of it is wider than the line. */
+@Composable
+private fun FeaturedTitle(name: String, maxLines: Int) {
+    val measurer = rememberTextMeasurer()
+    val large = MaterialTheme.typography.titleLarge
+    val small = MaterialTheme.typography.titleMedium
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        val style = remember(name, width, large, small, measurer) {
+            val fits = name.split(' ').all { measurer.measure(it, large, softWrap = false).size.width <= width }
+            if (fits) large else small
+        }
+        Text(
+            text = name,
+            // Hyphens for a word too long for the smaller size too.
+            style = style.copy(hyphens = Hyphens.Auto),
+            color = SegueTheme.colors.onArt,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -200,12 +238,35 @@ private fun PagerDots(count: Int, current: () -> Int, modifier: Modifier = Modif
     }
 }
 
-/** The feature card's minimum height, which Home's skeleton follows too. It grows with the font size. */
+/** Lines the first card up with the sections below on [margin], and lets the next one peek that far past the gutter. */
+internal fun featuredPadding(margin: Dp) = PaddingValues(start = margin, end = margin + SegueSpacing.gutter)
+
+/**
+ * [CARD_HEIGHT], or what a two-line title needs at a larger font size; in a [short] window, what the
+ * smaller art or one title line needs. Every card takes it whatever its own title needs, so
+ * neighboring cards are the same height.
+ */
+@Composable
+internal fun cardHeight(short: Boolean): Dp {
+    val type = MaterialTheme.typography
+    val text = with(LocalDensity.current) {
+        type.labelSmall.lineHeight.toDp() + type.titleLarge.lineHeight.toDp() * (if (short) 1 else 2) +
+            type.bodyMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
+    } + SegueSpacing.xxs * 3
+    return if (short) {
+        maxOf(SHORT_ART_SIZE, text) + SegueSpacing.md * 2
+    } else {
+        maxOf(CARD_HEIGHT, text + PLAY_BUTTON_CLEARANCE + SegueSpacing.lg * 2)
+    }
+}
+
+/** The feature card's minimum height. It grows with the font size. */
 internal val CARD_HEIGHT = 200.dp
 
 /** The play button's inset, its size and a gap, less the text row's own padding. */
 private val PLAY_BUTTON_CLEARANCE = SegueSpacing.md + SegueSizes.touchTarget + SegueSpacing.xs - SegueSpacing.lg
 private val ART_SIZE = 120.dp
+private val SHORT_ART_SIZE = 80.dp
 private val DOT_SIZE = 6.dp
 private const val BACKDROP_ALPHA = 0.8f
 private const val SHADE_ALPHA = 0.6f

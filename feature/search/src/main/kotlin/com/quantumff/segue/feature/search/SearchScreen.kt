@@ -5,9 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
@@ -47,15 +49,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,23 +69,31 @@ import com.quantumff.segue.core.designsystem.R as DesignR
 import com.quantumff.segue.core.designsystem.component.AlbumCard
 import com.quantumff.segue.core.designsystem.component.ArtistCard
 import com.quantumff.segue.core.designsystem.component.EmptyState
+import com.quantumff.segue.core.designsystem.component.GenreTile
 import com.quantumff.segue.core.designsystem.component.HorizontalCarousel
 import com.quantumff.segue.core.designsystem.component.InlineSpinner
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.MediaRow
-import com.quantumff.segue.core.designsystem.component.Pill
 import com.quantumff.segue.core.designsystem.component.SearchTopBar
 import com.quantumff.segue.core.designsystem.component.SectionHeader
-import com.quantumff.segue.core.designsystem.component.SegueFilterChip
+import com.quantumff.segue.core.designsystem.component.SegueChoiceChip
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.StatusChip
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TrackRow
+import com.quantumff.segue.core.designsystem.component.TrackRowLeading
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
+import com.quantumff.segue.core.designsystem.component.TrackTableHeader
+import com.quantumff.segue.core.designsystem.component.TrackTableRow
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
+import com.quantumff.segue.core.designsystem.component.fadeTrailingEdge
+import com.quantumff.segue.core.designsystem.component.genreTileColumns
 import com.quantumff.segue.core.designsystem.component.rememberSearchFieldState
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.scrollToTop
+import com.quantumff.segue.core.designsystem.component.showsTrackTable
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toCardState
@@ -95,6 +108,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.CurrentSong
+import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
 import com.quantumff.segue.core.model.Playlist
@@ -242,9 +256,12 @@ fun SearchContent(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val margin = screenMargin(maxWidth)
+        val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
         Column(Modifier.fillMaxSize()) {
             SearchTopBar(
+                modifier = sidePadding,
                 query = query,
                 onQueryChange = callbacks.onQueryChange,
                 state = field,
@@ -254,7 +271,7 @@ fun SearchContent(
                 },
             )
             when (val results = uiState.results) {
-                SearchResults.Idle -> BrowseContent(uiState, openingCallbacks, reselections)
+                SearchResults.Idle -> BrowseContent(uiState, openingCallbacks, reselections, sidePadding)
 
                 SearchResults.Loading -> Box(Modifier.fillMaxWidth().padding(SegueSpacing.xl), Alignment.Center) {
                     InlineSpinner()
@@ -263,6 +280,7 @@ fun SearchContent(
                 is SearchResults.Ready -> ResultsContent(
                     query = query.trim(),
                     results = results,
+                    margin = margin,
                     filter = uiState.filter,
                     sections = uiState.allSections,
                     currentSong = uiState.currentSong,
@@ -389,39 +407,40 @@ private fun ResultMenu(target: MenuTarget, callbacks: SearchCallbacks, onDismiss
 }
 
 @Composable
-private fun BrowseContent(uiState: SearchUiState, callbacks: SearchCallbacks, reselections: Flow<Unit>) {
+private fun BrowseContent(
+    uiState: SearchUiState,
+    callbacks: SearchCallbacks,
+    reselections: Flow<Unit>,
+    modifier: Modifier = Modifier,
+) {
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = rememberReselectListState(reselections),
-        contentPadding = PaddingValues(bottom = bottom),
-    ) {
-        if (uiState.recentSearches.isNotEmpty()) {
-            item(key = "recentHeader", contentType = "header") {
-                RecentSearchesHeader(onClearClick = { confirmingClear = true })
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val genreColumns = with(LocalDensity.current) { genreTileColumns(maxWidth - SegueSpacing.lg * 2) }
+        val genreRows = remember(uiState.genres, genreColumns) { uiState.genres.chunked(genreColumns) }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = rememberReselectListState(reselections),
+            contentPadding = PaddingValues(bottom = bottom),
+        ) {
+            if (uiState.recentSearches.isNotEmpty()) {
+                item(key = "recentHeader", contentType = "header") {
+                    RecentSearchesHeader(onClearClick = { confirmingClear = true })
+                }
+                items(uiState.recentSearches, key = { "recent:$it" }, contentType = { "recent" }) { recent ->
+                    RecentSearchRow(
+                        query = recent,
+                        onClick = { callbacks.onRecentSearchClick(recent) },
+                        onRemove = { callbacks.onRemoveRecentSearch(recent) },
+                    )
+                }
             }
-            items(uiState.recentSearches, key = { "recent:$it" }, contentType = { "recent" }) { recent ->
-                RecentSearchRow(
-                    query = recent,
-                    onClick = { callbacks.onRecentSearchClick(recent) },
-                    onRemove = { callbacks.onRemoveRecentSearch(recent) },
-                )
-            }
-        }
-        if (uiState.genres.isNotEmpty()) {
-            item(key = "genresHeader", contentType = "header") {
-                SectionHeader(title = stringResource(R.string.feature_search_browse_genres))
-            }
-            item(key = "genres", contentType = "genres") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-                    modifier = Modifier.padding(horizontal = SegueSpacing.lg),
-                ) {
-                    uiState.genres.forEach { genre ->
-                        Pill(label = genre.name, onClick = { callbacks.onGenreClick(genre.name) })
-                    }
+            if (uiState.genres.isNotEmpty()) {
+                item(key = "genresHeader", contentType = "header") {
+                    SectionHeader(title = stringResource(R.string.feature_search_browse_genres))
+                }
+                items(genreRows, key = { "genres:${it.first().name}" }, contentType = { "genres" }) { row ->
+                    GenreTileRow(row, genreColumns, callbacks.onGenreClick)
                 }
             }
         }
@@ -435,6 +454,30 @@ private fun BrowseContent(uiState: SearchUiState, callbacks: SearchCallbacks, re
             },
             onDismissRequest = { confirmingClear = false },
         )
+    }
+}
+
+/** One line of "Browse genres": tiles as on the Library's Genres tab, [columns] to a line. */
+@Composable
+private fun GenreTileRow(genres: List<Genre>, columns: Int, onGenreClick: (String) -> Unit) {
+    Row(
+        modifier = Modifier.padding(start = SegueSpacing.lg, end = SegueSpacing.lg, bottom = SegueSpacing.gutter),
+        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
+    ) {
+        genres.forEach { genre ->
+            GenreTile(
+                name = genre.name,
+                onClick = { onGenreClick(genre.name) },
+                subtitle = pluralStringResource(
+                    R.plurals.feature_search_album_count,
+                    genre.albumCount,
+                    genre.albumCount,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        // The last line's tiles keep their width when there are too few to fill it.
+        repeat(columns - genres.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -499,7 +542,7 @@ private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SegueSizes.sheetRow)
+                .heightIn(min = SegueSizes.sheetRow)
                 .background(MaterialTheme.colorScheme.background)
                 .clickable(onClick = onClick)
                 .padding(start = SegueSpacing.lg, end = SegueSpacing.xs),
@@ -534,6 +577,7 @@ private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> 
 private fun ResultsContent(
     query: String,
     results: SearchResults.Ready,
+    margin: Dp,
     filter: SearchFilter,
     sections: ImmutableList<SearchFilter>,
     currentSong: CurrentSong?,
@@ -545,12 +589,12 @@ private fun ResultsContent(
     val result = results.result
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     Column(Modifier.fillMaxSize()) {
-        FilterRow(filter = filter, results = results, onFilterChange = callbacks.onFilterChange)
+        FilterRow(filter = filter, results = results, margin = margin, onFilterChange = callbacks.onFilterChange)
         // Its own line under the chips (DESIGN.md §5.8), so it never covers a filter chip.
         if (results.offline && !result.isEmpty()) {
             StatusChip(
                 label = stringResource(R.string.feature_search_offline_results),
-                modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.xs),
             )
         }
         if (result.isEmpty()) {
@@ -563,40 +607,47 @@ private fun ResultsContent(
             return
         }
         val userScroll = remember(onUserScroll) { UserScrollConnection(onUserScroll) }
+        val rowModifier = Modifier.padding(horizontal = extraScreenMargin(margin))
+        val asTable = showsTrackTable()
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(userScroll),
             state = rememberReselectListState(reselections),
             contentPadding = PaddingValues(bottom = bottom),
         ) {
             when (filter) {
-                SearchFilter.All -> allResults(sections, result, currentSong, callbacks, onMoreClick)
-                SearchFilter.Songs -> songRows(result.songs, currentSong, callbacks, onMoreClick)
-                SearchFilter.Albums -> albumRows(result.albums, callbacks.onAlbumClick, onMoreClick)
-                SearchFilter.Artists -> artistRows(result.artists, callbacks.onArtistClick, onMoreClick)
-                SearchFilter.Playlists -> playlistRows(result.playlists, callbacks.onPlaylistClick)
+                SearchFilter.All -> allResults(sections, result, currentSong, margin, asTable, callbacks, onMoreClick)
+                SearchFilter.Songs -> songRows(result.songs, currentSong, asTable, rowModifier, callbacks, onMoreClick)
+                SearchFilter.Albums -> albumRows(result.albums, rowModifier, callbacks.onAlbumClick, onMoreClick)
+                SearchFilter.Artists -> artistRows(result.artists, rowModifier, callbacks.onArtistClick, onMoreClick)
+                SearchFilter.Playlists -> playlistRows(result.playlists, rowModifier, callbacks.onPlaylistClick)
             }
         }
     }
 }
 
+/**
+ * The kinds to filter by. While the server's results are still on their way, a thin line runs under
+ * the chips: they fill a phone's width, so anything beside them would cut the last one.
+ */
 @Composable
-private fun FilterRow(filter: SearchFilter, results: SearchResults.Ready, onFilterChange: (SearchFilter) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(SegueSizes.touchTarget)
-            .padding(end = SegueSpacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun FilterRow(
+    filter: SearchFilter,
+    results: SearchResults.Ready,
+    margin: Dp,
+    onFilterChange: (SearchFilter) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxWidth().heightIn(min = SegueSizes.touchTarget)) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState())
-                .padding(start = SegueSpacing.lg),
+                .align(Alignment.CenterStart)
+                .fadeTrailingEdge(scroll)
+                .horizontalScroll(scroll)
+                .padding(horizontal = margin),
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
         ) {
             SearchFilter.entries.forEach { value ->
-                SegueFilterChip(
+                SegueChoiceChip(
                     label = stringResource(value.label),
                     selected = value == filter,
                     onClick = { onFilterChange(value) },
@@ -604,8 +655,17 @@ private fun FilterRow(filter: SearchFilter, results: SearchResults.Ready, onFilt
             }
         }
         if (results.serverPending) {
-            Spacer(Modifier.width(SegueSpacing.sm))
-            InlineSpinner()
+            LinearProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                strokeCap = StrokeCap.Butt,
+                gapSize = SegueSpacing.none,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = margin)
+                    .height(SegueSizes.progressLine),
+            )
         }
     }
 }
@@ -615,18 +675,22 @@ private fun LazyListScope.allResults(
     sections: List<SearchFilter>,
     result: SearchResult,
     currentSong: CurrentSong?,
+    margin: Dp,
+    asTable: Boolean,
     callbacks: SearchCallbacks,
     onMoreClick: (MenuTarget) -> Unit,
 ) {
+    val rowModifier = Modifier.padding(horizontal = extraScreenMargin(margin))
     if (SearchFilter.Artists in sections) {
         item(key = "artistsHeader", contentType = "header") {
-            SectionHeader(title = stringResource(R.string.feature_search_artists))
+            SectionHeader(title = stringResource(R.string.feature_search_artists), horizontalPadding = margin)
         }
         item(key = "artists", contentType = "artistRow") {
             HorizontalCarousel(
                 items = result.artists,
                 key = { it.id },
                 itemWidth = ARTIST_CIRCLE,
+                horizontalPadding = margin,
                 contentType = "artistCard",
             ) { artist ->
                 ArtistCard(
@@ -641,13 +705,14 @@ private fun LazyListScope.allResults(
     }
     if (SearchFilter.Albums in sections) {
         item(key = "albumsHeader", contentType = "header") {
-            SectionHeader(title = stringResource(R.string.feature_search_albums))
+            SectionHeader(title = stringResource(R.string.feature_search_albums), horizontalPadding = margin)
         }
         item(key = "albums", contentType = "albumRow") {
             HorizontalCarousel(
                 items = result.albums,
                 key = { it.id },
                 itemWidth = ALBUM_CARD,
+                horizontalPadding = margin,
                 contentType = "albumCard",
             ) { album ->
                 AlbumCard(
@@ -664,6 +729,7 @@ private fun LazyListScope.allResults(
         item(key = "playlistsHeader", contentType = "header") {
             SectionHeader(
                 title = stringResource(R.string.feature_search_playlists),
+                horizontalPadding = margin,
                 onSeeAllClick = if (result.playlists.size > ALL_PLAYLIST_LIMIT) {
                     { callbacks.onFilterChange(SearchFilter.Playlists) }
                 } else {
@@ -671,12 +737,13 @@ private fun LazyListScope.allResults(
                 },
             )
         }
-        playlistRows(result.playlists.take(ALL_PLAYLIST_LIMIT), callbacks.onPlaylistClick)
+        playlistRows(result.playlists.take(ALL_PLAYLIST_LIMIT), rowModifier, callbacks.onPlaylistClick)
     }
     if (SearchFilter.Songs in sections) {
         item(key = "songsHeader", contentType = "header") {
             SectionHeader(
                 title = stringResource(R.string.feature_search_songs),
+                horizontalPadding = margin,
                 onSeeAllClick = if (result.songs.size > ALL_SONG_LIMIT) {
                     { callbacks.onFilterChange(SearchFilter.Songs) }
                 } else {
@@ -684,33 +751,63 @@ private fun LazyListScope.allResults(
                 },
             )
         }
-        songRows(result.songs.take(ALL_SONG_LIMIT), currentSong, callbacks, onMoreClick)
+        songRows(result.songs.take(ALL_SONG_LIMIT), currentSong, asTable, rowModifier, callbacks, onMoreClick)
     }
 }
 
 private fun LazyListScope.songRows(
     songs: List<Song>,
     currentSong: CurrentSong?,
+    asTable: Boolean,
+    rowModifier: Modifier,
     callbacks: SearchCallbacks,
     onMoreClick: (MenuTarget) -> Unit,
 ) {
+    if (asTable) {
+        item(key = "songColumns", contentType = "songColumns") {
+            TrackTableHeader(leading = TrackRowLeading.Art, showAlbum = true)
+        }
+    }
     itemsIndexed(songs, key = { _, song -> "song:${song.id}" }, contentType = { _, _ -> "song" }) { index, song ->
         TrackSwipeBox(
             onPlayNext = { callbacks.onSongSwipe(song, QueuePlacement.Next) },
             onAddToQueue = { callbacks.onSongSwipe(song, QueuePlacement.End) },
         ) {
-            TrackRow(
-                state = song.toTrackRowState(current = currentSong),
-                onClick = { callbacks.onSongClick(index) },
-                onLongClick = { onMoreClick(MenuTarget.OfSong(song)) },
-                onMoreClick = { onMoreClick(MenuTarget.OfSong(song)) },
-            )
+            val row = song.toTrackRowState(current = currentSong)
+            val onClick = { callbacks.onSongClick(index) }
+            val onMenu = { onMoreClick(MenuTarget.OfSong(song)) }
+            if (asTable) {
+                TrackTableRow(
+                    state = row,
+                    isFavorite = song.isStarred,
+                    onClick = onClick,
+                    onFavoriteClick = {
+                        callbacks.onSongAction(
+                            song,
+                            if (song.isStarred) MediaAction.Unfavorite else MediaAction.Favorite,
+                        )
+                    },
+                    onMoreClick = onMenu,
+                    leading = TrackRowLeading.Art,
+                    showAlbum = true,
+                    onLongClick = onMenu,
+                )
+            } else {
+                TrackRow(
+                    state = row,
+                    onClick = onClick,
+                    onLongClick = onMenu,
+                    onMoreClick = onMenu,
+                    modifier = rowModifier,
+                )
+            }
         }
     }
 }
 
 private fun LazyListScope.albumRows(
     albums: List<Album>,
+    rowModifier: Modifier,
     onAlbumClick: (String) -> Unit,
     onMoreClick: (MenuTarget) -> Unit,
 ) {
@@ -722,12 +819,14 @@ private fun LazyListScope.albumRows(
             onClick = { onAlbumClick(album.id) },
             onLongClick = { onMoreClick(MenuTarget.OfAlbum(album)) },
             onMoreClick = { onMoreClick(MenuTarget.OfAlbum(album)) },
+            modifier = rowModifier,
         )
     }
 }
 
 private fun LazyListScope.artistRows(
     artists: List<Artist>,
+    rowModifier: Modifier,
     onArtistClick: (String) -> Unit,
     onMoreClick: (MenuTarget) -> Unit,
 ) {
@@ -741,6 +840,7 @@ private fun LazyListScope.artistRows(
             onMoreClick = { onMoreClick(MenuTarget.OfArtist(artist)) },
             artShape = SegueShapes.full,
             placeholderIcon = SegueIcons.Artist,
+            modifier = rowModifier,
         )
     }
 }
@@ -750,7 +850,11 @@ private fun LazyListScope.artistRows(
 private fun albumCount(artist: Artist): String =
     pluralStringResource(R.plurals.feature_search_album_count, artist.albumCount, artist.albumCount)
 
-private fun LazyListScope.playlistRows(playlists: List<Playlist>, onPlaylistClick: (String) -> Unit) {
+private fun LazyListScope.playlistRows(
+    playlists: List<Playlist>,
+    rowModifier: Modifier,
+    onPlaylistClick: (String) -> Unit,
+) {
     items(playlists, key = { "playlist:${it.id}" }, contentType = { "playlist" }) { playlist ->
         MediaRow(
             title = playlist.name,
@@ -762,6 +866,7 @@ private fun LazyListScope.playlistRows(playlists: List<Playlist>, onPlaylistClic
             coverArtId = playlist.coverArtId,
             onClick = { onPlaylistClick(playlist.id) },
             placeholderIcon = SegueIcons.Playlists,
+            modifier = rowModifier,
         )
     }
 }

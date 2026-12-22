@@ -23,9 +23,6 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
-import com.quantumff.segue.core.model.AlbumOrder
-import com.quantumff.segue.core.model.AlbumPlayRequest
-import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.HeroPlayback
@@ -279,7 +276,7 @@ class PlaylistViewModel @Inject constructor(
     fun removeAt(index: Int) {
         val state = uiState.value
         if (state.isEditing) return
-        removals.remove(playlistId, state.entries.getOrNull(index) ?: return)
+        removals.remove(playlistId, listOf(state.entries.getOrNull(index) ?: return))
     }
 
     fun rename(name: String) = write { playlistRepository.updatePlaylist(playlistId, name = name) }
@@ -328,18 +325,21 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /**
+     * The hero's Play next and Add to queue: the playlist as shown, at [placement]. It confirms as the
+     * ⋮ menu's do.
+     */
+    fun queue(placement: QueuePlacement) {
+        val songs = uiState.value.songs.ifEmpty { return }
+        val source = queueSource()
+        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs), placement, source = source) }
+    }
+
+    /**
      * The hero's Play, or the collapsed top bar's: pauses this playlist while it is the queue source
      * and plays, resumes it while it is the paused queue source, and otherwise plays it from the start.
      */
     fun onHeroPlay() {
         transport.heroPlay(uiState.value.heroPlayback) { play() }
-    }
-
-    /** The playlist's "Shuffle albums": its tracks grouped by album. */
-    fun shuffleAlbums() {
-        val request = AlbumPlayRequest(AlbumSource.Playlist(playlistId), AlbumOrder.Shuffled)
-        val source = queueSource()
-        viewModelScope.launch { playIntents.playAlbums(request, source) }
     }
 
     /** The playlist, as the queue source its plays record; unknown until it has loaded. */
@@ -363,6 +363,25 @@ class PlaylistViewModel @Inject constructor(
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
         viewModelScope.launch {
             if (mediaActions.song(song, action, host) != null) {
+                local.update { it.copy(message = PlaylistMessage.Failed) }
+            }
+        }
+    }
+
+    /**
+     * The multi-selection's toolbar or ⋮ menu, on the rows with [keys] in the order they were picked.
+     * Remove from playlist hides them all at once, with one Undo.
+     */
+    fun onSelectionAction(keys: List<String>, action: MediaAction, host: MediaActionHost) {
+        val state = uiState.value
+        val byKey = state.entries.associateBy { it.key }
+        val picked = keys.mapNotNull(byKey::get).ifEmpty { return }
+        if (action == MediaAction.RemoveFromPlaylist) {
+            if (!state.isEditing) removals.remove(playlistId, picked)
+            return
+        }
+        viewModelScope.launch {
+            if (mediaActions.songs(picked.map { it.song }, action, host) != null) {
                 local.update { it.copy(message = PlaylistMessage.Failed) }
             }
         }

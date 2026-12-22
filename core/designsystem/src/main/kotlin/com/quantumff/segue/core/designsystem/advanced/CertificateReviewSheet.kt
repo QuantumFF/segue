@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import com.quantumff.segue.core.designsystem.R
+import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
@@ -56,6 +57,7 @@ fun CertificateReviewSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
         modifier = modifier,
     ) {
         CertificateReviewContent(

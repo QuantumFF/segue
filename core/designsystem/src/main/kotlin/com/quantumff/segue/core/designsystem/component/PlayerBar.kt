@@ -4,20 +4,19 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -36,6 +35,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.zIndex
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.art.CoverArt
@@ -81,7 +82,8 @@ data class PlayerBarActions(
 
 /**
  * Expanded-width player bar (DESIGN.md §5.5), visual only: 80 tall, `surfaceContainer`, an
- * `outlineVariant` top border, and a 1fr : 2fr : 1fr grid (Feishin).
+ * `outlineVariant` top border, and a 1fr : 2fr : 1fr grid (Feishin). It grows with large text. In a
+ * narrower window the end keeps the width its buttons need, and the middle gives way.
  *
  * @param positionMillis read by the elapsed-time text and the seek line only.
  */
@@ -92,22 +94,24 @@ fun PlayerBar(
     actions: PlayerBarActions,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(SegueSizes.playerBar)
             .background(MaterialTheme.colorScheme.surfaceContainer),
     ) {
+        val sideWidth = (maxWidth - SegueSpacing.lg * 2) / GRID_FRACTIONS
+        val endWidth = max(sideWidth, ACTIONS_WIDTH + VOLUME_WIDTH)
         HorizontalDivider(thickness = SegueSizes.hairline, color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = SegueSpacing.lg),
+                .fillMaxWidth()
+                .heightIn(min = SegueSizes.playerBar)
+                .padding(start = SegueSpacing.lg, top = SegueSizes.hairline, end = SegueSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
+                    .width(sideWidth)
                     .clickable(
                         onClickLabel = stringResource(R.string.ds_open_now_playing),
                         role = Role.Button,
@@ -128,10 +132,13 @@ fun PlayerBar(
                 state = state,
                 positionMillis = positionMillis,
                 actions = actions,
-                modifier = Modifier.weight(2f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = SegueSpacing.lg),
             )
             Row(
-                modifier = Modifier.weight(1f),
+                // The end buttons' own space around their icons stands in for the end padding.
+                modifier = Modifier.width(endWidth),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -151,12 +158,16 @@ fun PlayerBar(
                     imageVector = SegueIcons.Volume,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(SegueSizes.iconSmall),
+                    // As far from the queue icon as two icon buttons are.
+                    modifier = Modifier
+                        .padding(start = SegueSpacing.md)
+                        .size(SegueSizes.icon),
                 )
                 VolumeSlider(
                     volume = state.volume,
                     steps = state.volumeSteps,
                     onVolumeChange = actions.onVolumeChange,
+                    modifier = Modifier.padding(start = SegueSpacing.md),
                 )
                 SegueIconButton(
                     icon = SegueIcons.MoreVertical,
@@ -178,7 +189,7 @@ private fun TransportAndSeek(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val repeatState = stringResource(state.repeatMode.stateLabel)
-    Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+    Column(modifier) {
         Row(
             // Above the seek row, so these buttons keep the touches where the seek line's 48 overlaps them.
             modifier = Modifier
@@ -187,6 +198,8 @@ private fun TransportAndSeek(
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // As wide as the repeat button, so play sits in the middle of the seek line.
+            Spacer(Modifier.width(SegueSizes.touchTarget))
             SegueIconButton(
                 icon = SegueIcons.SkipPrevious,
                 contentDescription = stringResource(R.string.ds_previous),
@@ -197,23 +210,12 @@ private fun TransportAndSeek(
                 diameter = SegueSizes.playerBarBufferingRing,
                 color = MaterialTheme.colorScheme.onSurface,
             ) {
-                FilledIconButton(
+                PlayButton(
                     onClick = actions.onPlayPauseClick,
-                    shape = SegueShapes.full,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.onSurface,
-                        contentColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    modifier = Modifier.size(SegueSizes.playerBarPlay),
-                ) {
-                    Icon(
-                        imageVector = if (state.track.isPlaying) SegueIcons.PauseFilled else SegueIcons.PlayFilled,
-                        contentDescription = stringResource(
-                            if (state.track.isPlaying) R.string.ds_pause else R.string.ds_play,
-                        ),
-                        modifier = Modifier.size(SegueSizes.iconSmall),
-                    )
-                }
+                    isPlaying = state.track.isPlaying,
+                    size = SegueSizes.playerBarPlay,
+                    modifier = Modifier.minimumTouchTarget(),
+                )
             }
             SegueIconButton(
                 icon = SegueIcons.SkipNext,
@@ -254,18 +256,35 @@ private fun TransportAndSeek(
 
 /**
  * Named "Volume" for screen readers, which read its level as a percentage. It snaps to [steps]
- * without drawing them: a tick per volume step crowds a 96 slider.
+ * without drawing them: a tick per volume step crowds a 96 slider. Feishin's plain filled bar with
+ * no thumb, in a neutral color, so it doesn't read as a second seek line.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VolumeSlider(volume: Float, steps: Int, onVolumeChange: (Float) -> Unit) {
+private fun VolumeSlider(volume: Float, steps: Int, onVolumeChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.ds_volume)
     val level = stringResource(R.string.ds_volume_level, (volume * PERCENT).roundToInt())
     Slider(
         value = volume,
         onValueChange = onVolumeChange,
         steps = steps,
-        colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-        modifier = Modifier
+        thumb = { Spacer(Modifier) },
+        track = { sliderState ->
+            SliderDefaults.Track(
+                sliderState = sliderState,
+                colors = SliderDefaults.colors(
+                    activeTrackColor = MaterialTheme.colorScheme.onSurface,
+                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                    activeTickColor = Color.Transparent,
+                    inactiveTickColor = Color.Transparent,
+                ),
+                drawStopIndicator = null,
+                thumbTrackGapSize = SegueSpacing.none,
+                trackInsideCornerSize = SegueSpacing.none,
+                modifier = Modifier.height(VOLUME_TRACK),
+            )
+        },
+        modifier = modifier
             .width(SegueSizes.volumeSlider)
             .semantics {
                 contentDescription = label
@@ -324,6 +343,15 @@ val RepeatMode.stateLabel: Int
         RepeatMode.One -> R.string.ds_repeat_one
     }
 
+/** The bar's 1fr : 2fr : 1fr. */
+private const val GRID_FRACTIONS = 4
+
+/** Lyrics, queue and ⋮. */
+private val ACTIONS_WIDTH = SegueSizes.touchTarget * 3
+
+/** The volume icon and slider, with the space around them. */
+private val VOLUME_WIDTH = SegueSpacing.md + SegueSizes.icon + SegueSizes.volumeSlider + SegueSpacing.md
+private val VOLUME_TRACK = 6.dp
 private const val MILLIS_PER_SECOND = 1_000L
 private const val PERCENT = 100
 private const val PREVIEW_DURATION = 255_000L

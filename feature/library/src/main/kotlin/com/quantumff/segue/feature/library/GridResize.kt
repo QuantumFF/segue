@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import com.quantumff.segue.core.designsystem.component.AlbumGridCells
+import com.quantumff.segue.core.designsystem.component.albumGridCell
 import com.quantumff.segue.core.designsystem.component.pinchToResize
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
@@ -62,7 +64,7 @@ internal data class GridLayout(
 
 /**
  * A Library grid whose card [size] a pinch zooms (DESIGN.md §4.2). At [GridSize.Default] it has the
- * columns `GridCells.Adaptive([cell])` would give; it zooms between one column and [MAX_COLUMNS]
+ * columns [AlbumGridCells] would give; it zooms between one column and [MAX_COLUMNS]
  * (or the usual count, when more fit). While pinching, the cards follow the fingers' spread and the
  * row under them stays under them; when the cards come nearer another column count's width the
  * grid reflows, and the cards glide to their new places. On release the cards spring to fill the
@@ -74,7 +76,6 @@ internal data class GridLayout(
 @Composable
 internal fun PinchResizableGrid(
     size: GridSize,
-    cell: Dp,
     horizontalPadding: Dp,
     state: LazyGridState,
     onResize: (GridSize) -> Unit,
@@ -92,6 +93,7 @@ internal fun PinchResizableGrid(
     val layoutDirection = LocalLayoutDirection.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = maxWidth - horizontalPadding * 2
+        val cell = albumGridCell(width)
         val usual = usualColumns(width, cell, SegueSpacing.gutter)
         val columns = gridColumns(width, cell, SegueSpacing.gutter, shown)
         SideEffect {

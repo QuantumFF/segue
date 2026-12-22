@@ -381,6 +381,20 @@ class AlbumViewModelTest {
     }
 
     @Test
+    fun theSelectionIsQueuedInTheOrderPicked() = runTest {
+        val viewModel = viewModel()
+        val picked = listOf(songs[2], songs[0])
+
+        viewModel.onSelectionAction(picked, MediaAction.PlayNext, MediaActionHost())
+        viewModel.onSelectionAction(picked, MediaAction.Favorite, MediaActionHost())
+
+        assertThat(play.plays).containsExactly(
+            RecordingPlayIntents.Play(PlayTarget.Songs(picked), QueuePlacement.Next, false),
+        )
+        assertThat(stars.starred.keys).containsExactly(MediaKind.Song to "s3", MediaKind.Song to "s1")
+    }
+
+    @Test
     fun menusGoThroughTheMediaActionHandler() = runTest {
         seed()
         val viewModel = viewModel()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -233,6 +235,21 @@ class SearchContentTest {
 
         // Only the filter chip says Playlists.
         compose.onAllNodesWithText("Playlists").assertCountEquals(1)
+    }
+
+    @Test
+    fun aPendingServerSearchRunsUnderTheFilterChipsNotBesideThem() {
+        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
+        setContent(
+            query = "rain",
+            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = true, offline = false)),
+        )
+
+        // It starts where the first chip does, so it takes no width from the last one.
+        val firstChip = compose.onNodeWithText("All").getUnclippedBoundsInRoot()
+        val line = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .getUnclippedBoundsInRoot()
+        assertThat(line.left).isAtMost(firstChip.left)
     }
 
     private fun setResults(filter: SearchFilter) = setContent(

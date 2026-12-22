@@ -7,8 +7,8 @@ import com.quantumff.segue.core.playback.QueueControls
 class RecordingQueueControls : QueueControls {
     val commands = mutableListOf<String>()
 
-    override fun skipTo(timelineIndex: Int) {
-        commands += "skipTo $timelineIndex"
+    override fun playItem(timelineIndex: Int) {
+        commands += "playItem $timelineIndex"
     }
 
     override fun move(from: Int, to: Int) {

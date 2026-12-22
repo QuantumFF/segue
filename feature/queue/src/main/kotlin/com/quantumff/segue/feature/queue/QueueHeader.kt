@@ -1,8 +1,10 @@
 package com.quantumff.segue.feature.queue
 
-import androidx.compose.foundation.layout.Box
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +30,8 @@ import com.quantumff.segue.core.designsystem.theme.SegueBaseColors
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.tabularNumbers
+import java.util.Date
 
 /** What the queue header can ask for: upload, download, and the download's confirmation. */
 @Immutable
@@ -45,15 +50,16 @@ internal fun QueueViewModel.headerActions() = QueueHeaderActions(
 )
 
 /**
- * The row above the queue (DESIGN.md §4.8): the track count, then jump to the current track
- * (only while it is off-screen), upload and download. Save as playlist and Clear queue are in
- * Now Playing's ⋮ menu. The download's dialog draws in the app's own colors, as the queue sits on
- * Now Playing's art.
+ * The row above the queue (DESIGN.md §4.8): "3 of 11" over the queue's total time and when it ends,
+ * then jump to the current track (only while it is off-screen), upload and download. Save as playlist
+ * and Clear queue are in Now Playing's ⋮ menu. The download's dialog draws in the app's own colors, as
+ * the queue sits on Now Playing's art.
  */
 @Composable
 internal fun QueueHeader(
     state: QueueUiState,
     actions: QueueHeaderActions,
+    endsAtMillis: Long?,
     showJumpToCurrent: Boolean,
     onJumpToCurrent: () -> Unit,
     modifier: Modifier = Modifier,
@@ -61,14 +67,27 @@ internal fun QueueHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = SegueSpacing.lg, end = SegueSpacing.xs),
+            .heightIn(min = SegueSizes.touchTarget)
+            // No end padding: the buttons stand over the rows' ⋮ and drag handles.
+            .padding(start = SegueSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {},
+        ) {
             if (state.trackCount > 0) {
                 Text(
-                    text = pluralStringResource(R.plurals.feature_queue_subtitle, state.trackCount, state.trackCount),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.feature_queue_place, state.currentPlace, state.trackCount),
+                    style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = queueTimes(state.totalMillis, endsAtMillis),
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -103,6 +122,24 @@ internal fun QueueHeader(
         }
     }
 }
+
+/** "48 min · ends 21:40", or "48 min" alone while the queue has no end. The clock is the device's, 12 or 24 hour. */
+@Composable
+private fun queueTimes(totalMillis: Long, endsAtMillis: Long?): String {
+    val minutes = ((totalMillis + MILLIS_PER_MINUTE / 2) / MILLIS_PER_MINUTE).coerceAtLeast(1).toInt()
+    val hours = minutes / MINUTES_PER_HOUR
+    val total = if (hours > 0) {
+        stringResource(R.string.feature_queue_hours_minutes, hours, minutes % MINUTES_PER_HOUR)
+    } else {
+        stringResource(R.string.feature_queue_minutes, minutes)
+    }
+    if (endsAtMillis == null) return total
+    val clock = DateFormat.getTimeFormat(LocalContext.current).format(Date(endsAtMillis))
+    return stringResource(R.string.feature_queue_times, total, clock)
+}
+
+private const val MILLIS_PER_MINUTE = 60_000L
+private const val MINUTES_PER_HOUR = 60
 
 /** Upload or Download: its icon gives way to an inline spinner while its own transfer runs. */
 @Composable

@@ -12,4 +12,11 @@ class FormatTest {
         assertThat(formatDuration(4321)).isEqualTo("1:12:01")
         assertThat(formatDuration(-5)).isEqualTo("0:00")
     }
+
+    @Test
+    fun `sample rates read in kilohertz`() {
+        assertThat(formatKiloHertz(44_100)).isEqualTo("44.1")
+        assertThat(formatKiloHertz(48_000)).isEqualTo("48")
+        assertThat(formatKiloHertz(88_200)).isEqualTo("88.2")
+    }
 }

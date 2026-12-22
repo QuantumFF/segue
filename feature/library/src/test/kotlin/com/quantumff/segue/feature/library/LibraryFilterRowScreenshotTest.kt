@@ -20,8 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Albums filter row on a 360dp phone, dark and light: at rest, fading before the count, and
- * scrolled to its last chip, clear of the count. Guards against chips running under the count.
+ * The Albums filter row on a 360dp phone, dark and light: at rest, fading at the edge, and
+ * scrolled to its last chip, with the count on its own line. Guards against chips running under the count.
  * Record with `./gradlew :feature:library:recordRoborazziDebug`, check with `verifyRoborazziDebug`.
  */
 @RunWith(RobolectricTestRunner::class)

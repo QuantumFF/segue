@@ -454,6 +454,35 @@ class ArtistViewModelTest {
         assertThat(success(viewModel).preparing).isEqualTo(PreparingPlayback.None)
     }
 
+    @Test
+    fun playNextAndAddToQueueTakeWhatPlayPlaysAndBusyTheirPills() = runTest {
+        seed()
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val gate = CompletableDeferred<Unit>().also { play.gate = it }
+
+        viewModel.onArtistAction(MediaAction.PlayNext, MediaActionHost())
+        assertThat(success(viewModel).preparing).isEqualTo(PreparingPlayback.PlayNext)
+        viewModel.onArtistAction(MediaAction.AddToQueue, MediaActionHost())
+        gate.complete(Unit)
+        viewModel.onArtistAction(MediaAction.AddToQueue, MediaActionHost())
+
+        assertThat(play.plays.map { it.target }.distinct()).containsExactly(PlayTarget.Artist("artist-1"))
+        assertThat(play.plays.map { it.placement }).containsExactly(QueuePlacement.Next, QueuePlacement.End).inOrder()
+    }
+
+    @Test
+    fun theSelectionIsQueuedInTheOrderPicked() = runTest {
+        val viewModel = viewModel()
+        val picked = listOf(TestData.song("t2"), TestData.song("t1"))
+
+        viewModel.onSelectionAction(picked, MediaAction.AddToQueue, MediaActionHost())
+
+        assertThat(play.plays).containsExactly(
+            RecordingPlayIntents.Play(PlayTarget.Songs(picked), QueuePlacement.End, false),
+        )
+    }
+
     private fun success(viewModel: ArtistViewModel) = viewModel.uiState.value as ArtistUiState.Success
 
     @Test

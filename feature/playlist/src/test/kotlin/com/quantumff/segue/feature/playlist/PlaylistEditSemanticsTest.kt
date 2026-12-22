@@ -103,7 +103,6 @@ class PlaylistEditSemanticsTest {
                     onBackClick = {},
                     onPlayClick = {},
                     onShuffleClick = {},
-                    onShuffleAlbumsClick = {},
                     onTrackClick = {},
                     onTrackAction = { _, _, _ -> },
                     onTrackSwipe = { _, _ -> },

@@ -18,20 +18,20 @@ import kotlinx.collections.immutable.toImmutableList
 /** Rows of a queue track's ⋮ menu, in menu order (DESIGN.md §4.8). */
 enum class QueueMenuAction {
     PlayNext,
-    Remove,
     AddToPlaylist,
-    GoToAlbum,
-    GoToArtist,
 
     /** Favorite, or Unfavorite when the song is starred. */
     Favorite,
+    GoToAlbum,
+    GoToArtist,
     Info,
+    Remove,
 }
 
 /**
  * The rows of [track]'s menu, labelled by [label] from a string resource. Play next is left out
  * where it would not move the track, and Go to album or artist when the song has none. Remove
- * from queue is destructive, so it is drawn in `error`.
+ * from queue is destructive, so it comes last, in `error`. Related rows form groups (DESIGN.md §5.7).
  */
 internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String): ImmutableList<ContextMenuItem> =
     QueueMenuAction.entries
@@ -49,6 +49,7 @@ internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String):
                 label = label(action.label(track.song.isStarred)),
                 icon = action.icon(track.song.isStarred),
                 destructive = action == QueueMenuAction.Remove,
+                group = action.group,
             )
         }
         .toImmutableList()
@@ -84,6 +85,15 @@ internal fun QueueTrackMenu(
     }
 }
 
+/** Playing, the library, going somewhere, then what takes something away. */
+private val QueueMenuAction.group: Int
+    get() = when (this) {
+        QueueMenuAction.PlayNext -> 0
+        QueueMenuAction.AddToPlaylist, QueueMenuAction.Favorite -> 1
+        QueueMenuAction.GoToAlbum, QueueMenuAction.GoToArtist, QueueMenuAction.Info -> 2
+        QueueMenuAction.Remove -> 3
+    }
+
 @StringRes
 private fun QueueMenuAction.label(starred: Boolean): Int = when (this) {
     QueueMenuAction.PlayNext -> DesignR.string.ds_action_play_next
@@ -92,7 +102,7 @@ private fun QueueMenuAction.label(starred: Boolean): Int = when (this) {
     QueueMenuAction.GoToAlbum -> DesignR.string.ds_action_go_to_album
     QueueMenuAction.GoToArtist -> DesignR.string.ds_action_go_to_artist
     QueueMenuAction.Favorite -> if (starred) DesignR.string.ds_action_unfavorite else DesignR.string.ds_action_favorite
-    QueueMenuAction.Info -> R.string.feature_queue_menu_info
+    QueueMenuAction.Info -> DesignR.string.ds_action_info
 }
 
 private fun QueueMenuAction.icon(starred: Boolean): ImageVector = when (this) {
