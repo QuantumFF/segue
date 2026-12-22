@@ -35,11 +35,16 @@ internal class PendingStars @Inject constructor(
 ) {
     private val sending = Mutex()
 
-    /** Shows the item as [starredAt] in Room and records the change, replacing one still waiting. */
-    suspend fun record(serverId: String, kind: MediaKind, id: String, starredAt: Long?): PendingStarEntity =
+    /**
+     * Shows the item as [starredAt] in Room and records the change, replacing one still waiting.
+     * Null when favoriting what is already a favorite: that one keeps its date, and nothing is recorded.
+     */
+    suspend fun record(serverId: String, kind: MediaKind, id: String, starredAt: Long?): PendingStarEntity? =
         transactions.run {
+            val shown = starredAt(serverId, kind, id)
+            if (starredAt != null && shown != null) return@run null
             val earlier = dao.get(serverId, kind, id)
-            val serverState = if (earlier != null) earlier.serverStarredAt else starredAt(serverId, kind, id)
+            val serverState = if (earlier != null) earlier.serverStarredAt else shown
             dao.put(
                 PendingStarEntity(
                     serverId = serverId,

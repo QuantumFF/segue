@@ -70,6 +70,18 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `favoriting a favorite keeps its date and does not ask the server`() = runTest {
+        val repository = repository()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        clock.now = 9_000
+
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(server.starCalls).hasSize(1)
+    }
+
+    @Test
     fun `favoriting while the server is unreachable keeps the favorite and reports no failure`() = runTest {
         goOffline()
 

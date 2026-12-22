@@ -24,7 +24,7 @@ interface StarRatingRepository {
     /**
      * Favorites or unfavorites an item. When the server can't be reached the change is kept and
      * sent once it can be, which counts as success. Any other failure rolls it back and throws
-     * RemoteException.
+     * RemoteException. Favoriting a favorite does nothing, so it keeps its date.
      */
     suspend fun setStarred(kind: MediaKind, id: String, starred: Boolean)
 
@@ -45,7 +45,8 @@ internal class OptimisticStarRatingRepository @Inject constructor(
     override suspend fun setStarred(kind: MediaKind, id: String, starred: Boolean) = withContext(ioDispatcher) {
         val serverId = clients.requireActiveServerId()
         try {
-            pendingStars.send(pendingStars.record(serverId, kind, id, if (starred) clock.nowMillis() else null))
+            val change = pendingStars.record(serverId, kind, id, if (starred) clock.nowMillis() else null)
+            if (change != null) pendingStars.send(change)
         } catch (_: RemoteException.Unreachable) {
             scheduler.requestFlush(serverId)
         } catch (e: CancellationException) {
