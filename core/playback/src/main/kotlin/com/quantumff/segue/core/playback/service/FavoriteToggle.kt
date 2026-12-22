@@ -36,11 +36,12 @@ class FavoriteToggle(
     private val onChanged: () -> Unit,
 ) {
     /**
-     * A song's changes still waiting for the server: the latest one and its [call], and the state
-     * the server last accepted.
+     * A song's changes still waiting for the server: the latest one, what it asked for and its
+     * [call], and the state the server last accepted.
      */
     private class Changes(var accepted: Boolean) {
         var latest = 0
+        var starred = false
         var call: Job? = null
     }
 
@@ -56,19 +57,23 @@ class FavoriteToggle(
 
     /**
      * Stars the queued song [songId]. A favorite stays one, so this never undoes the heart button or
-     * an earlier call: the heart is read here, not where the user tapped. Does nothing if it is not
-     * queued.
+     * an earlier call. Goes to [StarRatingRepository] even when the heart is filled, as the song may
+     * have been unfavorited on another screen since; for one that is still a favorite that does
+     * nothing. Does nothing if it is not queued, or a star is already on its way.
      */
     fun favorite(songId: String) {
         val item = queuedItem(songId) ?: return
-        if (!item.isStarred) change(item, starred = true)
+        if (waiting[songId]?.starred != true) change(item, starred = true)
     }
 
     private fun change(item: MediaItem, starred: Boolean) {
         val id = item.mediaId
         val change = ++count
-        val changes = waiting.getOrPut(id) { Changes(accepted = item.isStarred) }
+        // Not the item's own heart, which may be out of date: a star only fails for a song that was
+        // not a favorite.
+        val changes = waiting.getOrPut(id) { Changes(accepted = !starred) }
         changes.latest = change
+        changes.starred = starred
         show(id, starred)
         onChanged()
         // One call at a time per song, so the server ends with the last change.

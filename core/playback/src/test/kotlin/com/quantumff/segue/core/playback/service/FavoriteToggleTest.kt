@@ -172,7 +172,7 @@ class FavoriteToggleTest {
     }
 
     @Test
-    fun `favoriting a favorite keeps it, without asking the server again`() = runTest {
+    fun `favoriting a favorite keeps it`() = runTest {
         queue()
         val favorite = toggle()
         favorite.favorite("a")
@@ -183,7 +183,22 @@ class FavoriteToggleTest {
 
         assertThat(hearts()).containsExactly(true, false, true).inOrder()
         assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
+    }
+
+    @Test
+    fun `favoriting a song unfavorited on another screen asks the server, and says when that fails`() = runTest {
+        // The queue still shows the heart from before.
+        player.setMediaItem(TestData.song("a", starredAt = 1_000).toMediaItem())
+        starRatings.error = RemoteException.Unreachable(IOException("offline"))
+        val favorite = toggle()
+
+        favorite.favorite("a")
+        favorite.favorite("a")
+        runCurrent()
+
         assertThat(starRatings.starCalls).isEqualTo(1)
+        assertThat(hearts()).containsExactly(false)
+        assertThat(snackbars.current.value?.text).isEqualTo(couldNotSave)
     }
 
     @Test

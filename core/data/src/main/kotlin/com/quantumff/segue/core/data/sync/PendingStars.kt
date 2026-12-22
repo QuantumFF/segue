@@ -35,11 +35,16 @@ internal class PendingStars @Inject constructor(
 ) {
     private val sending = Mutex()
 
-    /** Shows the item as [starredAt] in Room and records the change, replacing one still waiting. */
-    suspend fun record(serverId: String, kind: MediaKind, id: String, starredAt: Long?): PendingStarEntity =
+    /**
+     * Shows the item as [starredAt] in Room and records the change, replacing one still waiting.
+     * Null when favoriting what is already a favorite: that one keeps its date, and nothing is recorded.
+     */
+    suspend fun record(serverId: String, kind: MediaKind, id: String, starredAt: Long?): PendingStarEntity? =
         transactions.run {
+            val shown = starredAt(serverId, kind, id)
+            if (starredAt != null && shown != null) return@run null
             val earlier = dao.get(serverId, kind, id)
-            val serverState = if (earlier != null) earlier.serverStarredAt else starredAt(serverId, kind, id)
+            val serverState = if (earlier != null) earlier.serverStarredAt else shown
             dao.put(
                 PendingStarEntity(
                     serverId = serverId,
@@ -55,16 +60,17 @@ internal class PendingStars @Inject constructor(
 
     /**
      * Sends a [recorded][record] change. Throws RemoteException: when unreachable the change keeps
-     * waiting, any other failure drops it and puts Room back to the server's state.
+     * waiting, any other failure (signed out included) drops it and puts Room back to the server's state.
      */
     suspend fun send(change: PendingStarEntity) = sending.withLock {
         // Nothing waiting: a flush sent this change, or a later one already had its answer.
-        if (waiting(change) != null) deliver(change)
+        if (waiting(change) != null) deliver(change, keepWhenSignedOut = false)
     }
 
     /**
      * Sends the server's waiting changes, oldest first, until none are left. Refused ones are
-     * dropped. Throws RemoteException when unreachable or signed out; the rest keep waiting.
+     * dropped. Throws RemoteException when unreachable, signed out or the login is rejected: none of
+     * those is an answer to the change, so it and the rest keep waiting.
      */
     suspend fun flush(serverId: String) {
         clients.client(serverId)
@@ -75,10 +81,9 @@ internal class PendingStars @Inject constructor(
                 sending.withLock {
                     val latest = waiting(change) ?: return@withLock
                     try {
-                        deliver(latest)
-                    } catch (e: RemoteException.Unreachable) {
-                        throw e
-                    } catch (_: RemoteException) {
+                        deliver(latest, keepWhenSignedOut = true)
+                    } catch (e: RemoteException) {
+                        if (e is RemoteException.Unreachable || e.needsSignIn) throw e
                         // Refused, and already dropped: nobody is waiting for the answer.
                     }
                 }
@@ -89,7 +94,9 @@ internal class PendingStars @Inject constructor(
     /** What is waiting for the item of [change]: the change itself, a later one, or nothing. */
     private suspend fun waiting(change: PendingStarEntity) = dao.get(change.serverId, change.kind, change.itemId)
 
-    private suspend fun deliver(change: PendingStarEntity) {
+    private val Exception.needsSignIn get() = this is RemoteException.AuthFailed || this is RemoteException.NotSignedIn
+
+    private suspend fun deliver(change: PendingStarEntity, keepWhenSignedOut: Boolean) {
         val songs = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Song })
         val albums = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Album })
         val artists = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Artist })
@@ -107,7 +114,7 @@ internal class PendingStars @Inject constructor(
         } catch (e: RemoteException.Unreachable) {
             throw e
         } catch (e: Exception) {
-            refused(change)
+            if (!(keepWhenSignedOut && e.needsSignIn)) refused(change)
             throw e
         }
         accepted(change)
