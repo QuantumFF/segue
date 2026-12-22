@@ -73,6 +73,7 @@ class UserPreferencesDataSource @Inject constructor(private val dataStore: DataS
             prefs.putIfChanged(Keys.AlbumViewMode, old.albumViewMode, new.albumViewMode) { it.name }
             prefs.putIfChanged(Keys.ArtistViewMode, old.artistViewMode, new.artistViewMode) { it.name }
             prefs.putIfChanged(Keys.PlaybackSpeed, old.playbackSpeed, new.playbackSpeed)
+            prefs.putIfChanged(Keys.LyricsSize, old.lyricsSize, new.lyricsSize) { it.name }
         }
     }
 
@@ -150,6 +151,7 @@ class UserPreferencesDataSource @Inject constructor(private val dataStore: DataS
             artistViewMode = enum(Keys.ArtistViewMode, defaults.artistViewMode),
             playbackSpeed = this[Keys.PlaybackSpeed]?.takeIf { it in UserPreferences.PLAYBACK_SPEEDS }
                 ?: defaults.playbackSpeed,
+            lyricsSize = enum(Keys.LyricsSize, defaults.lyricsSize),
         )
     }
 
@@ -212,6 +214,7 @@ class UserPreferencesDataSource @Inject constructor(private val dataStore: DataS
         val AlbumViewMode = stringPreferencesKey("library_album_view_mode")
         val ArtistViewMode = stringPreferencesKey("library_artist_view_mode")
         val PlaybackSpeed = floatPreferencesKey("playback_speed")
+        val LyricsSize = stringPreferencesKey("lyrics_size")
 
         /** The named card sizes the GridColumns keys replaced; see [GridSizeMigration]. */
         val LegacyAlbumGridSize = stringPreferencesKey("album_grid_size")

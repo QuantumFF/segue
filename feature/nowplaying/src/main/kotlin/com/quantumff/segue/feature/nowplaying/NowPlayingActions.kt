@@ -30,6 +30,8 @@ class NowPlayingActions(
     val onAddToPlaylist: (List<String>) -> Unit,
     val onVisiblePanelsChange: (Set<NowPlayingPanel>) -> Unit,
     val onRetryLyrics: () -> Unit,
+    /** Makes the lyrics' text this many steps larger, or smaller when negative. */
+    val onStepLyricsSize: (Int) -> Unit,
     val onRetryRelated: () -> Unit,
     val onPlayRelated: (Int) -> Unit,
     val onPlayNext: (Song) -> Unit,
@@ -59,6 +61,7 @@ class NowPlayingActions(
             onAddToPlaylist = {},
             onVisiblePanelsChange = {},
             onRetryLyrics = {},
+            onStepLyricsSize = {},
             onRetryRelated = {},
             onPlayRelated = {},
             onPlayNext = {},
