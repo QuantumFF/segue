@@ -11,6 +11,7 @@ import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.LyricsEntity
 import com.quantumff.segue.core.database.model.PendingScrobbleEntity
+import com.quantumff.segue.core.database.model.PendingStarEntity
 import com.quantumff.segue.core.database.model.PinEntity
 import com.quantumff.segue.core.database.model.PinSongRow
 import com.quantumff.segue.core.database.model.QueueItemEntity
@@ -20,6 +21,7 @@ import com.quantumff.segue.core.database.model.ServerCapabilitiesEntity
 import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.database.model.SyncMetadataEntity
 import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.PinKind
 import kotlinx.coroutines.flow.Flow
 
@@ -63,6 +65,27 @@ abstract class QueueDao {
 
     @Upsert
     protected abstract suspend fun upsertSyncState(state: QueueSyncStateEntity)
+}
+
+/** Favorites the server has not accepted yet. */
+@Dao
+interface PendingStarDao {
+    /** Replaces the item's earlier change, if any. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(change: PendingStarEntity)
+
+    @Query("SELECT * FROM pending_stars WHERE serverId = :serverId AND kind = :kind AND itemId = :itemId")
+    suspend fun get(serverId: String, kind: MediaKind, itemId: String): PendingStarEntity?
+
+    /** Oldest first. */
+    @Query("SELECT * FROM pending_stars WHERE serverId = :serverId ORDER BY id")
+    suspend fun getAll(serverId: String): List<PendingStarEntity>
+
+    @Query("UPDATE pending_stars SET serverStarredAt = :serverStarredAt WHERE id = :id")
+    suspend fun setServerState(id: Long, serverStarredAt: Long?)
+
+    @Query("DELETE FROM pending_stars WHERE id = :id")
+    suspend fun delete(id: Long)
 }
 
 @Dao
@@ -399,6 +422,7 @@ abstract class ServerDataDao {
         deleteQueueState(serverId)
         deleteQueueSyncState(serverId)
         deleteScrobbles(serverId)
+        deletePendingStars(serverId)
         deleteDownloads(serverId)
         deletePins(serverId)
         deleteSyncMetadata(serverId)
@@ -444,6 +468,9 @@ abstract class ServerDataDao {
 
     @Query("DELETE FROM pending_scrobbles WHERE serverId = :serverId")
     protected abstract suspend fun deleteScrobbles(serverId: String)
+
+    @Query("DELETE FROM pending_stars WHERE serverId = :serverId")
+    protected abstract suspend fun deletePendingStars(serverId: String)
 
     @Query("DELETE FROM downloads WHERE serverId = :serverId")
     protected abstract suspend fun deleteDownloads(serverId: String)

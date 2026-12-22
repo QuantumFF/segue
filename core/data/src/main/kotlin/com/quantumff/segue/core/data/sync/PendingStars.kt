@@ -1,0 +1,147 @@
+package com.quantumff.segue.core.data.sync
+
+import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.remote
+import com.quantumff.segue.core.data.session.SubsonicClientProvider
+import com.quantumff.segue.core.database.TransactionRunner
+import com.quantumff.segue.core.database.dao.AlbumDao
+import com.quantumff.segue.core.database.dao.ArtistDao
+import com.quantumff.segue.core.database.dao.PendingStarDao
+import com.quantumff.segue.core.database.dao.SongDao
+import com.quantumff.segue.core.database.model.PendingStarEntity
+import com.quantumff.segue.core.model.MediaKind
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Favorites on their way to the server. Each is recorded in Room before it is sent and forgotten
+ * once the server has answered, so one that never got an answer is still there to send later.
+ * Until then [LibraryWriter] keeps it over the server's older state.
+ *
+ * Singleton: [sending] keeps an item's changes in order between the app's calls and the flush.
+ */
+@Singleton
+internal class PendingStars @Inject constructor(
+    private val clients: SubsonicClientProvider,
+    private val dao: PendingStarDao,
+    private val songDao: SongDao,
+    private val albumDao: AlbumDao,
+    private val artistDao: ArtistDao,
+    private val transactions: TransactionRunner,
+) {
+    private val sending = Mutex()
+
+    /** Shows the item as [starredAt] in Room and records the change, replacing one still waiting. */
+    suspend fun record(serverId: String, kind: MediaKind, id: String, starredAt: Long?): PendingStarEntity =
+        transactions.run {
+            val earlier = dao.get(serverId, kind, id)
+            val serverState = if (earlier != null) earlier.serverStarredAt else starredAt(serverId, kind, id)
+            dao.put(
+                PendingStarEntity(
+                    serverId = serverId,
+                    kind = kind,
+                    itemId = id,
+                    starredAt = starredAt,
+                    serverStarredAt = serverState,
+                ),
+            )
+            writeStarred(serverId, kind, id, starredAt)
+            checkNotNull(dao.get(serverId, kind, id))
+        }
+
+    /**
+     * Sends a [recorded][record] change. Throws RemoteException: when unreachable the change keeps
+     * waiting, any other failure drops it and puts Room back to the server's state.
+     */
+    suspend fun send(change: PendingStarEntity) = sending.withLock {
+        // Nothing waiting: a flush sent this change, or a later one already had its answer.
+        if (waiting(change) != null) deliver(change)
+    }
+
+    /**
+     * Sends the server's waiting changes, oldest first, until none are left. Refused ones are
+     * dropped. Throws RemoteException when unreachable or signed out; the rest keep waiting.
+     */
+    suspend fun flush(serverId: String) {
+        clients.client(serverId)
+        while (true) {
+            val changes = dao.getAll(serverId)
+            if (changes.isEmpty()) return
+            changes.forEach { change ->
+                sending.withLock {
+                    val latest = waiting(change) ?: return@withLock
+                    try {
+                        deliver(latest)
+                    } catch (e: RemoteException.Unreachable) {
+                        throw e
+                    } catch (_: RemoteException) {
+                        // Refused, and already dropped: nobody is waiting for the answer.
+                    }
+                }
+            }
+        }
+    }
+
+    /** What is waiting for the item of [change]: the change itself, a later one, or nothing. */
+    private suspend fun waiting(change: PendingStarEntity) = dao.get(change.serverId, change.kind, change.itemId)
+
+    private suspend fun deliver(change: PendingStarEntity) {
+        val songs = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Song })
+        val albums = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Album })
+        val artists = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Artist })
+        try {
+            remote {
+                val client = clients.client(change.serverId)
+                if (change.starredAt != null) {
+                    client.star(songs, albums, artists)
+                } else {
+                    client.unstar(songs, albums, artists)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RemoteException.Unreachable) {
+            throw e
+        } catch (e: Exception) {
+            refused(change)
+            throw e
+        }
+        accepted(change)
+    }
+
+    private suspend fun accepted(change: PendingStarEntity) = transactions.run {
+        val waiting = waiting(change)
+        when (waiting?.id) {
+            null -> Unit
+
+            change.id -> dao.delete(change.id)
+
+            // A later change was made meanwhile. If that one is refused, this is what it goes back to.
+            else -> dao.setServerState(waiting.id, change.starredAt)
+        }
+    }
+
+    private suspend fun refused(change: PendingStarEntity) = transactions.run {
+        // The row, not [change]: a sync may have brought the server's state up to date since. After
+        // a later change, that one decides what shows.
+        val waiting = waiting(change)?.takeIf { it.id == change.id } ?: return@run
+        writeStarred(waiting.serverId, waiting.kind, waiting.itemId, waiting.serverStarredAt)
+        dao.delete(waiting.id)
+    }
+
+    private suspend fun starredAt(serverId: String, kind: MediaKind, id: String): Long? = when (kind) {
+        MediaKind.Song -> songDao.observe(serverId, id).first()?.starredAt
+        MediaKind.Album -> albumDao.observe(serverId, id).first()?.starredAt
+        MediaKind.Artist -> artistDao.observe(serverId, id).first()?.starredAt
+    }
+
+    private suspend fun writeStarred(serverId: String, kind: MediaKind, id: String, starredAt: Long?) = when (kind) {
+        MediaKind.Song -> songDao.setStarred(serverId, id, starredAt)
+        MediaKind.Album -> albumDao.setStarred(serverId, id, starredAt)
+        MediaKind.Artist -> artistDao.setStarred(serverId, id, starredAt)
+    }
+}

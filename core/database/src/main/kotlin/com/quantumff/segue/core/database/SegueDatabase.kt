@@ -10,6 +10,7 @@ import com.quantumff.segue.core.database.dao.BrowseDao
 import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.GenreDao
 import com.quantumff.segue.core.database.dao.LyricsDao
+import com.quantumff.segue.core.database.dao.PendingStarDao
 import com.quantumff.segue.core.database.dao.PlaylistDao
 import com.quantumff.segue.core.database.dao.QueueDao
 import com.quantumff.segue.core.database.dao.ScrobbleDao
@@ -29,6 +30,7 @@ import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.GenreEntity
 import com.quantumff.segue.core.database.model.LyricsEntity
 import com.quantumff.segue.core.database.model.PendingScrobbleEntity
+import com.quantumff.segue.core.database.model.PendingStarEntity
 import com.quantumff.segue.core.database.model.PinEntity
 import com.quantumff.segue.core.database.model.PlaylistEntity
 import com.quantumff.segue.core.database.model.PlaylistSongEntity
@@ -65,13 +67,14 @@ import com.quantumff.segue.core.database.util.Converters
         QueueItemEntity::class,
         QueueSyncStateEntity::class,
         PendingScrobbleEntity::class,
+        PendingStarEntity::class,
         DownloadEntity::class,
         PinEntity::class,
         SyncMetadataEntity::class,
         ServerCapabilitiesEntity::class,
         LyricsEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -91,6 +94,8 @@ abstract class SegueDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
 
     abstract fun scrobbleDao(): ScrobbleDao
+
+    abstract fun pendingStarDao(): PendingStarDao
 
     abstract fun downloadDao(): DownloadDao
 

@@ -13,6 +13,7 @@ import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.data.testing.networkSong
+import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.ServerCapabilities
 import com.quantumff.segue.core.network.model.NetworkItemGenre
@@ -45,7 +46,7 @@ class PlaylistAndAlbumRepositoryTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val synchronizer = LibrarySynchronizer(
             clients, db.artistDao(), db.albumDao(), db.genreDao(), db.playlistDao(), db.syncMetadataDao(),
-            libraryWriter(db), TestTransactionRunner(db), FakeClock(), dispatcher,
+            libraryWriter(db), pendingStars(db, clients), TestTransactionRunner(db), FakeClock(), dispatcher,
         )
         return OfflineFirstPlaylistRepository(clients, db.playlistDao(), libraryWriter(db), synchronizer, dispatcher)
     }

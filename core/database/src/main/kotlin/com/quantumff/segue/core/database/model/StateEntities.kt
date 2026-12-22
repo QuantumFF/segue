@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.Lyrics
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.PinKind
 
 /**
@@ -38,6 +39,22 @@ data class QueueItemEntity(val serverId: String, val position: Int, val songId: 
  */
 @Entity(tableName = "queue_sync_state")
 data class QueueSyncStateEntity(@PrimaryKey val serverId: String, val seenRemoteChangedAt: Long)
+
+/**
+ * A favorite or unfavorite the server has not accepted yet. An item has at most one, its latest:
+ * inserting another replaces it under a new [id], which tells the two apart while one is on its way.
+ */
+@Entity(tableName = "pending_stars", indices = [Index("serverId", "kind", "itemId", unique = true)])
+data class PendingStarEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val serverId: String,
+    val kind: MediaKind,
+    val itemId: String,
+    /** The item's `starredAt` as the user left it; null unfavorites it. */
+    val starredAt: Long?,
+    /** The item's `starredAt` as last known on the server, to go back to if it refuses the change. */
+    val serverStarredAt: Long?,
+)
 
 /** A play not yet sent to the server. Sent in batches with one `scrobble` call. */
 @Entity(tableName = "pending_scrobbles", indices = [Index("serverId", "playedAt")])

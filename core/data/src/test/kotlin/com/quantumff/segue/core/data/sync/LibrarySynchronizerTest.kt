@@ -11,11 +11,15 @@ import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.data.testing.networkArtist
 import com.quantumff.segue.core.data.testing.networkSong
+import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.SyncPhase
 import com.quantumff.segue.core.model.SyncProgress
+import com.quantumff.segue.core.network.SubsonicException
 import com.quantumff.segue.core.network.model.NetworkGenre
 import com.quantumff.segue.core.network.model.NetworkPlaylist
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -29,19 +33,22 @@ import org.robolectric.RobolectricTestRunner
 class LibrarySynchronizerTest {
     private val db = inMemoryDatabase()
     private val server = FakeSubsonicClient()
+    private val clients = FakeClientProvider(server)
+    private val pendingStars = pendingStars(db, clients)
     private val clock = FakeClock()
 
     @After
     fun tearDown() = db.close()
 
     private fun TestScope.synchronizer() = LibrarySynchronizer(
-        clients = FakeClientProvider(server),
+        clients = clients,
         artistDao = db.artistDao(),
         albumDao = db.albumDao(),
         genreDao = db.genreDao(),
         playlistDao = db.playlistDao(),
         syncMetadataDao = db.syncMetadataDao(),
         writer = libraryWriter(db),
+        pendingStars = pendingStars,
         transactions = TestTransactionRunner(db),
         clock = clock,
         ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -85,6 +92,38 @@ class LibrarySynchronizerTest {
                 it.first
             }.distinct(),
         ).containsExactly(AlbumListType.AlphabeticalByName)
+    }
+
+    @Test
+    fun `a sync keeps artists, albums and songs whose favorite could not be sent yet`() = runTest {
+        seedLibrary()
+        synchronizer().sync(SERVER_ID)
+        pendingStars.record(SERVER_ID, MediaKind.Artist, "ar1", starredAt = 1)
+        pendingStars.record(SERVER_ID, MediaKind.Album, "al1", starredAt = 2)
+        pendingStars.record(SERVER_ID, MediaKind.Song, "al2-s1", starredAt = 3)
+        server.nextWriteError = SubsonicException.Network(IOException("offline"))
+
+        synchronizer().sync(SERVER_ID, fullRefresh = true)
+
+        assertThat(server.starCalls).isEmpty()
+        assertThat(db.artistDao().observe(SERVER_ID, "ar1").first()!!.starredAt).isEqualTo(1)
+        assertThat(db.albumDao().observe(SERVER_ID, "al1").first()!!.starredAt).isEqualTo(2)
+        assertThat(db.songDao().observe(SERVER_ID, "al2-s1").first()!!.starredAt).isEqualTo(3)
+    }
+
+    @Test
+    fun `a sync sends waiting favorites before it fetches anything`() = runTest {
+        seedLibrary()
+        synchronizer().sync(SERVER_ID)
+        pendingStars.record(SERVER_ID, MediaKind.Album, "al1", starredAt = 2)
+        server.artistRequests.clear()
+        var fetchedBefore = -1
+        server.onStar = { fetchedBefore = server.artistRequests.size }
+
+        synchronizer().sync(SERVER_ID)
+
+        assertThat(server.starCalls).containsExactly("star songs=[] albums=[al1] artists=[]")
+        assertThat(fetchedBefore).isEqualTo(0)
     }
 
     @Test
