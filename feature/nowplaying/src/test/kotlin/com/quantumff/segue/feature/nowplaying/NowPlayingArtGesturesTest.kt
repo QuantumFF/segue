@@ -204,7 +204,8 @@ class NowPlayingArtGesturesTest {
             onCancelSleepTimer = {}, onExtendSleepTimer = {}, onSetSpeed = {}, onInstantMix = {}, onAlbumClick = {},
             onArtistClick = {
             }, onSourceClick = {}, onAddToPlaylist = {}, onVisiblePanelsChange = { visiblePanels = it },
-            onRetryLyrics = {}, onRetryRelated = {}, onPlayRelated = {}, onPlayNext = {}, onAddToQueue = {},
+            onRetryLyrics = {
+            }, onStepLyricsSize = {}, onRetryRelated = {}, onPlayRelated = {}, onPlayNext = {}, onAddToQueue = {},
             onSaveQueueAsPlaylist = {}, onClearQueue = {},
         )
         val haptic = object : HapticFeedback {

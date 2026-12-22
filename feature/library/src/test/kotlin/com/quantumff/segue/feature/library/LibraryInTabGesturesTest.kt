@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -131,6 +133,21 @@ class LibraryInTabGesturesTest {
     }
 
     @Test
+    fun `accessibility services can make the album grid's cards larger and smaller`() {
+        state = state.copy(tab = LibraryTab.Albums)
+        show()
+
+        val actions = compose
+            .onNode(hasAnyDescendant(hasText(albums[0].name)) and hasSizeActions)
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertThat(actions.map { it.label }).containsExactly("Larger cards", "Smaller cards").inOrder()
+
+        compose.runOnIdle { actions.first().action() }
+        compose.waitForIdle()
+        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-1)))
+    }
+
+    @Test
     fun `dragging to the screen's edges after a long-press picks albums instead of changing tabs`() {
         state = state.copy(tab = LibraryTab.Albums)
         show()
@@ -161,6 +178,10 @@ class LibraryInTabGesturesTest {
     private fun swipeLeftAcrossScreen(at: SemanticsNodeInteraction) {
         val y = at.fetchSemanticsNode().boundsInRoot.center.y
         compose.onRoot().performTouchInput { swipe(Offset(right - 1f, y), Offset(left + 1f, y)) }
+    }
+
+    private val hasSizeActions = SemanticsMatcher("has the card size actions") { node ->
+        node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == "Larger cards" } == true
     }
 
     /** How far the filter chips scroll, in pixels. */

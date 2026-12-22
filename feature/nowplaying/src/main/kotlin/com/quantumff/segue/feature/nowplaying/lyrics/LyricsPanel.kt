@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,8 +35,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
 import com.quantumff.segue.core.designsystem.component.InlineSpinner
@@ -43,6 +45,7 @@ import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.feature.nowplaying.LyricsUiState
 import com.quantumff.segue.feature.nowplaying.NowPlayingMotion
 import com.quantumff.segue.feature.nowplaying.R
@@ -55,6 +58,10 @@ import kotlinx.coroutines.flow.collectLatest
  * the follow until the "Sync" chip is tapped or 5s pass. Tapping a line ("Seek here") seeks to it. With reduce
  * motion on, lines only fade, all at full size, and the list jumps to the active line.
  *
+ * Pinching the lyrics changes their text size in steps ([LyricsZoom]).
+ *
+ * @param size the stored text size.
+ * @param onStepSize stores a text size this many steps larger, or smaller when negative.
  * @param activeLine read here only, so line changes recompose just this panel.
  */
 @Composable
@@ -63,8 +70,12 @@ internal fun LyricsPanel(
     activeLine: () -> Int,
     onSeek: (Long) -> Unit,
     onRetry: () -> Unit,
+    size: LyricsSize,
+    onStepSize: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Kept here, so a size just chosen holds when the song changes.
+    val zoom = rememberLyricsZoom(size, onStepSize)
     when (state) {
         LyricsUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InlineSpinner() }
 
@@ -90,9 +101,9 @@ internal fun LyricsPanel(
                 modifier = modifier,
             )
 
-            is LyricsContent.Synced -> SyncedLyrics(content, activeLine(), onSeek, modifier)
+            is LyricsContent.Synced -> SyncedLyrics(content, activeLine(), onSeek, zoom, modifier)
 
-            is LyricsContent.Unsynced -> UnsyncedLyrics(content, modifier)
+            is LyricsContent.Unsynced -> UnsyncedLyrics(content, zoom, modifier)
         }
     }
 }
@@ -102,14 +113,24 @@ private fun SyncedLyrics(
     content: LyricsContent.Synced,
     activeLine: Int,
     onSeek: (Long) -> Unit,
+    zoom: LyricsZoom,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val motion = NowPlayingMotion.lyricLines(LocalReduceMotion.current)
     var following by remember(content) { mutableStateOf(true) }
+    // Whether the drag in progress is what paused the follow.
+    var pausedByDrag by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) following = false
+            when (interaction) {
+                is DragInteraction.Start -> if (!zoom.pinching) {
+                    pausedByDrag = following
+                    following = false
+                }
+
+                is DragInteraction.Stop, is DragInteraction.Cancel -> pausedByDrag = false
+            }
         }
     }
     // Resume following 5s after the list comes to rest (drag and fling both done). A new scroll
@@ -130,13 +151,28 @@ private fun SyncedLyrics(
         if (motion.smoothScroll) listState.animateScrollToItem(line) else listState.scrollToItem(line)
     }
 
+    val textSize = zoom.size.syncedTextSize
+    KeepActiveLine(listState, textSize, activeLine, following)
+
     val seekHere = stringResource(R.string.feature_nowplaying_lyrics_seek_here)
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .pinchLyrics(
+                zoom,
+                onPinchStart = {
+                    // The first finger can start a scroll before the second lands. That was no scroll.
+                    if (pausedByDrag) following = true
+                },
+            ),
+    ) {
         val anchor = maxHeight * ACTIVE_LINE_POSITION
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = anchor, bottom = maxHeight - anchor),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .followFingers(zoom),
         ) {
             itemsIndexed(content.lines) { index, line ->
                 val active = index == activeLine
@@ -153,7 +189,7 @@ private fun SyncedLyrics(
                 Text(
                     text = line,
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = SYNCED_SIZE,
+                        fontSize = textSize,
                         fontWeight = FontWeight.Bold,
                         lineHeight = SYNCED_LINE_HEIGHT,
                     ),
@@ -198,16 +234,19 @@ private fun SyncedLyrics(
 }
 
 @Composable
-private fun UnsyncedLyrics(content: LyricsContent.Unsynced, modifier: Modifier = Modifier) {
+private fun UnsyncedLyrics(content: LyricsContent.Unsynced, zoom: LyricsZoom, modifier: Modifier = Modifier) {
     LazyColumn(
         contentPadding = PaddingValues(vertical = SegueSpacing.xl),
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .pinchLyrics(zoom)
+            .followFingers(zoom),
     ) {
         itemsIndexed(content.lines) { _, line ->
             Text(
                 text = line,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = UNSYNCED_SIZE,
+                    fontSize = zoom.size.unsyncedTextSize,
                     fontWeight = FontWeight.Medium,
                     lineHeight = UNSYNCED_LINE_HEIGHT,
                 ),
@@ -220,10 +259,23 @@ private fun UnsyncedLyrics(content: LyricsContent.Unsynced, modifier: Modifier =
     }
 }
 
-private const val ACTIVE_LINE_POSITION = 0.35f
+/**
+ * When [textSize] changes, moves the active line back to its place in the same frame. While the
+ * follow is paused the list keeps the line it shows there instead.
+ */
+@Composable
+private fun KeepActiveLine(listState: LazyListState, textSize: TextUnit, activeLine: Int, following: Boolean) {
+    val laidOut = remember(listState) { arrayOf(textSize) }
+    // A side effect runs before the list is measured at the new size.
+    SideEffect {
+        if (laidOut[0] == textSize) return@SideEffect
+        laidOut[0] = textSize
+        if (following) listState.requestScrollToItem(activeLine.coerceAtLeast(0))
+    }
+}
+
+internal const val ACTIVE_LINE_POSITION = 0.35f
 private const val INACTIVE_ALPHA = 0.35f
 private const val RESUME_FOLLOW_MILLIS = 5_000L
-private val SYNCED_SIZE = 24.sp
 private val SYNCED_LINE_HEIGHT = 1.25.em
-private val UNSYNCED_SIZE = 18.sp
 private val UNSYNCED_LINE_HEIGHT = 1.4.em

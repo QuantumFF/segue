@@ -332,6 +332,15 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Long-press play/pause: stop.
 - **Lyrics** (synced):
   - Text: 24sp, weight 700, line height 1.25, left-aligned with 24 side padding.
+  - Pinch to change the text size, in steps: one for each 1.3× of the fingers' spread, each with a haptic tick. Between steps the lines follow the fingers within ±6% and settle on release (`player`); with reduce motion they don't. The active line keeps its place as the size changes, and a pinch doesn't pause auto-follow. The size is kept across songs and launches, for synced and unsynced lyrics alike. Accessibility services get "Larger lyrics" and "Smaller lyrics" as custom actions on the panel, each a step.
+
+    | Size | Multiplier | Synced | Unsynced |
+    |---|---|---|---|
+    | Small | 0.85× | 20sp | 15sp |
+    | Default | 1× | 24sp | 18sp |
+    | Large | 1.2× | 29sp | 22sp |
+    | Extra large | 1.45× | 35sp | 26sp |
+
   - The active line is at 100% opacity and scale 1.0. Other lines are at 35% and scale 0.96 (`lyric` motion). The active line is held at 35% of the panel height.
   - When the user scrolls manually, auto-follow pauses until they tap the "Sync" chip (bottom-right) or 5s pass.
   - Tapping a line seeks to it. Unsynced lyrics: 18sp, weight 500, 100% opacity. No lyrics: empty state.

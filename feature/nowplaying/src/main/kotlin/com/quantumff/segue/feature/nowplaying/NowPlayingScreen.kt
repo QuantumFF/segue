@@ -79,6 +79,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.ArtistRef
+import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RepeatMode
 import com.quantumff.segue.feature.nowplaying.component.ArtPager
@@ -131,6 +132,7 @@ fun NowPlayingScreen(
     val position = viewModel.positionMillis.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val activeLyricLine = viewModel.activeLyricLine.collectAsStateWithLifecycle()
+    val lyricsSize by viewModel.lyricsSize.collectAsStateWithLifecycle()
     val related by viewModel.related.collectAsStateWithLifecycle()
     val actions = remember(
         viewModel,
@@ -170,6 +172,7 @@ fun NowPlayingScreen(
             onAddToPlaylist = onAddToPlaylist,
             onVisiblePanelsChange = viewModel::setVisiblePanels,
             onRetryLyrics = { viewModel.retryLyrics() },
+            onStepLyricsSize = viewModel::stepLyricsSize,
             onRetryRelated = { viewModel.retryRelated() },
             onPlayRelated = viewModel::playRelated,
             onPlayNext = viewModel::playNext,
@@ -188,6 +191,7 @@ fun NowPlayingScreen(
         queueContent = queuePanel,
         modifier = modifier,
         start = start,
+        lyricsSize = lyricsSize,
     )
     queueInfoFor?.let { songId ->
         val details by remember(viewModel, songId) { viewModel.songDetails(songId) }.collectAsStateWithLifecycle(null)
@@ -228,6 +232,7 @@ internal fun NowPlayingScreen(
     modifier: Modifier = Modifier,
     start: NowPlayingStart = NowPlayingStart.Default,
     posture: Posture = currentPosture(),
+    lyricsSize: LyricsSize = LyricsSize.Default,
 ) {
     var openPanel by rememberSaveable { mutableStateOf(start.panel) }
     var sheet by rememberSaveable { mutableStateOf(if (start.openMenu) NowPlayingSheet.Menu else null) }
@@ -241,8 +246,8 @@ internal fun NowPlayingScreen(
             // A drag down over an open phone panel closes the panel, not the player.
             panelDrag = if (openPanel != null && layout.panelCoversArt) panelDrag else null,
         )
-        val panels = remember(actions, lyrics, activeLyricLine, related, queueContent) {
-            PanelContent(lyrics, activeLyricLine, related, actions, queueContent)
+        val panels = remember(actions, lyrics, lyricsSize, activeLyricLine, related, queueContent) {
+            PanelContent(lyrics, lyricsSize, activeLyricLine, related, actions, queueContent)
         }
         val onOpenPanelChange: (NowPlayingPanel?) -> Unit = remember { { openPanel = it } }
         val onMenuClick: () -> Unit = remember { { sheet = NowPlayingSheet.Menu } }
@@ -410,6 +415,7 @@ private class NowPlayingParts(
 /** The three panels' bodies, drawn with light content over the art backdrop. */
 private class PanelContent(
     val lyrics: LyricsUiState,
+    val lyricsSize: LyricsSize,
     val activeLyricLine: () -> Int,
     val related: RelatedUiState,
     val actions: NowPlayingActions,
@@ -434,6 +440,8 @@ private class PanelContent(
                     activeLine = activeLyricLine,
                     onSeek = actions.onSeek,
                     onRetry = actions.onRetryLyrics,
+                    size = lyricsSize,
+                    onStepSize = actions.onStepLyricsSize,
                     modifier = modifier,
                 )
 

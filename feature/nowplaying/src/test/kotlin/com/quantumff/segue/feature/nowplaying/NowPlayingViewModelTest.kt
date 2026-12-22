@@ -12,6 +12,7 @@ import com.quantumff.segue.core.data.repository.SongFileInfoRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Lyrics
+import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
@@ -52,7 +53,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Now Playing's speed: the ⋮ menu's Speed sheet stores the chosen preset, and the playback service
- * applies it. And its double-tap favorite, through the service's own [FavoriteToggle]. The real [PlaybackController] is never connected: these tests send it no commands.
+ * applies it. And its double-tap favorite, through the service's own [FavoriteToggle], and the lyrics' text size, which is
+ * stored too. The real [PlaybackController] is never connected: these tests send it no commands.
  */
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingViewModelTest {
@@ -202,6 +204,32 @@ class NowPlayingViewModelTest {
         assertThat(message.text.resolve(ApplicationProvider.getApplicationContext<Context>().resources))
             .isEqualTo("Couldn't update favorites")
         assertThat(message.duration).isEqualTo(SnackbarMessage.Duration.Short)
+    }
+
+    @Test
+    fun `the lyrics show at the stored size`() = runTest {
+        preferences.preferences.update { it.copy(lyricsSize = LyricsSize.Large) }
+        backgroundScope.launchCollecting(viewModel.lyricsSize)
+
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Large)
+    }
+
+    @Test
+    fun `stepping the lyrics size stores it, and stops at the largest and smallest`() = runTest {
+        backgroundScope.launchCollecting(viewModel.lyricsSize)
+
+        viewModel.stepLyricsSize(1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.Large)
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Large)
+
+        viewModel.stepLyricsSize(1)
+        viewModel.stepLyricsSize(1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.ExtraLarge)
+
+        viewModel.stepLyricsSize(-3)
+        viewModel.stepLyricsSize(-1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.Small)
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Small)
     }
 
     private fun CoroutineScope.launchCollecting(flow: Flow<*>) = launch(UnconfinedTestDispatcher()) { flow.collect {} }
