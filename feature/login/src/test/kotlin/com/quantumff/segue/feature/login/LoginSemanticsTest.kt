@@ -2,6 +2,7 @@ package com.quantumff.segue.feature.login
 
 import android.view.View
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -14,15 +15,26 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
+import com.quantumff.segue.core.model.PinnedCertificate
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +103,74 @@ class LoginSemanticsTest {
     }
 
     @Test
+    fun advancedIsCollapsedUntilAskedFor() {
+        setLogin(LoginUiState())
+        val header = compose.onNode(hasText("Advanced") and hasClickAction())
+        header.assert(hasStateDescription("Collapsed"))
+        compose.onNodeWithText("Use legacy authentication").assertDoesNotExist()
+
+        header.performScrollTo().performClick()
+
+        header.assert(hasStateDescription("Expanded"))
+        compose.onNodeWithText("Use legacy authentication").assertExists()
+    }
+
+    @Test
+    fun advancedStaysOpenAcrossRecreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { SegueTheme { Login(LoginUiState()) } }
+        compose.onNode(hasText("Advanced") and hasClickAction()).performScrollTo().performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Use legacy authentication").assertExists()
+    }
+
+    @Test
+    fun theLegacyAuthenticationHintShowsWhileAdvancedIsCollapsed() {
+        setLogin(LoginUiState(error = LoginError.TokenAuthUnsupported, failedAttempts = 1))
+
+        errorNode(
+            "This server can't check sign-in tokens. Turn on \"Use legacy authentication\" under Advanced.",
+        )
+        compose.onNodeWithText("Use legacy authentication").assertDoesNotExist()
+        // No focus, so no keyboard over the switch the message points at.
+        compose.onNode(field("Password")).assertIsNotFocused()
+    }
+
+    @Test
+    fun aRefusedCertificateOffersItsReviewWithoutTakingFocus() {
+        setLogin(
+            LoginUiState(
+                error = LoginError.UntrustedCertificate,
+                certificate = PinnedCertificate("key", "CN=music", "CN=music", 0, "whole"),
+                failedAttempts = 1,
+            ),
+        )
+
+        errorNode("Secure connection failed. The server's certificate is not trusted.")
+        compose.onNode(hasText("Review certificate") and hasClickAction()).assertExists()
+        // No focus, so no keyboard over the button.
+        compose.onNode(field("Server address")).assertIsNotFocused()
+    }
+
+    @Test
+    fun aHeaderErrorOpensAdvancedAndSaysWhyConnectingStopped() {
+        val state = mutableStateOf(LoginUiState())
+        setLogin(state)
+
+        state.value = LoginUiState(
+            error = LoginError.InvalidHeaders,
+            failedAttempts = 1,
+            advanced = AdvancedOptions(customHeaders = persistentListOf(CustomHeader("Host", "x"))),
+        )
+
+        errorNode("Fix the custom headers to connect")
+        compose.onNodeWithText("Segue or the network sets this header, so you can't add it").assertExists()
+        compose.onNode(field("Server address")).assertIsNotFocused()
+    }
+
+    @Test
     fun formLabelsDontClipAtLargeFont() {
         setLogin(mutableStateOf(LoginUiState()), fontScale = 2f)
 
@@ -133,17 +213,23 @@ class LoginSemanticsTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                SegueTheme {
-                    LoginScreen(
-                        uiState = state.value,
-                        serverUrl = TextFieldState(),
-                        username = TextFieldState(),
-                        password = TextFieldState(),
-                        onConnectClick = {},
-                        onBackClick = {},
-                    )
-                }
+                SegueTheme { Login(state.value) }
             }
         }
+    }
+
+    @Composable
+    private fun Login(state: LoginUiState) {
+        LoginScreen(
+            uiState = state,
+            serverUrl = TextFieldState(),
+            username = TextFieldState(),
+            password = TextFieldState(),
+            onConnectClick = {},
+            onBackClick = {},
+            onAdvancedChange = {},
+            onTrustSelfSignedChange = {},
+            onReviewCertificateClick = {},
+        )
     }
 }

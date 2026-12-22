@@ -33,6 +33,7 @@ import com.quantumff.segue.core.data.repository.ScrobbleRepository
 import com.quantumff.segue.core.data.repository.SearchRepository
 import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
+import com.quantumff.segue.core.data.session.ServerCallFactory
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.playback.album.AlbumPlays
 import com.quantumff.segue.core.playback.browse.SessionLibrary
@@ -51,7 +52,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
-import okhttp3.OkHttpClient
 
 /**
  * Everything the playback service needs, constructor-injected in one piece. The service gets the
@@ -79,7 +79,7 @@ class PlaybackComponents @Inject constructor(
     private val cacheDataSourceFactory: CacheDataSource.Factory,
     private val resolver: SegueUriResolver,
     private val network: NetworkMonitor,
-    private val okHttpClient: OkHttpClient,
+    private val serverCalls: ServerCallFactory,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(SegueDispatchers.Main) val mainDispatcher: CoroutineDispatcher,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -152,7 +152,7 @@ class PlaybackComponents @Inject constructor(
     /** Loads `segue://cover` artwork for the notification and lock screen. */
     fun createBitmapLoader(context: Context): BitmapLoader = CacheBitmapLoader(
         DataSourceBitmapLoader.Builder(context)
-            .setDataSourceFactory(ResolvingDataSource.Factory(OkHttpDataSource.Factory(okHttpClient), resolver))
+            .setDataSourceFactory(ResolvingDataSource.Factory(OkHttpDataSource.Factory(serverCalls), resolver))
             .build(),
     )
 

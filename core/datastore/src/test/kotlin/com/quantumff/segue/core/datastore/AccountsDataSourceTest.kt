@@ -4,9 +4,13 @@ import androidx.datastore.core.DataStoreFactory
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.datastore.crypto.AesGcmPasswordCipher
 import com.quantumff.segue.core.datastore.crypto.PasswordCipher
+import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
+import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.model.Server
 import java.io.File
 import javax.crypto.KeyGenerator
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -93,6 +97,74 @@ class AccountsDataSourceTest {
         assertThat(source.password("home")).isNull()
     }
 
+    private val options = AdvancedOptions(
+        pinnedCertificate = PinnedCertificate(
+            publicKeySha256 = "ab12cd34",
+            subject = "CN=music.home.arpa",
+            issuer = "CN=Home CA",
+            expiresAtEpochMillis = 1_900_000_000_000,
+            certificateSha256 = "ef56ab78",
+        ),
+        legacyAuth = true,
+        customHeaders = persistentListOf(
+            CustomHeader("CF-Access-Client-Id", "client-id-secret"),
+            CustomHeader("CF-Access-Client-Secret", "client-secret-secret"),
+        ),
+    )
+
+    @Test
+    fun `advanced options are stored encrypted and read back`() = runTest {
+        val (source, file) = source()
+
+        source.upsert(home, "a", options)
+
+        assertThat(source.advancedOptions("home")).isEqualTo(options)
+        val stored = file.readText()
+        listOf("ab12cd34", "ef56ab78", "music.home.arpa", "CF-Access", "client-id-secret", "legacy")
+            .forEach { assertThat(stored).doesNotContain(it) }
+    }
+
+    @Test
+    fun `an account stored without advanced options loads with the defaults`() = runTest {
+        val file = File(tmp.root, "accounts.json")
+        val password = AesGcmPasswordCipher { key }.encrypt("secret")
+        file.writeText(
+            """{"accounts":[{"id":"home","name":"Home","baseUrl":"https://music.example","username":"me",""" +
+                """"encryptedPassword":"$password"}],"activeServerId":"home"}""",
+        )
+        val (source, _) = source()
+
+        assertThat(source.accounts.first()).containsExactly(home)
+        assertThat(source.password("home")).isEqualTo("secret")
+        assertThat(source.advancedOptions("home")).isEqualTo(AdvancedOptions())
+    }
+
+    @Test
+    fun `advanced options that no longer decrypt read as null`() = runTest {
+        val file = File(tmp.root, "accounts.json")
+        val writer = DataStoreFactory.create(serializer = StoredAccountsSerializer, scope = backgroundScope) { file }
+        AccountsDataSource(writer, AesGcmPasswordCipher { key }).upsert(home, "secret", options)
+
+        val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val reader = AccountsDataSource(writer, AesGcmPasswordCipher { otherKey })
+
+        assertThat(reader.advancedOptions("home")).isNull()
+    }
+
+    @Test
+    fun `an unknown account has no advanced options`() = runTest {
+        val (source, _) = source()
+
+        assertThat(source.advancedOptions("missing")).isNull()
+    }
+
+    @Test
+    fun `header values are not printed`() {
+        assertThat(options.toString()).contains("CF-Access-Client-Id")
+        assertThat(options.toString()).doesNotContain("client-id-secret")
+        assertThat(options.toString()).doesNotContain("client-secret-secret")
+    }
+
     @Test
     fun `a stored password is decrypted once, and again only after it changes`() = runTest {
         val file = File(tmp.root, "counted.json")
@@ -104,6 +176,21 @@ class AccountsDataSourceTest {
         repeat(3) { assertThat(source.password("home")).isEqualTo("first") }
         source.upsert(home, "second")
         repeat(3) { assertThat(source.password("home")).isEqualTo("second") }
+
+        assertThat(cipher.decryptions).isEqualTo(2)
+    }
+
+    @Test
+    fun `stored advanced options are decrypted once, and again only after they change`() = runTest {
+        val file = File(tmp.root, "counted.json")
+        val dataStore = DataStoreFactory.create(serializer = StoredAccountsSerializer, scope = backgroundScope) { file }
+        val cipher = CountingCipher(AesGcmPasswordCipher { key })
+        val source = AccountsDataSource(dataStore, cipher)
+        source.upsert(home, "a", options)
+
+        repeat(3) { assertThat(source.advancedOptions("home")).isEqualTo(options) }
+        source.upsert(home, "a", options.copy(legacyAuth = false))
+        repeat(3) { assertThat(source.advancedOptions("home")?.legacyAuth).isFalse() }
 
         assertThat(cipher.decryptions).isEqualTo(2)
     }

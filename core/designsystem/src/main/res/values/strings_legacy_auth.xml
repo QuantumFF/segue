@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_legacy_auth_title">Use legacy authentication</string>
+    <string name="ds_legacy_auth_warning">Your password is sent in a reversible form. HTTPS is strongly recommended.</string>
+    <string name="ds_legacy_auth_warning_http">This address uses http://, so anyone on the network can read your password.</string>
+</resources>

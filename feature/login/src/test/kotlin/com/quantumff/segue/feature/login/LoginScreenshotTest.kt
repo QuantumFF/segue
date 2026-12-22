@@ -31,6 +31,9 @@ class LoginScreenshotTest {
             password = TextFieldState("secret"),
             onConnectClick = {},
             onBackClick = {},
+            onAdvancedChange = {},
+            onTrustSelfSignedChange = {},
+            onReviewCertificateClick = {},
         )
     }
 

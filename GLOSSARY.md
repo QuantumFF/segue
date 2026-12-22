@@ -1,7 +1,7 @@
 # Segue
 
 An Android client for Navidrome. The language below covers what plays, how it gets queued, how the
-queue follows the user between devices, and what is available offline.
+queue follows the user between devices, what is available offline, and how Segue connects to a server.
 
 ## Playing and queueing
 
@@ -68,3 +68,25 @@ _Avoid_: Disconnected
 **Available**:
 A song that can play right now: always when online, and only when downloaded while offline. Unavailable songs are shown dimmed and are never queued.
 _Avoid_: Playable, enabled
+
+## Servers
+
+**Server account**:
+A server address and username the user signed in with, and the password and advanced options that go with it. Several can be signed in; one is active.
+_Avoid_: Profile, connection
+
+**Advanced options**:
+A server account's settings for reaching a server that doesn't work with the defaults: a pinned certificate, legacy authentication and custom headers. All are off by default, and they apply to everything that account asks of its server and to no other account's requests.
+_Avoid_: Connection settings, network settings
+
+**Pinned certificate**:
+The one certificate the user chose to trust for a server account, such as a self-signed one. It is unrelated to a Pin, which keeps music downloaded.
+_Avoid_: Pin (that keeps music available offline), trusted certificate
+
+**Legacy authentication**:
+Sending the password itself, in the older Subsonic form, instead of a salted token. It is for servers that can't check tokens.
+_Avoid_: Plaintext login, password auth
+
+**Custom header**:
+A name and value the user adds to every request to a server, for example for a reverse proxy. The value is secret.
+_Avoid_: Extra header, proxy setting

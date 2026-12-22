@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import okhttp3.Response
 
@@ -48,14 +48,13 @@ internal interface SongDownloader {
 }
 
 /**
- * Fetches `stream` (`format=raw` for the original file, else the chosen transcode) with OkHttp
- * into a `.part` file, resuming with a `Range` request when part of it is already there. A server
+ * Fetches `stream` (`format=raw` for the original file, else the chosen transcode) with the
+ * account's client into a `.part` file, resuming with a `Range` request when part of it is already there. A server
  * that ignores the range (transcodes usually do) answers 200 and the file restarts from zero.
  */
 internal class HttpSongDownloader @Inject constructor(
     private val clients: SubsonicClientProvider,
     private val songDao: SongDao,
-    private val okHttpClient: OkHttpClient,
     private val files: DownloadFiles,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SongDownloader {
@@ -66,8 +65,10 @@ internal class HttpSongDownloader @Inject constructor(
         stillWanted: suspend () -> Boolean,
     ): DownloadOutcome = withContext(ioDispatcher) {
         val original = quality.maxBitRateKbps == 0 && quality.format == null
+        val calls: Call.Factory
         val url = try {
             val client = clients.client(row.serverId)
+            calls = client.callFactory
             if (original) {
                 client.streamUrl(row.songId, maxBitRateKbps = null, format = RAW, timeOffsetSeconds = null)
             } else {
@@ -88,7 +89,7 @@ internal class HttpSongDownloader @Inject constructor(
             .apply { if (existing > 0) header("Range", "bytes=$existing-") }
             .build()
         try {
-            okHttpClient.newCall(request).execute().use { response ->
+            calls.newCall(request).execute().use { response ->
                 receive(response, part, target, existing, onProgress, stillWanted)
             }
         } catch (e: IOException) {

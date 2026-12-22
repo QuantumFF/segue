@@ -18,7 +18,14 @@
     <string name="feature_login_error_not_found">Server not found. Check the address.</string>
     <string name="feature_login_error_unreachable">Server not reachable</string>
     <string name="feature_login_error_tls">Secure connection failed. The server\'s certificate is not trusted.</string>
+    <string name="feature_login_error_certificate_changed">The certificate changed. It doesn\'t match the one you trusted.</string>
+    <string name="feature_login_review_certificate">Review certificate</string>
     <string name="feature_login_error_not_subsonic">No Navidrome server at this address</string>
     <string name="feature_login_error_server">The server could not sign you in</string>
     <string name="feature_login_error_credentials">Wrong username or password</string>
+    <string name="feature_login_error_token_auth">This server can\'t check sign-in tokens. Turn on \"Use legacy authentication\" under Advanced.</string>
+    <string name="feature_login_advanced">Advanced</string>
+    <string name="feature_login_advanced_expanded">Expanded</string>
+    <string name="feature_login_advanced_collapsed">Collapsed</string>
+    <string name="feature_login_error_headers">Fix the custom headers to connect</string>
 </resources>

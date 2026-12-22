@@ -57,7 +57,9 @@ import com.quantumff.segue.core.data.repository.SubsonicPlayQueueRemoteRepositor
 import com.quantumff.segue.core.data.repository.SubsonicSongFileInfoRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
 import com.quantumff.segue.core.data.repository.WorkManagerLibrarySyncRepository
+import com.quantumff.segue.core.data.session.AccountCallFactory
 import com.quantumff.segue.core.data.session.AccountClientProvider
+import com.quantumff.segue.core.data.session.ServerCallFactory
 import com.quantumff.segue.core.data.session.SubsonicClientCreator
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.ScrobbleScheduler
@@ -142,6 +144,9 @@ internal interface DataModule {
 
     @Binds
     fun clientProvider(impl: AccountClientProvider): SubsonicClientProvider
+
+    @Binds
+    fun serverCallFactory(impl: AccountCallFactory): ServerCallFactory
 
     @Binds
     fun syncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler

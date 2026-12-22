@@ -1,5 +1,6 @@
 package com.quantumff.segue.feature.settings
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.snackbar.Snackbars
@@ -28,6 +29,7 @@ class SettingsAccentSourceTest {
     // Lazy: viewModelScope must be created after MainDispatcherRule has installed the test dispatcher.
     private val viewModel by lazy {
         SettingsViewModel(
+            SavedStateHandle(),
             FakeServerRepository(),
             preferences,
             FakeDownloadRepository(),

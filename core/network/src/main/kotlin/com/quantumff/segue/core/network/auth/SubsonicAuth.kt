@@ -28,4 +28,4 @@ class SecureRandomSaltGenerator @Inject constructor() : SaltGenerator {
     }
 }
 
-private fun ByteArray.toHex(): String = joinToString(separator = "") { "%02x".format(it) }
+internal fun ByteArray.toHex(): String = joinToString(separator = "") { "%02x".format(it) }

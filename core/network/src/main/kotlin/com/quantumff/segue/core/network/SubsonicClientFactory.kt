@@ -14,8 +14,9 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.create
 
 /**
- * Creates a [SubsonicClient] per server account. All clients share the app's [OkHttpClient], so
- * they share its connection pool and thread pool.
+ * Creates a [SubsonicClient] per server account, each with its own HTTP client. This is the only
+ * place a client for server requests is built: connection settings go here. The clients derive
+ * from the app's [OkHttpClient], so they share its connection pool and thread pool.
  *
  * The client is a [Provider] because this factory is built during `Application.onCreate`, and
  * building an [OkHttpClient] initializes TLS (about 50 ms of main-thread work at cold start).
@@ -30,18 +31,26 @@ class SubsonicClientFactory @Inject constructor(
         val authParams = SubsonicAuthParams(
             username = config.username,
             password = config.password,
+            legacyAuth = config.advanced.legacyAuth,
             clientName = CLIENT_NAME,
             apiVersion = API_VERSION,
             saltGenerator = saltGenerator,
         )
-        val client = okHttpClient.get().newBuilder().addInterceptor(SubsonicAuthInterceptor(authParams)).build()
+        // Media URLs are already signed, so only API calls get the auth interceptor on top.
+        val shared = okHttpClient.get()
+        val accountClient = shared.newBuilder()
+            .certificateTrust(shared, config.advanced.pinnedCertificate)
+            .addNetworkInterceptor(CustomHeadersInterceptor(baseUrl, config.advanced))
+            .build()
+        val apiClient = accountClient.newBuilder().addInterceptor(SubsonicAuthInterceptor(authParams)).build()
         val api = Retrofit.Builder()
             .baseUrl(baseUrl)
-            .client(client)
+            .client(apiClient)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create<SubsonicApi>()
         return RetrofitSubsonicClient(
+            callFactory = accountClient,
             api = api,
             json = json,
             restUrl = baseUrl.newBuilder().addPathSegment("rest").build(),

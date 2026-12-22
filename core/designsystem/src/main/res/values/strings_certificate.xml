@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_self_signed_title">Trust self-signed certificate</string>
+    <string name="ds_self_signed_explanation">If the server\'s certificate isn\'t trusted, Segue shows its fingerprint. Check it, then trust that one certificate.</string>
+
+    <string name="ds_certificate_title">Certificate not trusted</string>
+    <string name="ds_certificate_message">Trust it only if the fingerprint matches your server\'s certificate.</string>
+    <string name="ds_certificate_changed_title">Certificate changed</string>
+    <string name="ds_certificate_changed_message">The server now presents a different certificate from the one you trusted. Trust it only if you expected the change, such as a renewal, and the fingerprint matches.</string>
+    <string name="ds_certificate_subject">Subject</string>
+    <string name="ds_certificate_issuer">Issuer</string>
+    <string name="ds_certificate_expires">Valid until</string>
+    <string name="ds_certificate_fingerprint">SHA-256 fingerprint</string>
+    <string name="ds_certificate_trust">Trust this certificate</string>
+    <string name="ds_certificate_cancel">Cancel</string>
+    <string name="ds_certificate_trusted">Pinned certificate</string>
+    <string name="ds_certificate_stop_trusting">Stop trusting this certificate</string>
+</resources>

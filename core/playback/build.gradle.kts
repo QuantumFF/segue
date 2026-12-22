@@ -13,10 +13,11 @@ dependencies {
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.process)
-    // The app's shared OkHttpClient (provided by core:network) streams audio.
+    // Audio and artwork are fetched through core:data's ServerCallFactory, an OkHttp Call.Factory.
     implementation(libs.okhttp.core)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.okhttp.mockwebserver)
 }

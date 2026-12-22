@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.network
 
+import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.ServerCapabilities
 import com.quantumff.segue.core.network.model.NetworkAlbum
@@ -18,6 +19,7 @@ import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import com.quantumff.segue.core.network.model.NetworkServerInfo
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
+import okhttp3.Call
 
 /**
  * A Subsonic/OpenSubsonic client bound to one server account. Create it with [SubsonicClientFactory].
@@ -27,6 +29,12 @@ import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
  */
 @Suppress("TooManyFunctions")
 interface SubsonicClient {
+    /**
+     * The account's HTTP client, which carries its connection settings. Every request to the
+     * server goes through it, including the media URLs this client signs.
+     */
+    val callFactory: Call.Factory
+
     suspend fun ping(): NetworkServerInfo
 
     /** Pings, then asks an OpenSubsonic server for its extensions. Extension failures are not fatal. */
@@ -165,6 +173,12 @@ interface SubsonicClient {
 }
 
 /** The account a [SubsonicClient] talks to. [baseUrl] may include a path, e.g. `https://host/navidrome`. */
-data class SubsonicServerConfig(val baseUrl: String, val username: String, val password: String) {
-    override fun toString() = "SubsonicServerConfig(baseUrl=$baseUrl, username=$username, password=***)"
+data class SubsonicServerConfig(
+    val baseUrl: String,
+    val username: String,
+    val password: String,
+    val advanced: AdvancedOptions = AdvancedOptions(),
+) {
+    override fun toString() =
+        "SubsonicServerConfig(baseUrl=$baseUrl, username=$username, password=***, advanced=$advanced)"
 }
