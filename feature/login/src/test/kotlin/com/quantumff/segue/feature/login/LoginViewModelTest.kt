@@ -4,11 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.repository.FakeServerRepository
 import java.io.IOException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -79,6 +81,56 @@ class LoginViewModelTest {
         RemoteException.AuthFailed(IOException("Wrong username or password")),
         LoginError.WrongCredentials,
     ) { assertThat(it.error?.field).isEqualTo(LoginField.Password) }
+
+    @Test
+    fun theLegacyAuthenticationSwitchReachesTheSignIn() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.setAdvancedOptions(AdvancedOptions(legacyAuth = true))
+        viewModel.connect("demo.navidrome.org", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(servers.signInOptions.single()).isEqualTo(AdvancedOptions(legacyAuth = true))
+    }
+
+    @Test
+    fun legacyAuthenticationIsStillOnAfterTheProcessIsRecreated() = runTest {
+        val savedState = SavedStateHandle()
+        LoginViewModel(savedState, servers).setAdvancedOptions(AdvancedOptions(legacyAuth = true))
+
+        val restored = LoginViewModel(savedState, servers)
+
+        assertThat(restored.uiState.value.advanced.legacyAuth).isTrue()
+    }
+
+    @Test
+    fun aServerThatCannotCheckTokensPointsAtLegacyAuthentication() = assertErrorFor(
+        RemoteException.AuthFailed(IOException("41"), tokenAuthUnsupported = true),
+        LoginError.TokenAuthUnsupported,
+    )
+
+    @Test
+    fun withLegacyAuthenticationOnARefusalShowsTheServersMessage() = runTest {
+        servers.signInError =
+            RemoteException.AuthFailed(IOException("Subsonic error 42"), tokenAuthUnsupported = true)
+        val viewModel = viewModel()
+        viewModel.setAdvancedOptions(AdvancedOptions(legacyAuth = true))
+
+        viewModel.connect("demo.navidrome.org", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.error).isEqualTo(LoginError.ServerError)
+    }
+
+    @Test
+    fun changingAnOptionClearsTheError() = runTest {
+        val viewModel = viewModel()
+        viewModel.connect(" ", "demo", "demo")
+
+        viewModel.setAdvancedOptions(AdvancedOptions(legacyAuth = true))
+
+        assertThat(viewModel.uiState.value.error).isNull()
+    }
 
     @Test
     fun unknownHostReadsAsServerNotFound() = assertErrorFor(

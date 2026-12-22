@@ -1,8 +1,10 @@
 package com.quantumff.segue.feature.login
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,14 +48,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quantumff.segue.core.designsystem.advanced.AdvancedOptionsEditor
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -61,6 +66,7 @@ import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.model.AdvancedOptions
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 
@@ -99,6 +105,7 @@ fun LoginScreen(
             viewModel.connect(serverUrl.text.toString(), username.text.toString(), password.text.toString())
         },
         onBackClick = onBackClick,
+        onAdvancedChange = viewModel::setAdvancedOptions,
         modifier = modifier,
     )
 }
@@ -112,6 +119,7 @@ fun LoginScreen(
     password: TextFieldState,
     onConnectClick: () -> Unit,
     onBackClick: () -> Unit,
+    onAdvancedChange: (AdvancedOptions) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -147,6 +155,7 @@ fun LoginScreen(
                 username = username,
                 password = password,
                 onConnectClick = onConnectClick,
+                onAdvancedChange = onAdvancedChange,
             )
         }
         if (uiState.canGoBack && uiState.step == LoginStep.Form) {
@@ -170,6 +179,7 @@ private fun LoginForm(
     username: TextFieldState,
     password: TextFieldState,
     onConnectClick: () -> Unit,
+    onAdvancedChange: (AdvancedOptions) -> Unit,
 ) {
     val checking = uiState.step == LoginStep.Checking
     val error = uiState.error
@@ -179,7 +189,10 @@ private fun LoginForm(
     // after the composition that re-enables the fields.
     val attempt = uiState.failedAttempts
     LaunchedEffect(error, checking, attempt) {
-        if (error != null && !checking) focus.getValue(error.field).requestFocus()
+        // The legacy authentication hint takes no focus: the keyboard would cover the switch.
+        if (error != null && error != LoginError.TokenAuthUnsupported && !checking) {
+            focus.getValue(error.field).requestFocus()
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(SegueSpacing.md)) {
         OutlinedTextField(
@@ -225,6 +238,12 @@ private fun LoginForm(
             onDone = onConnectClick,
             modifier = Modifier.focusRequester(focus.getValue(LoginField.Password)),
         )
+        AdvancedSection(
+            options = uiState.advanced,
+            onOptionsChange = onAdvancedChange,
+            serverAddress = serverUrl.text.toString(),
+            enabled = !checking,
+        )
         Spacer(Modifier.height(SegueSpacing.xs))
         Button(
             onClick = onConnectClick,
@@ -245,6 +264,51 @@ private fun LoginForm(
             } else {
                 Text(stringResource(R.string.feature_login_connect))
             }
+        }
+    }
+}
+
+/** The collapsed "Advanced" section. Its header tells screen readers whether it is open. */
+@Composable
+private fun AdvancedSection(
+    options: AdvancedOptions,
+    onOptionsChange: (AdvancedOptions) -> Unit,
+    serverAddress: String,
+    enabled: Boolean,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(
+        if (expanded) R.string.feature_login_advanced_expanded else R.string.feature_login_advanced_collapsed,
+    )
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { stateDescription = state }
+                .heightIn(min = SegueSizes.touchTarget),
+        ) {
+            Text(
+                text = stringResource(R.string.feature_login_advanced),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (expanded) SegueIcons.ChevronDown else SegueIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(SegueSizes.iconSmall),
+            )
+        }
+        if (expanded) {
+            AdvancedOptionsEditor(
+                options = options,
+                onOptionsChange = onOptionsChange,
+                serverAddress = serverAddress,
+                enabled = enabled,
+            )
         }
     }
 }
@@ -310,6 +374,7 @@ private fun errorMessage(error: LoginError, detail: String?): String {
             LoginError.NotSubsonic -> R.string.feature_login_error_not_subsonic
             LoginError.ServerError -> R.string.feature_login_error_server
             LoginError.WrongCredentials -> R.string.feature_login_error_credentials
+            LoginError.TokenAuthUnsupported -> R.string.feature_login_error_token_auth
         },
     )
     return if (detail != null) "$base ($detail)" else base
@@ -326,6 +391,7 @@ private fun LoginScreenPreview() {
             password = TextFieldState("wrong"),
             onConnectClick = {},
             onBackClick = {},
+            onAdvancedChange = {},
         )
     }
 }
