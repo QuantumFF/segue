@@ -37,7 +37,6 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -333,20 +332,18 @@ fun SelectionTopBar(
 
 /**
  * Pinned search field (DESIGN.md §4.6): 48 tall, `surfaceContainerHighest`, radius `full`,
- * leading search icon, trailing clear. Focuses itself when [autoFocus].
+ * leading search icon, trailing clear.
+ *
+ * @param focusRequester focuses the field, which opens the keyboard; the screen decides when.
  */
 @Composable
 fun SearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocus: Boolean = true,
+    focusRequester: FocusRequester = remember { FocusRequester() },
     onSearch: () -> Unit = {},
 ) {
-    val focusRequester = remember { FocusRequester() }
-    if (autoFocus) {
-        LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
-    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -518,7 +515,7 @@ private fun TopBarsPreview() {
             SelectionTopBar(title = "3 selected", onCloseClick = {}) {
                 SegueIconButton(icon = SegueIcons.MoreVertical, contentDescription = null, onClick = {})
             }
-            SearchTopBar(query = "", onQueryChange = {}, autoFocus = false)
+            SearchTopBar(query = "", onQueryChange = {})
         }
     }
 }

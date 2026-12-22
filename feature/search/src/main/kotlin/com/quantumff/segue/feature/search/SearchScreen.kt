@@ -6,13 +6,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,10 +39,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +107,8 @@ fun SearchScreen(
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    focusOnArrival: Boolean,
+    onArrivalHandle: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -140,11 +154,13 @@ fun SearchScreen(
         uiState = uiState,
         callbacks = callbacks,
         modifier = modifier,
+        focusOnArrival = focusOnArrival,
+        onArrivalHandle = onArrivalHandle,
     )
 }
 
 /** Every user event the search screen raises, so the stateless screen stays a two-argument call. */
-class SearchCallbacks(
+data class SearchCallbacks(
     val onQueryChange: (String) -> Unit,
     val onSubmit: () -> Unit,
     val onFilterChange: (SearchFilter) -> Unit,
@@ -174,15 +190,34 @@ class SearchCallbacks(
     }
 }
 
-/** The stateless search screen. */
+/**
+ * The stateless search screen.
+ *
+ * @param focusOnArrival the user has just arrived at Search: focus the field if [query] is empty.
+ *   Either way [onArrivalHandle] is then called, and should clear it, so that coming back to the
+ *   screen doesn't focus the field again.
+ */
 @Composable
 fun SearchContent(
     query: String,
     uiState: SearchUiState,
     callbacks: SearchCallbacks,
     modifier: Modifier = Modifier,
-    autoFocus: Boolean = true,
+    focusOnArrival: Boolean = false,
+    onArrivalHandle: () -> Unit = {},
 ) {
+    val fieldFocus = remember { FocusRequester() }
+    val currentOnArrivalHandle by rememberUpdatedState(onArrivalHandle)
+    LaunchedEffect(focusOnArrival) {
+        if (!focusOnArrival) return@LaunchedEffect
+        if (query.isEmpty()) fieldFocus.requestFocus()
+        currentOnArrivalHandle()
+    }
+
+    val closeKeyboard = rememberCloseKeyboard()
+    UnfocusWhenKeyboardCloses()
+    val openingCallbacks = remember(callbacks, closeKeyboard) { callbacks.closingKeyboardOnOpen(closeKeyboard) }
+
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val message = uiState.message?.let { stringResource(it.text) }
@@ -198,11 +233,14 @@ fun SearchContent(
             SearchTopBar(
                 query = query,
                 onQueryChange = callbacks.onQueryChange,
-                autoFocus = autoFocus,
-                onSearch = callbacks.onSubmit,
+                focusRequester = fieldFocus,
+                onSearch = {
+                    closeKeyboard()
+                    callbacks.onSubmit()
+                },
             )
             when (val results = uiState.results) {
-                SearchResults.Idle -> BrowseContent(uiState, callbacks)
+                SearchResults.Idle -> BrowseContent(uiState, openingCallbacks)
 
                 SearchResults.Loading -> Box(Modifier.fillMaxWidth().padding(SegueSpacing.xl), Alignment.Center) {
                     InlineSpinner()
@@ -214,8 +252,9 @@ fun SearchContent(
                     filter = uiState.filter,
                     sections = uiState.allSections,
                     currentSong = uiState.currentSong,
-                    callbacks = callbacks,
+                    callbacks = openingCallbacks,
                     onMoreClick = { menu = it },
+                    onUserScroll = closeKeyboard,
                 )
             }
         }
@@ -223,6 +262,60 @@ fun SearchContent(
     }
 
     menu?.let { target -> ResultMenu(target, callbacks, onDismissRequest = { menu = null }) }
+}
+
+/** Hides the keyboard and takes focus off the search field. */
+@Composable
+private fun rememberCloseKeyboard(): () -> Unit {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    return remember(keyboard, focusManager) {
+        {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+    }
+}
+
+/**
+ * Takes focus off the field when the user closes the keyboard some other way, such as with the back
+ * gesture. A keyboard that goes because another window took over (a sheet, the notification shade)
+ * keeps the focus, so the system can bring it back.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnfocusWhenKeyboardCloses() {
+    val focusManager = LocalFocusManager.current
+    val windowInfo = LocalWindowInfo.current
+    val keyboardVisible = WindowInsets.isImeVisible
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardVisible) {
+        if (wasVisible && !keyboardVisible && windowInfo.isWindowFocused) focusManager.clearFocus()
+        wasVisible = keyboardVisible
+    }
+}
+
+/** These callbacks, with [closeKeyboard] first for the ones that open or play what was tapped. */
+private fun SearchCallbacks.closingKeyboardOnOpen(closeKeyboard: () -> Unit): SearchCallbacks {
+    fun <T> closing(open: (T) -> Unit): (T) -> Unit = {
+        closeKeyboard()
+        open(it)
+    }
+    return copy(
+        onAlbumClick = closing(onAlbumClick),
+        onArtistClick = closing(onArtistClick),
+        onPlaylistClick = closing(onPlaylistClick),
+        onSongClick = closing(onSongClick),
+        onGenreClick = closing(onGenreClick),
+    )
+}
+
+/** Calls [onUserScroll] for the user's own scrolls only, not for flings or scrolls from code. */
+private class UserScrollConnection(private val onUserScroll: () -> Unit) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) onUserScroll()
+        return Offset.Zero
+    }
 }
 
 /** The result whose ⋮ menu is open. */
@@ -411,6 +504,7 @@ private fun ResultsContent(
     currentSong: CurrentSong?,
     callbacks: SearchCallbacks,
     onMoreClick: (MenuTarget) -> Unit,
+    onUserScroll: () -> Unit,
 ) {
     val result = results.result
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
@@ -432,7 +526,11 @@ private fun ResultsContent(
             )
             return
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
+        val userScroll = remember(onUserScroll) { UserScrollConnection(onUserScroll) }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().nestedScroll(userScroll),
+            contentPadding = PaddingValues(bottom = bottom),
+        ) {
             when (filter) {
                 SearchFilter.All -> allResults(sections, result, currentSong, callbacks, onMoreClick)
                 SearchFilter.Songs -> songRows(result.songs, currentSong, callbacks, onMoreClick)
@@ -661,7 +759,6 @@ private fun SearchBrowsePreview() {
                 genres = PreviewSearch.genres,
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }
@@ -676,7 +773,6 @@ private fun SearchResultsPreview() {
                 results = SearchResults.Ready(PreviewSearch.result, serverPending = false, offline = true),
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }
@@ -691,7 +787,6 @@ private fun SearchEmptyPreview() {
                 results = SearchResults.Ready(SearchResult.Empty, serverPending = false, offline = false),
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }
