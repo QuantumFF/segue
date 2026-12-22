@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.data
 
+import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.network.SubsonicException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -23,7 +24,7 @@ sealed class RemoteException(message: String?, cause: Throwable? = null) : Excep
      * [httpCode] is set for HTTP errors; a 404 usually means the address is not a Subsonic server.
      * Retrying later may work.
      */
-    class Unreachable(cause: Throwable, val httpCode: Int? = null) : RemoteException(cause.message, cause) {
+    open class Unreachable(cause: Throwable, val httpCode: Int? = null) : RemoteException(cause.message, cause) {
         /** The TLS handshake or certificate check failed, for example a self-signed certificate. */
         val isTlsFailure: Boolean
             get() = generateSequence(cause) { it.cause }.any {
@@ -34,6 +35,17 @@ sealed class RemoteException(message: String?, cause: Throwable? = null) : Excep
         val isUnknownHost: Boolean
             get() = generateSequence(cause) { it.cause }.any { it is java.net.UnknownHostException }
     }
+
+    /**
+     * The server's certificate is not trusted, or is for another name. [certificate] describes it,
+     * and can be pinned in the account's advanced options to trust it.
+     * [pinnedCertificateChanged] means the account had pinned a different one.
+     */
+    class UntrustedCertificate(
+        val certificate: PinnedCertificate,
+        val pinnedCertificateChanged: Boolean,
+        cause: Throwable,
+    ) : Unreachable(cause)
 
     class NotFound(cause: Throwable) : RemoteException(cause.message, cause)
 
@@ -53,6 +65,9 @@ internal fun SubsonicException.toRemoteException(): RemoteException = when (this
 
         else -> RemoteException.ServerError(serverMessage, this)
     }
+
+    is SubsonicException.UntrustedCertificate ->
+        RemoteException.UntrustedCertificate(certificate, pinnedCertificateChanged, this)
 
     is SubsonicException.Network -> RemoteException.Unreachable(this)
 

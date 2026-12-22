@@ -236,11 +236,21 @@ internal class RetrofitSubsonicClient(
         } catch (e: SerializationException) {
             throw SubsonicException.Malformed(e)
         } catch (e: IOException) {
-            throw SubsonicException.Network(e)
+            throw errorFromIo(e)
         }
         val response = envelope.response
         if (response.status != STATUS_OK) throw SubsonicException.from(response.error)
         return response
+    }
+
+    /** A refused certificate is somewhere in the handshake's error, see [certificateRefusal]. */
+    private fun errorFromIo(e: IOException): SubsonicException {
+        val refusal = e.certificateRefusal()
+        return if (refusal == null) {
+            SubsonicException.Network(e)
+        } else {
+            SubsonicException.UntrustedCertificate(refusal.certificate, refusal.pinnedCertificateChanged, e)
+        }
     }
 
     /** Some servers and proxies send a Subsonic error with a 4xx status. Prefer the typed error. */

@@ -32,6 +32,8 @@ class LoginScreenshotTest {
             onConnectClick = {},
             onBackClick = {},
             onAdvancedChange = {},
+            onTrustSelfSignedChange = {},
+            onReviewCertificateClick = {},
         )
     }
 

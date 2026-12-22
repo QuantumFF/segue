@@ -16,17 +16,26 @@ import com.quantumff.segue.core.model.AdvancedOptions
  * [onOptionsChange], and each lives in its own file with its own strings.
  *
  * [serverAddress] is the address as typed, which the warnings depend on.
+ *
+ * [trustSelfSigned] belongs to the screen, not to the account: it says to open the
+ * [CertificateReviewSheet] by itself when a certificate is refused.
  */
 @Composable
 fun AdvancedOptionsEditor(
     options: AdvancedOptions,
     onOptionsChange: (AdvancedOptions) -> Unit,
     serverAddress: String,
+    trustSelfSigned: Boolean,
+    onTrustSelfSignedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SegueSpacing.md)) {
-        // The self-signed certificate setting goes here, above legacy authentication.
+        SelfSignedCertificateSetting(
+            checked = trustSelfSigned,
+            onCheckedChange = onTrustSelfSignedChange,
+            enabled = enabled,
+        )
 
         LegacyAuthSetting(
             checked = options.legacyAuth,
