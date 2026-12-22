@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <!--
+                Self-hosted servers are often signed by the user's own certificate authority, which
+                they install on the device. Android ignores those unless the app opts in, so the
+                lint warning against doing that is suppressed on purpose.
+            -->
+            <certificates src="user" tools:ignore="AcceptsUserCertificates" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
