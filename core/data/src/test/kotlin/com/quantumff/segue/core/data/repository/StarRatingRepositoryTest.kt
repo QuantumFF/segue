@@ -195,17 +195,18 @@ class StarRatingRepositoryTest {
     }
 
     @Test
-    fun `a flush stops at the first change when the server is down behind a proxy`() = runTest {
+    fun `a flush stops at the first change when the server can't be reached or is down behind a proxy`() = runTest {
         val repository = repository()
         goOffline()
         repository.setStarred(MediaKind.Song, "al-s1", starred = true)
         goOffline()
         repository.setStarred(MediaKind.Song, "al-s2", starred = true)
-        server.nextWriteError = SubsonicException.Http(502)
 
-        runCatching { pendingStars.flush(SERVER_ID) }
-
-        assertThat(server.starCalls).isEmpty()
+        listOf(SubsonicException.Network(java.io.IOException("offline")), SubsonicException.Http(502)).forEach {
+            server.nextWriteError = it
+            runCatching { pendingStars.flush(SERVER_ID) }
+            assertThat(server.starCalls).isEmpty()
+        }
     }
 
     @Test

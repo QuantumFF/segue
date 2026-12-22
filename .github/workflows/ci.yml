@@ -60,8 +60,9 @@ jobs:
               with:
                   path: ~/.m2/repository/org/robolectric
                   key: ${{ steps.robolectric-jars.outputs.key }}
-            # :feature:settings' tests run on every SDK the project tests on. --rerun, since a result
-            # from Gradle's build cache downloads nothing. A failing test is reported by the next step.
+            # :feature:settings' tests run on every SDK the project tests on; when another module's tests
+            # add one, add that module here. --rerun, since a result from Gradle's build cache downloads
+            # nothing. A failing test is reported by the next step.
             - name: Download Robolectric's Android jars
               id: download-robolectric
               if: steps.restore-robolectric.outputs.cache-hit != 'true'
