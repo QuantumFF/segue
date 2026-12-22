@@ -11,9 +11,11 @@ import com.quantumff.segue.core.database.model.GenreEntity
 import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.database.model.asExternalModel
 import com.quantumff.segue.core.model.Genre
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongFilter
 import com.quantumff.segue.core.model.SongSortOrder
+import com.quantumff.segue.core.model.sectionIndex
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -21,6 +23,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -33,6 +36,9 @@ interface LibraryRepository {
 
     /** How many songs [filter] keeps. */
     fun songCount(filter: SongFilter = SongFilter()): Flow<Int>
+
+    /** Where each initial starts in [songs] with the same [sort] and [filter]; null for a sort that isn't by name. */
+    fun songSections(sort: SongSortOrder, filter: SongFilter = SongFilter()): Flow<SectionIndex?>
 
     /** Every song with a finished download, in no particular order: what Shuffle all plays offline. */
     suspend fun allDownloadedSongs(): ImmutableList<Song>
@@ -93,6 +99,33 @@ internal class OfflineFirstLibraryRepository @Inject constructor(
             songDao.observeCount(serverId, filter.starred)
         }
     }
+
+    override fun songSections(sort: SongSortOrder, filter: SongFilter): Flow<SectionIndex?> =
+        clients.forActiveServer(null) { serverId ->
+            val starred = filter.starred
+            val downloaded = filter.downloaded
+            when (sort) {
+                SongSortOrder.Title -> if (downloaded != null) {
+                    songDao.observeDownloadFilteredTitleInitials(serverId, starred, downloaded)
+                } else {
+                    songDao.observeTitleInitials(serverId, starred)
+                }
+
+                SongSortOrder.Artist -> if (downloaded != null) {
+                    songDao.observeDownloadFilteredArtistInitials(serverId, starred, downloaded)
+                } else {
+                    songDao.observeArtistInitials(serverId, starred)
+                }
+
+                SongSortOrder.Album -> if (downloaded != null) {
+                    songDao.observeDownloadFilteredAlbumInitials(serverId, starred, downloaded)
+                } else {
+                    songDao.observeAlbumInitials(serverId, starred)
+                }
+
+                SongSortOrder.RecentlyAdded, SongSortOrder.Year, SongSortOrder.PlayCount -> null
+            }?.map(::sectionIndex) ?: flowOf(null)
+        }
 
     override suspend fun allDownloadedSongs(): ImmutableList<Song> = withContext(ioDispatcher) {
         val serverId = clients.activeServerId.first() ?: return@withContext persistentListOf()

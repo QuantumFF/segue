@@ -13,6 +13,7 @@ import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.database.model.StringList
 import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.DiscTitle
+import com.quantumff.segue.core.model.sortKey
 import com.quantumff.segue.core.network.SubsonicDates
 import com.quantumff.segue.core.network.model.NetworkAlbum
 import com.quantumff.segue.core.network.model.NetworkArtist
@@ -28,7 +29,7 @@ internal fun NetworkArtist.asEntity(serverId: String) = ArtistEntity(
     serverId = serverId,
     id = id,
     name = name,
-    sortName = sortKey(sortName, name),
+    sortName = sortKeyOf(sortName, name),
     coverArtId = coverArt.nullIfBlank(),
     albumCount = albumCount,
     starredAt = SubsonicDates.toEpochMillis(starred),
@@ -36,30 +37,34 @@ internal fun NetworkArtist.asEntity(serverId: String) = ArtistEntity(
     musicBrainzId = musicBrainzId.nullIfBlank(),
 )
 
-internal fun NetworkAlbum.asEntity(serverId: String) = AlbumEntity(
-    serverId = serverId,
-    id = id,
-    name = name,
-    sortName = sortKey(sortName, name),
-    artist = displayArtist.nullIfBlank() ?: artist.nullIfBlank(),
-    artistId = artistId.nullIfBlank(),
-    artists = artists.asRefList(),
-    coverArtId = coverArt.nullIfBlank(),
-    songCount = songCount,
-    durationSeconds = duration,
-    year = year.nullIfZero(),
-    genre = genre.nullIfBlank(),
-    createdAt = SubsonicDates.toEpochMillis(created),
-    starredAt = SubsonicDates.toEpochMillis(starred),
-    userRating = userRating.nullIfZero(),
-    playCount = playCount,
-    playedAt = SubsonicDates.toEpochMillis(played),
-    isCompilation = isCompilation,
-    discTitles = DiscTitleList(discTitles.map { DiscTitle(it.disc, it.title) }),
-    musicBrainzId = musicBrainzId.nullIfBlank(),
-    explicitStatus = explicitStatus.orEmpty(),
-    releaseTypes = StringList(releaseTypes.filter { it.isNotBlank() }),
-)
+internal fun NetworkAlbum.asEntity(serverId: String): AlbumEntity {
+    val shownArtist = displayArtist.nullIfBlank() ?: artist.nullIfBlank()
+    return AlbumEntity(
+        serverId = serverId,
+        id = id,
+        name = name,
+        sortName = sortKeyOf(sortName, name),
+        artist = shownArtist,
+        artistId = artistId.nullIfBlank(),
+        artists = artists.asRefList(),
+        coverArtId = coverArt.nullIfBlank(),
+        songCount = songCount,
+        durationSeconds = duration,
+        year = year.nullIfZero(),
+        genre = genre.nullIfBlank(),
+        createdAt = SubsonicDates.toEpochMillis(created),
+        starredAt = SubsonicDates.toEpochMillis(starred),
+        userRating = userRating.nullIfZero(),
+        playCount = playCount,
+        playedAt = SubsonicDates.toEpochMillis(played),
+        isCompilation = isCompilation,
+        discTitles = DiscTitleList(discTitles.map { DiscTitle(it.disc, it.title) }),
+        musicBrainzId = musicBrainzId.nullIfBlank(),
+        explicitStatus = explicitStatus.orEmpty(),
+        releaseTypes = StringList(releaseTypes.filter { it.isNotBlank() }),
+        artistSortName = shownArtist?.let(::sortKey),
+    )
+}
 
 /** One credit per OpenSubsonic album artist, for finding albums from an artist's page. */
 internal fun NetworkAlbum.artistCrossRefs(serverId: String): List<AlbumArtistCrossRef> = artists
@@ -81,7 +86,7 @@ internal fun NetworkChild.asEntity(serverId: String): SongEntity {
         serverId = serverId,
         id = id,
         title = title,
-        sortName = sortKey(sortName, title),
+        sortName = sortKeyOf(sortName, title),
         albumId = albumId.nullIfBlank(),
         album = albumName,
         artist = shownArtist,
@@ -109,8 +114,8 @@ internal fun NetworkChild.asEntity(serverId: String): SongEntity {
         explicitStatus = explicitStatus.orEmpty(),
         replayGain = replayGain?.asEntity(),
         createdAt = SubsonicDates.toEpochMillis(created),
-        artistSortName = shownArtist?.lowercase(),
-        albumSortName = albumName?.lowercase(),
+        artistSortName = shownArtist?.let(::sortKey),
+        albumSortName = albumName?.let(::sortKey),
     )
 }
 
@@ -150,7 +155,8 @@ private fun NetworkReplayGain.asEntity(): ReplayGainEntity? {
 
 private fun List<NetworkArtistRef>.asRefList() = ArtistRefList(map { ArtistRef(it.id, it.name) })
 
-private fun sortKey(sortName: String?, name: String): String = (sortName.nullIfBlank() ?: name).lowercase()
+/** The server's sort name if it sends one, else the name, folded for sorting. */
+private fun sortKeyOf(sortName: String?, name: String): String = sortKey(sortName.nullIfBlank() ?: name)
 
 private fun String?.nullIfBlank(): String? = this?.takeIf { it.isNotBlank() }
 

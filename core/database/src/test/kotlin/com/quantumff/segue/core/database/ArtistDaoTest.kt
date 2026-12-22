@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.InitialCount
+import com.quantumff.segue.core.model.nameInitial
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -70,6 +72,21 @@ class ArtistDaoTest {
     }
 
     @Test
+    fun `name sorts accented names with their base letter`() = runTest {
+        dao.upsertAll(
+            listOf(
+                artist("z", name = "ZZ Top"),
+                artist("e", name = "Édith Piaf"),
+                artist("f", name = "Eels"),
+                artist("o", name = "Øystein"),
+            ),
+        )
+
+        assertThat(dao.pagingSourceByName("s1", starred = null).loadAllIds())
+            .containsExactly("a", "b", "c", "d", "e", "f", "o", "z").inOrder()
+    }
+
+    @Test
     fun `recently added puts the artist of the newest album first, artists without albums last`() = runTest {
         // Abba's newest album ties with Can's, so the name breaks the tie.
         assertThat(dao.pagingSourceByRecentlyAdded("s1", starred = null).loadAllIds())
@@ -118,11 +135,36 @@ class ArtistDaoTest {
         assertThat(dao.observeDownloadFilteredCount("s1", starred = true, downloaded = true).first()).isEqualTo(0)
     }
 
+    @Test
+    fun `initials follow the order of the name list`() = runTest {
+        val names = listOf("2Pac", "(hed) p.e.", "Édith Piaf", "Eels", "Øystein", "~scape", "Жар", "東京事変", "", "ZZ Top")
+        dao.upsertAll(names.mapIndexed { index, name -> artist("n$index", name = name) })
+        val byName = dao.pagingSourceByName("s1", starred = null).loadAll().map { nameInitial(it.sortName) }
+
+        assertThat(byName).hasSize(14)
+        assertThat(dao.observeNameInitials("s1", starred = null).first().initials()).isEqualTo(byName)
+    }
+
+    @Test
+    fun `initials honour the filters`() = runTest {
+        assertThat(dao.observeNameInitials("s1", starred = true).first()).containsExactly(InitialCount("a", 1))
+        assertThat(dao.observeNameInitials("s1", starred = false).first().initials())
+            .containsExactly("B", "C", "D").inOrder()
+        assertThat(dao.observeDownloadFilteredNameInitials("s1", starred = null, downloaded = true).first().initials())
+            .containsExactly("B", "C").inOrder()
+        assertThat(dao.observeDownloadFilteredNameInitials("s1", starred = null, downloaded = false).first().initials())
+            .containsExactly("A", "D").inOrder()
+        assertThat(dao.observeDownloadFilteredNameInitials("s1", starred = false, downloaded = false).first())
+            .containsExactly(InitialCount("d", 1))
+    }
+
     private fun completed(songId: String) =
         DownloadEntity(serverId = "s1", songId = songId, state = DownloadState.Completed, updatedAt = 0)
 
-    private suspend fun PagingSource<Int, ArtistEntity>.loadAllIds(): List<String> {
+    private suspend fun PagingSource<Int, ArtistEntity>.loadAllIds(): List<String> = loadAll().map { it.id }
+
+    private suspend fun PagingSource<Int, ArtistEntity>.loadAll(): List<ArtistEntity> {
         val result = load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
-        return (result as PagingSource.LoadResult.Page).data.map { it.id }
+        return (result as PagingSource.LoadResult.Page).data
     }
 }

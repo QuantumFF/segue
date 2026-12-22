@@ -11,6 +11,7 @@ import com.quantumff.segue.core.model.DiscTitle
 
 // Every row is scoped by serverId: the same Subsonic ID on two servers is two rows.
 // Timestamps are epoch milliseconds.
+// Every `sortName` column holds a `sortKey` (core:model): lowercase, without accents.
 
 @Entity(
     tableName = "artists",
@@ -38,6 +39,7 @@ data class ArtistFtsEntity(val name: String)
     primaryKeys = ["serverId", "id"],
     indices = [
         Index("serverId", "sortName"),
+        Index("serverId", "artistSortName", "year", "sortName"),
         // With createdAt, an artist's newest album (the Artists tab's "Recently added") is one index seek.
         Index("serverId", "artistId", "createdAt"),
         Index("serverId", "createdAt"),
@@ -69,6 +71,8 @@ data class AlbumEntity(
     val explicitStatus: String = "",
     /** OpenSubsonic `releaseTypes`, primary first. */
     @ColumnInfo(defaultValue = "'[]'") val releaseTypes: StringList = StringList(),
+    /** [artist]'s `sortKey`, for the Albums tab's artist sort. */
+    val artistSortName: String? = null,
 )
 
 @Entity(tableName = "albums_fts")
@@ -153,8 +157,8 @@ data class SongEntity(
     /** When the server added the song, for the Songs tab's "Recently added". */
     val createdAt: Long? = null,
     /**
-     * [artist] and [album] lowercased, so the Songs tab's artist and album sorts ignore case and
-     * still read in index order.
+     * The `sortKey` of [artist] and [album], so the Songs tab's artist and album sorts ignore case
+     * and accents and still read in index order.
      */
     val artistSortName: String? = null,
     val albumSortName: String? = null,

@@ -58,11 +58,28 @@ class NetworkMappersTest {
         val bare = NetworkChild(id = "s", title = "t").asEntity("srv")
 
         assertThat(song.createdAt).isEqualTo(1_714_550_400_000)
-        assertThat(song.artistSortName).isEqualTo("radiohead & ölafur")
+        assertThat(song.artistSortName).isEqualTo("radiohead & olafur")
         assertThat(song.albumSortName).isEqualTo("ok computer")
         assertThat(bare.createdAt).isNull()
         assertThat(bare.artistSortName).isNull()
         assertThat(bare.albumSortName).isNull()
+    }
+
+    @Test
+    fun `sort keys drop accents and display names keep them`() {
+        val artist = NetworkArtist(id = "a", name = "Édith Piaf").asEntity("srv")
+        val album = NetworkAlbum(id = "al", name = "Été", artist = "Édith Piaf").asEntity("srv")
+        val song = NetworkChild(id = "s", title = "Œuvre", sortName = "Übung").asEntity("srv")
+
+        assertThat(artist.name).isEqualTo("Édith Piaf")
+        assertThat(artist.sortName).isEqualTo("edith piaf")
+        assertThat(album.name).isEqualTo("Été")
+        assertThat(album.sortName).isEqualTo("ete")
+        assertThat(album.artist).isEqualTo("Édith Piaf")
+        assertThat(album.artistSortName).isEqualTo("edith piaf")
+        assertThat(song.title).isEqualTo("Œuvre")
+        assertThat(song.sortName).isEqualTo("ubung")
+        assertThat(NetworkAlbum(id = "al", name = "x").asEntity("srv").artistSortName).isNull()
     }
 
     @Test

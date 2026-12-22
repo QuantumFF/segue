@@ -58,7 +58,8 @@ fun Modifier.pinchToResize(
                     do {
                         // The initial pass, so two fingers never reach the list's scroll.
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.count { it.pressed } >= 2) {
+                        // Fingers a parent took, as the fast scroller does while it is dragged, don't pinch.
+                        if (event.changes.count { it.pressed && !it.isConsumed } >= 2) {
                             pinching = true
                             val stepped = latestOnPinch(
                                 event.calculateCentroid(useCurrent = true),

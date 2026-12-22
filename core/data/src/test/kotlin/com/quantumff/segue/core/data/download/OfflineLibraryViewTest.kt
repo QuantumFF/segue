@@ -11,6 +11,7 @@ import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PinnedDownload
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.model.SongFilter
 import com.quantumff.segue.core.model.SongSortOrder
@@ -22,8 +23,13 @@ import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -131,6 +137,39 @@ class OfflineLibraryViewTest {
         assertThat(artists.lastSort).isEqualTo(ArtistSortOrder.RecentlyAdded)
         assertThat(artists.lastFilter).isEqualTo(ArtistFilter(starred = false, downloaded = true))
         assertThat(view.artistCount(filter).first()).isEqualTo(1)
+    }
+
+    @Test
+    fun `section indices follow the filter and offline mode, like the counts`() = runTest {
+        suspend fun artistsIndexed(filter: ArtistFilter) =
+            view.artistSections(ArtistSortOrder.Name, filter).filterNotNull().first().itemCount
+
+        suspend fun songsIndexed(filter: SongFilter) =
+            view.songSections(SongSortOrder.Album, filter).filterNotNull().first().itemCount
+
+        assertThat(artistsIndexed(ArtistFilter())).isEqualTo(2)
+        assertThat(songsIndexed(SongFilter())).isEqualTo(3)
+        assertThat(songsIndexed(SongFilter(downloaded = false))).isEqualTo(2)
+
+        offlineMode.isOffline.value = true
+        assertThat(artistsIndexed(ArtistFilter(downloaded = false))).isEqualTo(1)
+        assertThat(songsIndexed(SongFilter(downloaded = false))).isEqualTo(1)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `going offline drops the old section index before the new one`() = runTest(UnconfinedTestDispatcher()) {
+        val artistCounts = mutableListOf<Int?>()
+        val songCounts = mutableListOf<Int?>()
+        fun MutableList<Int?>.add(index: SectionIndex?) = add(index?.itemCount)
+        view.artistSections(ArtistSortOrder.Name, ArtistFilter()).onEach { artistCounts.add(it) }
+            .launchIn(backgroundScope)
+        view.songSections(SongSortOrder.Title, SongFilter()).onEach { songCounts.add(it) }.launchIn(backgroundScope)
+
+        offlineMode.isOffline.value = true
+
+        assertThat(artistCounts).containsExactly(null, 2, null, 1).inOrder()
+        assertThat(songCounts).containsExactly(null, 3, null, 1).inOrder()
     }
 
     @Test

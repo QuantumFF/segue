@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.InitialCount
+import com.quantumff.segue.core.model.nameInitial
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -68,6 +70,19 @@ class SongDaoTest {
     }
 
     @Test
+    fun `title, artist and album sort accented names with their base letter`() = runTest {
+        fun named(id: String, name: String) =
+            song(id, title = name, artist = name, serverId = "s3").copy(album = name).withSortKeys()
+        dao.upsertAll(listOf(named("1", "Zebra"), named("2", "Émilie"), named("3", "eels"), named("4", "Foals")))
+
+        listOf(
+            dao.pagingSourceByTitle("s3", starred = null),
+            dao.pagingSourceByArtist("s3", starred = null),
+            dao.pagingSourceByAlbum("s3", starred = null),
+        ).forEach { assertThat(it.loadAllIds()).containsExactly("3", "2", "4", "1").inOrder() }
+    }
+
+    @Test
     fun `recently added puts the newest song first, an album's songs in track order`() = runTest {
         assertThat(dao.pagingSourceByRecentlyAdded("s1", starred = null).loadAllIds())
             .containsExactly("cr", "br", "ns", "lu").inOrder()
@@ -124,11 +139,55 @@ class SongDaoTest {
         assertThat(dao.observeDownloadFilteredCount("s1", starred = true, downloaded = false).first()).isEqualTo(0)
     }
 
+    @Test
+    fun `initials follow the order of the title, artist and album lists`() = runTest {
+        val names =
+            listOf("99 Problems", "Été", "eels", "Øresund", "~untitled", "Жар", "東京", "", "Zebra", "(Intro)", null)
+        dao.upsertAll(
+            // Each song's title, artist and album differ; some have no artist, others no album.
+            names.indices.map { index ->
+                song("n$index", title = names[index].orEmpty(), artist = names[(index + 3) % names.size])
+                    .copy(album = names[(index + 6) % names.size])
+                    .withSortKeys()
+            } + song("none", title = "Neither"),
+        )
+        val byTitle = dao.pagingSourceByTitle("s1", starred = null).loadAll()
+        val byArtist = dao.pagingSourceByArtist("s1", starred = null).loadAll()
+        val byAlbum = dao.pagingSourceByAlbum("s1", starred = null).loadAll()
+
+        assertThat(dao.observeTitleInitials("s1", starred = null).first().initials())
+            .isEqualTo(byTitle.map { nameInitial(it.sortName) })
+        assertThat(dao.observeArtistInitials("s1", starred = null).first().initials())
+            .isEqualTo(byArtist.map { nameInitial(it.artistSortName) })
+        assertThat(dao.observeAlbumInitials("s1", starred = null).first().initials())
+            .isEqualTo(byAlbum.map { nameInitial(it.albumSortName) })
+        // Songs without an artist or album come first, under "#".
+        assertThat(byArtist.first().artist).isNull()
+        assertThat(byAlbum.first().album).isNull()
+    }
+
+    @Test
+    fun `initials honour the filters`() = runTest {
+        assertThat(dao.observeTitleInitials("s1", starred = true).first()).containsExactly(InitialCount("n", 1))
+        assertThat(dao.observeArtistInitials("s1", starred = false).first())
+            .containsExactly(InitialCount("p", 1), InitialCount("r", 2)).inOrder()
+        assertThat(dao.observeAlbumInitials("s1", starred = false).first().initials())
+            .containsExactly("O", "P", "T").inOrder()
+        assertThat(dao.observeDownloadFilteredTitleInitials("s1", starred = null, downloaded = true).first().initials())
+            .containsExactly("C", "N").inOrder()
+        assertThat(dao.observeDownloadFilteredArtistInitials("s1", starred = null, downloaded = false).first())
+            .containsExactly(InitialCount("p", 1), InitialCount("r", 1)).inOrder()
+        assertThat(dao.observeDownloadFilteredAlbumInitials("s1", starred = false, downloaded = true).first())
+            .containsExactly(InitialCount("p", 1))
+    }
+
     private fun completed(songId: String) =
         DownloadEntity(serverId = "s1", songId = songId, state = DownloadState.Completed, updatedAt = 0)
 
-    private suspend fun PagingSource<Int, SongEntity>.loadAllIds(): List<String> {
+    private suspend fun PagingSource<Int, SongEntity>.loadAllIds(): List<String> = loadAll().map { it.id }
+
+    private suspend fun PagingSource<Int, SongEntity>.loadAll(): List<SongEntity> {
         val result = load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
-        return (result as PagingSource.LoadResult.Page).data.map { it.id }
+        return (result as PagingSource.LoadResult.Page).data
     }
 }
