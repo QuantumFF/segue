@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.model.sortKey
 
 fun inMemoryDatabase(): SegueDatabase =
     Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), SegueDatabase::class.java)
@@ -12,16 +13,17 @@ fun inMemoryDatabase(): SegueDatabase =
         .build()
 
 fun artist(id: String, name: String = id, serverId: String = "s1") =
-    ArtistEntity(serverId = serverId, id = id, name = name, sortName = name.lowercase())
+    ArtistEntity(serverId = serverId, id = id, name = name, sortName = sortKey(name))
 
 fun album(id: String, name: String = id, artistId: String? = null, artist: String? = null, serverId: String = "s1") =
     AlbumEntity(
         serverId = serverId,
         id = id,
         name = name,
-        sortName = name.lowercase(),
+        sortName = sortKey(name),
         artist = artist,
         artistId = artistId,
+        artistSortName = artist?.let(::sortKey),
     )
 
 fun song(
@@ -36,7 +38,7 @@ fun song(
     serverId = serverId,
     id = id,
     title = title,
-    sortName = title.lowercase(),
+    sortName = sortKey(title),
     albumId = albumId,
     artist = artist,
     discNumber = disc,
@@ -44,4 +46,4 @@ fun song(
 )
 
 /** This song with the artist and album sort keys the sync derives from its names. */
-fun SongEntity.withSortKeys() = copy(artistSortName = artist?.lowercase(), albumSortName = album?.lowercase())
+fun SongEntity.withSortKeys() = copy(artistSortName = artist?.let(::sortKey), albumSortName = album?.let(::sortKey))

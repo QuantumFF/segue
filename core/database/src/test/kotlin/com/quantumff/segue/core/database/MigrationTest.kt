@@ -263,6 +263,38 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `9 to 10 keeps the library, fills the albums' artist sort key and forgets the last full sync`() {
+        helper.createDatabase(DB_NAME, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO albums (serverId, id, name, sortName, artist, artists, songCount, durationSeconds, " +
+                    "isCompilation, discTitles, explicitStatus) VALUES " +
+                    "('s1', 'al', 'Kid A', 'kid a', 'Radiohead', '[]', 1, 1, 0, '[]', ''), " +
+                    "('s1', 'no', 'Untitled', 'untitled', NULL, '[]', 1, 1, 0, '[]', '')",
+            )
+            db.execSQL("INSERT INTO sync_metadata VALUES ('s1', 7, 100, 200)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 10, true, SegueMigrations.MIGRATION_9_10).use { db ->
+            db.query("SELECT name, artist, sortName, artistSortName FROM albums ORDER BY id").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Kid A")
+                assertThat(cursor.getString(1)).isEqualTo("Radiohead")
+                assertThat(cursor.getString(2)).isEqualTo("kid a")
+                // Filled right away, so the artist sort works before the resync.
+                assertThat(cursor.getString(3)).isEqualTo("radiohead")
+                assertThat(cursor.moveToNext()).isTrue()
+                assertThat(cursor.isNull(3)).isTrue()
+            }
+            // The resync folds the accents out of every sort key.
+            db.query("SELECT lastFullSyncAt, lastSyncAt FROM sync_metadata").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.isNull(0)).isTrue()
+                assertThat(cursor.getLong(1)).isEqualTo(200)
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
     }

@@ -68,6 +68,19 @@ class SongDaoTest {
     }
 
     @Test
+    fun `title, artist and album sort accented names with their base letter`() = runTest {
+        fun named(id: String, name: String) =
+            song(id, title = name, artist = name, serverId = "s3").copy(album = name).withSortKeys()
+        dao.upsertAll(listOf(named("1", "Zebra"), named("2", "Émilie"), named("3", "eels"), named("4", "Foals")))
+
+        listOf(
+            dao.pagingSourceByTitle("s3", starred = null),
+            dao.pagingSourceByArtist("s3", starred = null),
+            dao.pagingSourceByAlbum("s3", starred = null),
+        ).forEach { assertThat(it.loadAllIds()).containsExactly("3", "2", "4", "1").inOrder() }
+    }
+
+    @Test
     fun `recently added puts the newest song first, an album's songs in track order`() = runTest {
         assertThat(dao.pagingSourceByRecentlyAdded("s1", starred = null).loadAllIds())
             .containsExactly("cr", "br", "ns", "lu").inOrder()

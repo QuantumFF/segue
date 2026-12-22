@@ -203,6 +203,36 @@ class LibraryDaoTest {
     }
 
     @Test
+    fun `albums sort accented names and artists with their base letter`() = runTest {
+        val dao = db.albumDao()
+        dao.upsertAll(
+            listOf(
+                album("a1", name = "Zoo", artist = "Édith Piaf"),
+                album("a2", name = "Été", artist = "Zebra"),
+                album("a3", name = "Eve", artist = "eels"),
+                album("a4", name = "Faust", artist = "Øystein"),
+                album("a5", name = "Eden", artist = "ÉDITH PIAF"),
+            ),
+        )
+        db.songDao().upsertAll((1..5).map { song("s$it", albumId = "a$it") })
+        db.downloadDao().insertAll(
+            (1..5).map {
+                DownloadEntity(serverId = "s1", songId = "s$it", state = DownloadState.Completed, updatedAt = 0)
+            },
+        )
+        val byName = listOf("a5", "a2", "a3", "a4", "a1")
+        val byArtist = listOf("a5", "a1", "a3", "a4", "a2")
+
+        assertThat(dao.pagingSourceByName("s1", null, null, null).loadAllIds()).isEqualTo(byName)
+        assertThat(dao.pagingSourceByArtist("s1", null, null, null).loadAllIds()).isEqualTo(byArtist)
+        assertThat(dao.downloadFilteredPagingSourceByArtist("s1", null, null, null, downloaded = true).loadAllIds())
+            .isEqualTo(byArtist)
+        assertThat(dao.idsInViewOrder("s1", "Name", null, null, null, downloaded = null)).isEqualTo(byName)
+        assertThat(dao.idsInViewOrder("s1", "Artist", null, null, null, downloaded = null)).isEqualTo(byArtist)
+        assertThat(dao.idsInViewOrder("s1", "Artist", null, null, null, downloaded = true)).isEqualTo(byArtist)
+    }
+
+    @Test
     fun `album IDs in view order honour the downloaded filter`() = runTest {
         db.albumDao().upsertAll(listOf(album("al1", name = "B"), album("al2", name = "A")))
         db.songDao().upsertAll(listOf(song("a", albumId = "al1"), song("b", albumId = "al2")))

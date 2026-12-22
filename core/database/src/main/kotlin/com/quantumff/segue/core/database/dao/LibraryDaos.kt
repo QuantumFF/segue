@@ -178,7 +178,7 @@ abstract class AlbumDao {
         year: Int?,
     ): PagingSource<Int, AlbumEntity>
 
-    @Query("SELECT * FROM albums WHERE $ALBUM_FILTER ORDER BY artist COLLATE NOCASE, year, sortName, id")
+    @Query("SELECT * FROM albums WHERE $ALBUM_FILTER ORDER BY artistSortName, year, sortName, id")
     abstract fun pagingSourceByArtist(
         serverId: String,
         starred: Boolean?,
@@ -216,7 +216,7 @@ abstract class AlbumDao {
         downloaded: Boolean,
     ): PagingSource<Int, AlbumEntity>
 
-    @Query("SELECT * FROM albums WHERE $ALBUM_FILTER_BY_DOWNLOAD ORDER BY artist COLLATE NOCASE, year, sortName, id")
+    @Query("SELECT * FROM albums WHERE $ALBUM_FILTER_BY_DOWNLOAD ORDER BY artistSortName, year, sortName, id")
     abstract fun downloadFilteredPagingSourceByArtist(
         serverId: String,
         starred: Boolean?,
@@ -261,7 +261,7 @@ abstract class AlbumDao {
         """
         SELECT id FROM albums WHERE $ALBUM_FILTER AND (:downloaded IS NULL OR ($DOWNLOADED_ALBUM) = :downloaded)
         ORDER BY
-            CASE WHEN :sort = 'Artist' THEN artist END COLLATE NOCASE,
+            CASE WHEN :sort = 'Artist' THEN artistSortName END,
             CASE WHEN :sort = 'Artist' THEN year END,
             CASE WHEN :sort = 'RecentlyAdded' THEN createdAt END DESC,
             CASE WHEN :sort = 'Year' THEN year END DESC,
