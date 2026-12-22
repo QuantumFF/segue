@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -18,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,6 +46,7 @@ class TabReselectTest {
     val compose = createComposeRule()
 
     private val reselections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var listening by mutableStateOf(true)
 
     private val list = LazyListState(firstVisibleItemIndex = 500, firstVisibleItemScrollOffset = 7)
     private val grid = LazyGridState(firstVisibleItemIndex = 501)
@@ -49,9 +54,11 @@ class TabReselectTest {
     private fun showList(state: LazyListState = list, reduceMotion: Boolean = false) = show(reduceMotion) {
         val firstRow = rememberScreenReaderFocus()
         val reducesMotion = LocalReduceMotion.current
-        TabReselectEffect(reselections) {
-            state.scrollToTop(reducesMotion)
-            firstRow.request()
+        if (listening) {
+            TabReselectEffect(reselections) {
+                state.scrollToTop(reducesMotion)
+                firstRow.request()
+            }
         }
         LazyColumn(Modifier.testTag("list"), state) {
             items(1_000) { index ->
@@ -188,6 +195,24 @@ class TabReselectTest {
         // Compose reports focus to screen readers every 100ms, and only when it changed.
         assertThat(focusChanges.count { !it } * FRAME_MILLIS).isAtLeast(100)
         assertThat(focusChanges.last()).isTrue()
+    }
+
+    @Test
+    fun `a move to the first row that is cut short leaves its focus reported`() {
+        turnOnScreenReader()
+        showList(LazyListState())
+        reselect()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Row 0").assertIsFocused()
+
+        compose.mainClock.autoAdvance = false
+        reselections.tryEmit(Unit)
+        repeat(5) { compose.mainClock.advanceTimeByFrame() }
+        compose.onNodeWithText("Row 0").assertIsNotFocused()
+        listening = false
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithText("Row 0").assertIsFocused()
     }
 
     @Test

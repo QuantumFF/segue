@@ -76,9 +76,12 @@ class ScreenReaderFocus internal constructor(private val accessibilityManager: A
         // change brings the screen reader back: say it is unfocused until that is reported, then focused.
         hidesFocus = true
         isFocusable = true
-        delay(FOCUS_REPORT_MILLIS)
-        requester.requestFocus()
-        hidesFocus = false
+        try {
+            delay(FOCUS_REPORT_MILLIS)
+            requester.requestFocus()
+        } finally {
+            hidesFocus = false
+        }
     }
 
     /**
