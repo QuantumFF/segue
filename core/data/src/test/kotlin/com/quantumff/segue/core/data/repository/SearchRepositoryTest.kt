@@ -9,7 +9,9 @@ import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.data.testing.networkSong
+import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.database.model.PlaylistEntity
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.network.SubsonicException
 import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import kotlinx.coroutines.flow.first
@@ -33,7 +35,6 @@ class SearchRepositoryTest {
         clients = FakeClientProvider(server),
         searchDao = db.searchDao(),
         writer = libraryWriter(db),
-        artistDao = db.artistDao(),
         playlistDao = db.playlistDao(),
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )
@@ -59,6 +60,19 @@ class SearchRepositoryTest {
         }
         assertThat(db.albumDao().observe(SERVER_ID, "remote").first()).isNotNull()
         assertThat(server.searchQueries).containsExactly("rainb")
+    }
+
+    @Test
+    fun `server results show a favorite still waiting to be sent`() = runTest {
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(networkAlbum("al", name = "Rainbow Bridge")))
+        pendingStars(db, FakeClientProvider(server)).record(SERVER_ID, MediaKind.Album, "al", starredAt = 5_000)
+        server.searchResult = NetworkSearchResult3(album = listOf(networkAlbum("al", name = "Rainbow Bridge")))
+
+        repository().search("rainb").test {
+            assertThat(awaitItem().albums.single().starredAt).isEqualTo(5_000)
+            assertThat(awaitItem().albums.single().starredAt).isEqualTo(5_000)
+            awaitComplete()
+        }
     }
 
     @Test

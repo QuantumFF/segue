@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.LibraryWriter
+import com.quantumff.segue.core.data.sync.PendingStars
 import com.quantumff.segue.core.data.util.Clock
 import com.quantumff.segue.core.database.SegueDatabase
 import com.quantumff.segue.core.database.TransactionRunner
@@ -23,8 +24,23 @@ class TestTransactionRunner(private val db: SegueDatabase) : TransactionRunner {
     override suspend fun <T> run(block: suspend () -> T): T = db.withTransaction { block() }
 }
 
-internal fun libraryWriter(db: SegueDatabase) =
-    LibraryWriter(db.albumDao(), db.songDao(), db.playlistDao(), TestTransactionRunner(db))
+internal fun libraryWriter(db: SegueDatabase) = LibraryWriter(
+    db.artistDao(),
+    db.albumDao(),
+    db.songDao(),
+    db.playlistDao(),
+    db.pendingStarDao(),
+    TestTransactionRunner(db),
+)
+
+internal fun pendingStars(db: SegueDatabase, clients: SubsonicClientProvider) = PendingStars(
+    clients,
+    db.pendingStarDao(),
+    db.songDao(),
+    db.albumDao(),
+    db.artistDao(),
+    TestTransactionRunner(db),
+)
 
 internal class FakeClientProvider(
     val client: SubsonicClient = FakeSubsonicClient(),
