@@ -273,7 +273,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 
 ### 4.6 Search
 - Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear.
-- Keyboard: switching to the tab with an empty query focuses the field, which opens the keyboard. Switching to it with a query in place, or coming back from a screen opened in Search, doesn't. The keyboard's Search action, scrolling the results by hand, and opening or playing a result all close the keyboard. However the keyboard closes, the field loses focus, and the navigation bar and mini player return (§3). Tapping the field brings the keyboard back.
+- Keyboard: switching to the tab with an empty query focuses the field, which opens the keyboard. Switching to it with a query in place, or coming back from a screen opened in Search, doesn't. The keyboard's Search action, scrolling the results by hand, opening or playing a result, and choosing anything in its ⋮ menu all close the keyboard. However the keyboard closes, the field loses focus, and the navigation bar and mini player return (§3). Tapping the field brings the keyboard back.
 - Re-selecting the tab at its root focuses the field with the query selected, so the user can edit it or type over it, and opens the keyboard. The results, or the recent searches and genres, scroll to the top, which doesn't close the keyboard. A screen reader moves to the field.
 - Empty query: recent searches (rows with a history icon (Lucide `rotate-ccw-clock`), swipe to delete), then "Browse genres" pills.
 - Results: `search3`, debounced 300ms. While offline, search Room FTS and show an "Offline results" chip.
