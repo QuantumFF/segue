@@ -99,7 +99,11 @@ class FakeSubsonicClient : SubsonicClient {
         }
     }
 
+    /** Runs during a ping: whatever happens while a call is on its way. */
+    var onPing: (suspend () -> Unit)? = null
+
     override suspend fun ping(): NetworkServerInfo {
+        onPing?.invoke()
         pingError?.let { throw it }
         return NetworkServerInfo(
             capabilities.apiVersion,

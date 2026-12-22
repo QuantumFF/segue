@@ -3,6 +3,7 @@ package com.quantumff.segue.core.testing.repository
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.AddedSongs
 import com.quantumff.segue.core.data.repository.AppUpdateRepository
+import com.quantumff.segue.core.data.repository.CertificateChange
 import com.quantumff.segue.core.data.repository.PlaylistRepository
 import com.quantumff.segue.core.data.repository.ServerCapabilitiesRepository
 import com.quantumff.segue.core.data.repository.ServerRepository
@@ -43,6 +44,37 @@ class FakeServerRepository : ServerRepository {
 
     override val activeServer: Flow<Server?> =
         combine(serversState, activeId) { servers, id -> servers.firstOrNull { it.id == id } }
+
+    override val certificateChange = MutableStateFlow<CertificateChange?>(null)
+
+    override fun onCertificateChangeAnnounced() {
+        certificateChange.update { it?.copy(announced = true) }
+    }
+
+    /** Stored options per server id; a server not in it has the defaults. */
+    val optionsById = mutableMapOf<String, AdvancedOptions>()
+
+    /** Server ids [advancedOptions] answers null for. */
+    val signedOut = mutableSetOf<String>()
+
+    /** Every [updateAdvancedOptions] call, failed ones too. */
+    val optionUpdates = mutableListOf<Pair<String, AdvancedOptions>>()
+
+    /** Decides what [updateAdvancedOptions] throws for the options, or null to save them. */
+    var updateError: (AdvancedOptions) -> Throwable? = { null }
+
+    /** When set, [updateAdvancedOptions] waits for it, so a test sees the check still run. */
+    var updateGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun advancedOptions(serverId: String): AdvancedOptions? =
+        if (serverId in signedOut) null else optionsById[serverId] ?: AdvancedOptions()
+
+    override suspend fun updateAdvancedOptions(serverId: String, options: AdvancedOptions) {
+        optionUpdates += serverId to options
+        updateGate?.await()
+        updateError(options)?.let { throw it }
+        optionsById[serverId] = options
+    }
 
     override suspend fun signIn(
         baseUrl: String,

@@ -76,13 +76,6 @@ private fun CertificateReviewContent(
     onCancelClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
-    val expires = remember(certificate, locale) {
-        DateFormat.getDateInstance(DateFormat.LONG, locale).format(Date(certificate.expiresAtEpochMillis))
-    }
-    val fingerprint = remember(certificate) {
-        certificate.certificateSha256.uppercase(Locale.ROOT).chunked(2).joinToString(":")
-    }
     Column(
         verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
         modifier = modifier
@@ -105,15 +98,7 @@ private fun CertificateReviewContent(
             style = MaterialTheme.typography.bodyMedium,
             color = with(MaterialTheme.colorScheme) { if (changed) error else onSurfaceVariant },
         )
-        // Selectable, to copy a value and compare it elsewhere.
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(SegueSpacing.md)) {
-                Detail(stringResource(R.string.ds_certificate_subject), certificate.subject)
-                Detail(stringResource(R.string.ds_certificate_issuer), certificate.issuer)
-                Detail(stringResource(R.string.ds_certificate_expires), expires)
-                Detail(stringResource(R.string.ds_certificate_fingerprint), fingerprint, FontFamily.Monospace)
-            }
-        }
+        CertificateDetails(certificate)
         Button(
             onClick = onTrustClick,
             shape = SegueShapes.full,
@@ -130,6 +115,26 @@ private fun CertificateReviewContent(
                 .heightIn(min = SegueSizes.touchTarget),
         ) {
             Text(stringResource(R.string.ds_certificate_cancel))
+        }
+    }
+}
+
+/** What identifies a certificate, selectable to copy a value and compare it elsewhere. */
+@Composable
+internal fun CertificateDetails(certificate: PinnedCertificate) {
+    val locale = LocalConfiguration.current.locales[0]
+    val expires = remember(certificate, locale) {
+        DateFormat.getDateInstance(DateFormat.LONG, locale).format(Date(certificate.expiresAtEpochMillis))
+    }
+    val fingerprint = remember(certificate) {
+        certificate.certificateSha256.uppercase(Locale.ROOT).chunked(2).joinToString(":")
+    }
+    SelectionContainer {
+        Column(verticalArrangement = Arrangement.spacedBy(SegueSpacing.md)) {
+            Detail(stringResource(R.string.ds_certificate_subject), certificate.subject)
+            Detail(stringResource(R.string.ds_certificate_issuer), certificate.issuer)
+            Detail(stringResource(R.string.ds_certificate_expires), expires)
+            Detail(stringResource(R.string.ds_certificate_fingerprint), fingerprint, FontFamily.Monospace)
         }
     }
 }

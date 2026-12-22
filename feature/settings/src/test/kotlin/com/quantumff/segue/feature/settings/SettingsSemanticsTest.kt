@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
@@ -156,6 +157,25 @@ class SettingsSemanticsTest {
     }
 
     @Test
+    fun `each server row has its own Advanced button that screen readers can name`() {
+        val opened = mutableListOf<String>()
+        val switched = mutableListOf<String>()
+        show(
+            uiState = twoServers,
+            actions = SettingsActions(
+                onSwitchServer = { switched += it },
+                {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                onAdvanced = { opened += it },
+            ),
+        )
+
+        compose.onNodeWithContentDescription("Advanced options for Work").assert(isButton).performClick()
+
+        assertEquals(listOf("2"), opened)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
     fun `at large font sizes a row's labels wrap inside the row rather than clip`() {
         show(section = SettingsSection.DownloadsAndStorage, fontScale = 2f)
         val summary = "Use only downloaded music, even with a connection"
@@ -199,4 +219,6 @@ class SettingsSemanticsTest {
             SemanticsMatcher.keyNotDefined(SemanticsProperties.CollectionInfo)
         val isSwitch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
     }
+
+    private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 }

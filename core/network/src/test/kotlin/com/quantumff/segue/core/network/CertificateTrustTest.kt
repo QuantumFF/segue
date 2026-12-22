@@ -2,11 +2,13 @@ package com.quantumff.segue.core.network
 
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
 import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.network.auth.SecureRandomSaltGenerator
 import com.quantumff.segue.core.network.di.NetworkModule
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -58,6 +60,34 @@ class CertificateTrustTest {
         val media = client.callFactory.newCall(Request.Builder().url(client.coverArtUrl("al-1")).build()).execute()
 
         assertThat(media.use { it.code }).isEqualTo(200)
+    }
+
+    @Test
+    fun `a pinned certificate connection sends the custom headers`() = runTest {
+        val server = server(selfSigned)
+
+        client(server, pin = pinOf(selfSigned), headers = TOKEN).ping()
+
+        assertThat(server.takeRequest().headers["X-Token"]).isEqualTo("t0ken")
+    }
+
+    @Test
+    fun `a redirect from HTTPS to HTTP doesn't carry the custom headers`() {
+        val plain = MockWebServer()
+        plain.enqueue(MockResponse())
+        plain.start()
+        servers += plain
+        val server = MockWebServer()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(selfSigned).build().sslSocketFactory())
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", plain.url("/stream").toString()).build())
+        server.start()
+        servers += server
+        val client = client(server, pin = pinOf(selfSigned), headers = TOKEN)
+
+        client.callFactory.newCall(Request.Builder().url(client.streamUrl("1")).build()).execute().close()
+
+        assertThat(server.takeRequest().headers["X-Token"]).isEqualTo("t0ken")
+        assertThat(plain.takeRequest().headers["X-Token"]).isNull()
     }
 
     @Test
@@ -168,12 +198,16 @@ class CertificateTrustTest {
         pin: PinnedCertificate? = null,
         username: String = "admin",
         platform: OkHttpClient = shared,
+        headers: CustomHeader? = null,
     ): SubsonicClient {
         val config = SubsonicServerConfig(
             baseUrl = "https://localhost:${server.port}",
             username = username,
             password = "sesame",
-            advanced = AdvancedOptions(pinnedCertificate = pin),
+            advanced = AdvancedOptions(
+                pinnedCertificate = pin,
+                customHeaders = listOfNotNull(headers).toImmutableList(),
+            ),
         )
         return SubsonicClientFactory({ platform }, NetworkModule.json(), SecureRandomSaltGenerator()).create(config)
     }
@@ -212,6 +246,7 @@ class CertificateTrustTest {
         checkNotNull(runCatching { call() }.exceptionOrNull()) { "The call succeeded" }
 
     private companion object {
+        val TOKEN = CustomHeader("X-Token", "t0ken")
         const val OK = """{"subsonic-response":{"status":"ok","version":"1.16.1"}}"""
         const val RESPONSES = 3
         const val NOT_BEFORE = 1_600_000_000_000L

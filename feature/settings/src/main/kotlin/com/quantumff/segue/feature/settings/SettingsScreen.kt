@@ -1,6 +1,7 @@
 package com.quantumff.segue.feature.settings
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.PickerSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
@@ -173,17 +176,46 @@ fun SettingsScreen(
             onStorageLimit = viewModel::setStorageLimit,
             onCheckForUpdates = viewModel::checkForUpdates,
             onAutoUpdateCheck = { on -> viewModel.updatePreferences { it.copy(checkForUpdates = on) } },
+            onAdvanced = { viewModel.openAdvanced(it) },
         )
     }
-    SettingsContent(
-        uiState = uiState,
-        versionName = viewModel.versionName,
-        actions = actions,
-        onBackClick = onBackClick,
-        modifier = modifier,
-        canNotify = canNotify,
-        section = section,
-    )
+    val editor by viewModel.editor.collectAsStateWithLifecycle()
+    // Keeps the list's scroll position while the editor replaces it.
+    val list = rememberSaveableStateHolder()
+    val editing = editor
+    if (editing == null) {
+        list.SaveableStateProvider("settings") {
+            SettingsContent(
+                uiState = uiState,
+                versionName = viewModel.versionName,
+                actions = actions,
+                onBackClick = onBackClick,
+                modifier = modifier,
+                canNotify = canNotify,
+                section = section,
+            )
+        }
+    } else {
+        BackHandler(onBack = viewModel::closeAdvanced)
+        AdvancedOptionsScreen(
+            editor = editing,
+            onBackClick = viewModel::closeAdvanced,
+            onOptionsChange = viewModel::setAdvancedOptions,
+            onTrustSelfSignedChange = viewModel::setTrustSelfSigned,
+            onReviewCertificateClick = viewModel::reviewCertificate,
+            onSaveClick = viewModel::saveAdvanced,
+            modifier = modifier,
+        )
+        val certificate = editing.certificate
+        if (certificate != null && editing.reviewingCertificate) {
+            CertificateReviewSheet(
+                certificate = certificate,
+                changed = editing.error == AdvancedError.CertificateChanged,
+                onTrustClick = viewModel::trustCertificate,
+                onDismissRequest = viewModel::dismissCertificate,
+            )
+        }
+    }
 }
 
 /** Every event the settings screen raises. */
@@ -214,6 +246,7 @@ class SettingsActions(
     val onAutoUpdateCheck: (Boolean) -> Unit = {},
     val onPlayOnBluetoothConnect: (Boolean) -> Unit = {},
     val onOfferRemoteQueueInNotification: (Boolean) -> Unit = {},
+    val onAdvanced: (String) -> Unit = {},
 ) {
     companion object {
         val None = SettingsActions(
@@ -309,6 +342,7 @@ fun SettingsContent(
                                 server = server,
                                 active = server.id == uiState.activeServerId,
                                 onClick = { actions.onSwitchServer(server.id) },
+                                onAdvancedClick = { actions.onAdvanced(server.id) },
                                 onRemoveClick = { removing = server },
                             )
                         }
@@ -707,7 +741,13 @@ private fun storageLimitLabel(limit: StorageLimit): String = limit.gigabytes
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ServerRow(server: Server, active: Boolean, onClick: () -> Unit, onRemoveClick: () -> Unit) {
+private fun ServerRow(
+    server: Server,
+    active: Boolean,
+    onClick: () -> Unit,
+    onAdvancedClick: () -> Unit,
+    onRemoveClick: () -> Unit,
+) {
     SettingsRow(
         title = server.name,
         summary = if (active) {
@@ -736,6 +776,12 @@ private fun ServerRow(server: Server, active: Boolean, onClick: () -> Unit, onRe
                         modifier = Modifier.size(SegueSizes.iconSmall),
                     )
                 }
+                SegueIconButton(
+                    icon = SegueIcons.Settings,
+                    contentDescription = stringResource(R.string.feature_settings_advanced_options, server.name),
+                    onClick = onAdvancedClick,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 SegueIconButton(
                     icon = SegueIcons.Remove,
                     contentDescription = stringResource(R.string.feature_settings_remove_server),

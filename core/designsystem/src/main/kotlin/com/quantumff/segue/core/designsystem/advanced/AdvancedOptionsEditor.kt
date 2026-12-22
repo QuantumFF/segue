@@ -35,6 +35,8 @@ fun AdvancedOptionsEditor(
         SelfSignedCertificateSetting(
             checked = trustSelfSigned,
             onCheckedChange = onTrustSelfSignedChange,
+            pinned = options.pinnedCertificate,
+            onStopTrustingClick = { onOptionsChange(options.copy(pinnedCertificate = null)) },
             enabled = enabled,
         )
 
