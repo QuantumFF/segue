@@ -434,7 +434,7 @@ private fun CompactShell(
         )
         Column(Modifier.align(Alignment.BottomCenter)) {
             ChromeVisibility(chrome.continueBar) { ShellContinueBar(player) }
-            ChromeVisibility(chrome.miniPlayer) { ShellMiniPlayer(player) }
+            ChromeVisibility(chrome.miniPlayer, fadeOnly = LocalReduceMotion.current) { ShellMiniPlayer(player) }
             ChromeVisibility(chrome.bottomBar) {
                 SegueNavigationBar(currentTab = appState.currentTab, onTabClick = onTabClick)
             }
@@ -477,7 +477,7 @@ private fun MediumShell(
                     ),
             ) {
                 ChromeVisibility(chrome.continueBar) { ShellContinueBar(player) }
-                ChromeVisibility(chrome.miniPlayer) { ShellMiniPlayer(player) }
+                ChromeVisibility(chrome.miniPlayer, fadeOnly = LocalReduceMotion.current) { ShellMiniPlayer(player) }
             }
         }
     }
@@ -608,17 +608,21 @@ private fun ShellContent(navHost: @Composable (Modifier) -> Unit, bottomChrome: 
 
 /**
  * Mini player (and nav bar) slide and fade with `medium` when the IME or a full-screen route hides
- * them. With reduce motion they only fade.
+ * them. With [fadeOnly] they stay in place: the mini player's, with reduce motion.
  */
 @Composable
-private fun ChromeVisibility(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val reduceMotion = LocalReduceMotion.current
+private fun ChromeVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    fadeOnly: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val fadeIn = fadeIn(SegueMotion.medium())
     val fadeOut = fadeOut(SegueMotion.medium())
     AnimatedVisibility(
         visible = visible,
-        enter = if (reduceMotion) fadeIn else expandVertically(SegueMotion.medium()) + fadeIn,
-        exit = if (reduceMotion) fadeOut else shrinkVertically(SegueMotion.medium()) + fadeOut,
+        enter = if (fadeOnly) fadeIn else expandVertically(SegueMotion.medium()) + fadeIn,
+        exit = if (fadeOnly) fadeOut else shrinkVertically(SegueMotion.medium()) + fadeOut,
         modifier = modifier.fillMaxWidth(),
     ) { content() }
 }
