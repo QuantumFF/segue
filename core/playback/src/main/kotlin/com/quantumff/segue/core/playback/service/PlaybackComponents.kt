@@ -34,6 +34,7 @@ import com.quantumff.segue.core.data.repository.SearchRepository
 import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
 import com.quantumff.segue.core.data.session.ServerCallFactory
+import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.playback.album.AlbumPlays
 import com.quantumff.segue.core.playback.browse.SessionLibrary
@@ -64,6 +65,7 @@ class PlaybackComponents @Inject constructor(
     val bridge: PlaybackServiceBridge,
     private val scrobbles: ScrobbleRepository,
     private val starRatings: StarRatingRepository,
+    private val snackbars: Snackbars,
     private val library: LibraryRepository,
     private val snapshots: QueueSnapshotRepository,
     val preferences: UserPreferencesRepository,
@@ -165,7 +167,7 @@ class PlaybackComponents @Inject constructor(
 
     /** [scope] is the player's; the server call runs in the app's, so it outlives the service. */
     fun createFavoriteToggle(player: SeguePlayer, scope: CoroutineScope, onChanged: () -> Unit) =
-        FavoriteToggle(player, starRatings, callScope = appScope, playerScope = scope, onChanged)
+        FavoriteToggle(player, starRatings, snackbars, callScope = appScope, playerScope = scope, onChanged)
 
     /** [scope] is the player's; submissions run in the app's, so they outlive the service. */
     fun createScrobbler(player: SeguePlayer, scope: CoroutineScope) = Scrobbler(player, scrobbles, scope, appScope)

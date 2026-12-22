@@ -7,6 +7,7 @@ import com.quantumff.segue.core.database.model.ExtensionMap
 import com.quantumff.segue.core.database.model.LyricsList
 import com.quantumff.segue.core.database.model.StringList
 import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.PinKind
 
 /** Small structured values are stored as JSON text. The JSON lives in [JsonColumns]. */
@@ -47,6 +48,12 @@ internal class Converters {
     @TypeConverter
     fun nameToDownloadState(value: String): DownloadState =
         DownloadState.entries.firstOrNull { it.name == value } ?: DownloadState.Failed
+
+    @TypeConverter
+    fun mediaKindToName(value: MediaKind): String = value.name
+
+    @TypeConverter
+    fun nameToMediaKind(value: String): MediaKind = MediaKind.entries.firstOrNull { it.name == value } ?: MediaKind.Song
 
     @TypeConverter
     fun pinKindToName(value: PinKind): String = value.name

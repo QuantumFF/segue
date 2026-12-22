@@ -368,6 +368,8 @@ class FastScrollerTest {
         FastScroller(sections, rememberFastScrollAdapter(grid), PaddingValues(), Modifier.testTag(SCROLLER), state) {
             Box(
                 Modifier.pinchToResize(
+                    growLabel = "Larger",
+                    shrinkLabel = "Smaller",
                     onPinch = { _, _, _ -> events.add("pinch") },
                     onPinchEnd = {},
                     onGrow = { false },

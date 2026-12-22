@@ -5,12 +5,17 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.repository.StarRatingRepository
+import com.quantumff.segue.core.data.snackbar.SnackbarText
+import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.MediaKind
+import com.quantumff.segue.core.playback.R
 import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeStarRatingRepository
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -29,8 +34,14 @@ class FavoriteToggleTest {
     @After
     fun tearDown() = exo.release()
 
-    private fun TestScope.toggle() =
-        FavoriteToggle(player, starRatings, callScope = backgroundScope, playerScope = backgroundScope) { changes++ }
+    private val snackbars = Snackbars()
+
+    private fun TestScope.toggle(starRatings: StarRatingRepository = this@FavoriteToggleTest.starRatings) =
+        FavoriteToggle(player, starRatings, snackbars, callScope = backgroundScope, playerScope = backgroundScope) {
+            changes++
+        }
+
+    private val couldNotSave = SnackbarText.of(R.string.playback_favorite_failed)
 
     /** a, b, a again; the first a plays. */
     private fun queue() = player.setMediaItems(listOf("a", "b", "a").map { TestData.song(it).toMediaItem() }, 0, 0)
@@ -147,5 +158,125 @@ class FavoriteToggleTest {
 
         assertThat(starRatings.starred).isEmpty()
         assertThat(changes).isEqualTo(0)
+    }
+
+    @Test
+    fun `favoriting stars the song`() = runTest {
+        queue()
+
+        toggle().favorite("a")
+
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+        runCurrent()
+        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
+    }
+
+    @Test
+    fun `favoriting a favorite keeps it`() = runTest {
+        queue()
+        val favorite = toggle()
+        favorite.favorite("a")
+        runCurrent()
+
+        favorite.favorite("a")
+        runCurrent()
+
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
+    }
+
+    @Test
+    fun `favoriting a song unfavorited on another screen asks the server, and says when that fails`() = runTest {
+        // The queue still shows the heart from before.
+        player.setMediaItem(TestData.song("a", starredAt = 1_000).toMediaItem())
+        starRatings.error = RemoteException.Unreachable(IOException("offline"))
+        val favorite = toggle()
+
+        favorite.favorite("a")
+        favorite.favorite("a")
+        runCurrent()
+
+        assertThat(starRatings.starCalls).isEqualTo(1)
+        assertThat(hearts()).containsExactly(false)
+        assertThat(snackbars.current.value?.text).isEqualTo(couldNotSave)
+    }
+
+    @Test
+    fun `favoriting right after the heart button keeps the favorite`() = runTest {
+        queue()
+        val favorite = toggle()
+
+        favorite.toggle()
+        favorite.favorite("a")
+        runCurrent()
+
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
+    }
+
+    @Test
+    fun `a favorite is saved after a slow unfavorite before it, so the server ends with the favorite`() = runTest {
+        queue()
+        val slow = SlowUnstar(starRatings)
+        val favorite = toggle(slow)
+        favorite.toggle()
+        runCurrent()
+
+        favorite.toggle()
+        favorite.favorite("a")
+        runCurrent()
+        slow.unstarred.complete(Unit)
+        runCurrent()
+
+        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+    }
+
+    @Test
+    fun `a favorite that can't be saved reverts and says so once`() = runTest {
+        queue()
+        starRatings.error = RemoteException.Unreachable(IOException("offline"))
+        val favorite = toggle()
+
+        favorite.favorite("a")
+        favorite.favorite("a")
+        runCurrent()
+
+        assertThat(hearts()).containsExactly(false, false, false)
+        val message = checkNotNull(snackbars.current.value)
+        assertThat(message.text).isEqualTo(couldNotSave)
+        snackbars.onDismiss(message)
+        assertThat(snackbars.current.value).isNull()
+    }
+
+    @Test
+    fun `the heart button says when its change can't be saved`() = runTest {
+        queue()
+        starRatings.error = RemoteException.Unreachable(IOException("offline"))
+
+        toggle().toggle()
+        runCurrent()
+
+        assertThat(snackbars.current.value?.text).isEqualTo(couldNotSave)
+    }
+
+    @Test
+    fun `a saved favorite says nothing`() = runTest {
+        queue()
+
+        toggle().favorite("a")
+        runCurrent()
+
+        assertThat(snackbars.current.value).isNull()
+    }
+
+    /** A server that takes its time to unstar, until [unstarred] completes. */
+    private class SlowUnstar(private val server: StarRatingRepository) : StarRatingRepository by server {
+        val unstarred = CompletableDeferred<Unit>()
+
+        override suspend fun setStarred(kind: MediaKind, id: String, starred: Boolean) {
+            if (!starred) unstarred.await()
+            server.setStarred(kind, id, starred)
+        }
     }
 }

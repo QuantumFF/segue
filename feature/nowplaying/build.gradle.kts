@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive)
 
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.media3.exoplayer)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

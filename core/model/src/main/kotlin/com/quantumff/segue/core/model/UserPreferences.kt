@@ -58,6 +58,8 @@ data class UserPreferences(
      * changed, and applies to every controller (notification, car).
      */
     val playbackSpeed: Float = DEFAULT_PLAYBACK_SPEED,
+    /** Text size of synced and unsynced lyrics, which pinching the lyrics changes. */
+    val lyricsSize: LyricsSize = LyricsSize.Default,
 ) {
     companion object {
         const val DEFAULT_STREAM_CACHE_MB = 1024
@@ -110,6 +112,21 @@ value class GridSize(val extraColumns: Int) {
     companion object {
         val Default = GridSize(0)
     }
+}
+
+/**
+ * The lyrics' text size, as a [multiplier] of the usual size of each kind of lyrics (synced and
+ * unsynced). The system font size applies on top.
+ */
+enum class LyricsSize(val multiplier: Float) {
+    Small(0.85f),
+    Default(1f),
+    Large(1.2f),
+    ExtraLarge(1.45f),
+    ;
+
+    /** The size [steps] larger, or smaller when negative, stopping at the largest and smallest. */
+    fun stepped(steps: Int): LyricsSize = entries[(ordinal + steps).coerceIn(0, entries.lastIndex)]
 }
 
 enum class ThemeMode {

@@ -113,6 +113,9 @@ object SegueSizes {
     val heroShortBreakpoint = 480.dp
     val heroTintOverhang = 64.dp
     val nowPlayingArtMax = 400.dp
+
+    /** The heart a double-tap pops over the Now Playing art. */
+    val favoriteHeart = 96.dp
     val loginMaxWidth = 400.dp
     val primaryPlayButton = 56.dp
 
@@ -144,6 +147,7 @@ object SegueShadows {
     val nowPlayingArtOffsetY = 8.dp
     val featureCarouselArt = 20.dp
     const val FEATURE_CAROUSEL_ART_ALPHA = 0.5f
+    const val FAVORITE_HEART_ALPHA = 0.4f
 }
 
 /** Window width classes (DESIGN.md §3): compact < 600, medium 600 to 839, expanded ≥ 840. */

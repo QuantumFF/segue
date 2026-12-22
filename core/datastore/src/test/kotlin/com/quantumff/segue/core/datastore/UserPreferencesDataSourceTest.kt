@@ -9,6 +9,7 @@ import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.GridSize
 import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.LibraryViewMode
+import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.model.ReplayGainMode
 import com.quantumff.segue.core.model.ReplayGainTarget
 import com.quantumff.segue.core.model.SongSortOrder
@@ -74,6 +75,7 @@ class UserPreferencesDataSourceTest {
             albumViewMode = LibraryViewMode.List,
             artistViewMode = LibraryViewMode.List,
             playbackSpeed = 1.5f,
+            lyricsSize = LyricsSize.Large,
         )
         val defaults = UserPreferences()
         UserPreferences::class.java.declaredFields
@@ -139,6 +141,7 @@ class UserPreferencesDataSourceTest {
             "library_song_sort",
             "library_album_view_mode",
             "library_artist_view_mode",
+            "lyrics_size",
         )
         dataStore.updateData {
             it.toMutablePreferences().apply {

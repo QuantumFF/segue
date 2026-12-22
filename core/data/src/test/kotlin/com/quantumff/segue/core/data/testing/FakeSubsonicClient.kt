@@ -21,6 +21,7 @@ import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import com.quantumff.segue.core.network.model.NetworkServerInfo
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -234,12 +235,22 @@ class FakeSubsonicClient : SubsonicClient {
         playlists.remove(id)
     }
 
+    /** Runs during a [star] call: whatever happens while it is on its way. [starStarted] hears of each call. */
+    var onStar: (suspend () -> Unit)? = null
+    val starStarted = Channel<Unit>(Channel.UNLIMITED)
+
+    /** Thrown by every [unstar] call. */
+    var unstarError: SubsonicException? = null
+
     override suspend fun star(songIds: List<String>, albumIds: List<String>, artistIds: List<String>) {
+        starStarted.trySend(Unit)
+        onStar?.invoke()
         write()
         starCalls += "star songs=$songIds albums=$albumIds artists=$artistIds"
     }
 
     override suspend fun unstar(songIds: List<String>, albumIds: List<String>, artistIds: List<String>) {
+        unstarError?.let { throw it }
         write()
         starCalls += "unstar songs=$songIds albums=$albumIds artists=$artistIds"
     }

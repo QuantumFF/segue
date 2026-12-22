@@ -46,6 +46,10 @@ internal object NowPlayingMotion {
     /** The title marquees while the screen is resumed; otherwise it ends in an ellipsis. */
     fun titleMarquees(resumed: Boolean, reduceMotion: Boolean): Boolean = resumed && !reduceMotion
 
+    /** The size the double-tap's heart grows from as it fades in. With reduce motion it only fades. */
+    fun favoriteHeartStartScale(reduceMotion: Boolean): Float = if (reduceMotion) 1f else HEART_START_SCALE
+
+    private const val HEART_START_SCALE = 0.6f
     private const val PANEL_SLIDE_FRACTION = 4
 }
 

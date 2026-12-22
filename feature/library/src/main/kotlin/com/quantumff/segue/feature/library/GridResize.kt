@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -118,6 +119,8 @@ internal fun PinchResizableGrid(
             Modifier
                 .fillMaxSize()
                 .pinchToResize(
+                    growLabel = stringResource(R.string.feature_library_grid_larger),
+                    shrinkLabel = stringResource(R.string.feature_library_grid_smaller),
                     onPinch = zoom::pinch,
                     onPinchEnd = zoom::release,
                     onGrow = { zoom.step(columns - 1) },

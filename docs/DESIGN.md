@@ -101,10 +101,11 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 ### 2.4 Elevation and blur
 
 - Use flat tonal surfaces only. M3 `tonalElevation = 0` everywhere. Use the container roles above.
-- Only three shadows are allowed, all outside scrolling lists:
+- Only four shadows are allowed, all outside scrolling lists:
   - Hero art: 8dp shadow, black 50%.
   - Now Playing art: 24dp shadow, black 30%, y offset 8dp.
   - Feature carousel art: 20dp shadow, black 50%.
+  - The heart over the Now Playing art (§4.7): a radial gradient behind it, black 40% to clear.
 - Blur is always a **pre-blurred low-res bitmap** (§6). Never use `Modifier.blur` or `RenderEffect` on live content.
 - To stop gradient banding, every art backdrop gets a tiled 64px noise PNG overlay at 4% alpha (Feishin does the same).
 
@@ -326,12 +327,22 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - **Reduce motion** (§2.5): opening or closing a panel is a `medium` crossfade instead of the slide, and choosing a panel from a tab, the art or a bottom button jumps the panel pager instead of gliding it. Lyric lines only change opacity, all at scale 1.0, and the list jumps to the active line instead of scrolling to it. The title doesn't marquee; it ends in an ellipsis.
 - **Gestures:**
   - Art swipe left/right: next/previous. Threshold 30% of the width or 1000dp/s. The art slides out and the next one slides in. Haptic tick at the threshold.
-  - Tap on art: switch to the Lyrics panel.
+  - Tap on art: switch to the Lyrics panel, once the platform's double-tap timeout has passed.
+  - Double-tap on art: favorite the song. A favorite stays one; only the heart button unfavorites. A white filled heart (96) with a soft shadow pops over the art: it fades in and grows from 0.6 (`medium`), holds for 400ms, then fades out (`medium`), with a haptic tick. With reduce motion it only fades. Screen readers get it as the art's "Favorite" action. If the favorite can't be saved, the heart beside the title reverts and a short snackbar says "Couldn't update favorites", as for the heart button.
   - Long-press on art: track context sheet.
   - Swipe up anywhere outside a panel: open Queue.
   - Long-press play/pause: stop.
 - **Lyrics** (synced):
   - Text: 24sp, weight 700, line height 1.25, left-aligned with 24 side padding.
+  - Pinch to change the text size, in steps: one for each 1.3× of the fingers' spread, each with a haptic tick. Between steps the lines follow the fingers within ±6% and settle on release (`player`); with reduce motion they don't. The active line keeps its place as the size changes, and a pinch doesn't pause auto-follow. The size is kept across songs and launches, for synced and unsynced lyrics alike. Accessibility services get "Larger lyrics" and "Smaller lyrics" as custom actions on the panel, each a step.
+
+    | Size | Multiplier | Synced | Unsynced |
+    |---|---|---|---|
+    | Small | 0.85× | 20sp | 15sp |
+    | Default | 1× | 24sp | 18sp |
+    | Large | 1.2× | 29sp | 22sp |
+    | Extra large | 1.45× | 35sp | 26sp |
+
   - The active line is at 100% opacity and scale 1.0. Other lines are at 35% and scale 0.96 (`lyric` motion). The active line is held at 35% of the panel height.
   - When the user scrolls manually, auto-follow pauses until they tap the "Sync" chip (bottom-right) or 5s pass.
   - Tapping a line seeks to it. Unsynced lyrics: 18sp, weight 500, 100% opacity. No lyrics: empty state.

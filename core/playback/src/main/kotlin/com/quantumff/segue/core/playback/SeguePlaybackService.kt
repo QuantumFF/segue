@@ -304,6 +304,12 @@ class SeguePlaybackService : MediaLibraryService() {
             when (customCommand.customAction) {
                 SegueSessionCommands.TOGGLE_FAVORITE -> favorite.toggle(SegueSessionCommands.favoriteSongId(args))
 
+                SegueSessionCommands.FAVORITE -> {
+                    val songId = SegueSessionCommands.favoriteSongId(args)
+                        ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    favorite.favorite(songId)
+                }
+
                 SegueSessionCommands.SET_SLEEP_TIMER -> sleepTimer.set(SegueSessionCommands.sleepTimer(args))
 
                 SegueSessionCommands.SKIP_PAST_ERROR -> playbackErrors.skip()

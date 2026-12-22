@@ -181,6 +181,21 @@ object SegueMigrations {
         }
     }
 
+    /** 10 → 11: favorites made while the server can't be reached wait here until they are sent. */
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pending_stars` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`serverId` TEXT NOT NULL, `kind` TEXT NOT NULL, `itemId` TEXT NOT NULL, " +
+                    "`starredAt` INTEGER, `serverStarredAt` INTEGER)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_stars_serverId_kind_itemId` " +
+                    "ON `pending_stars` (`serverId`, `kind`, `itemId`)",
+            )
+        }
+    }
+
     val ALL = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -191,5 +206,6 @@ object SegueMigrations {
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
+        MIGRATION_10_11,
     )
 }

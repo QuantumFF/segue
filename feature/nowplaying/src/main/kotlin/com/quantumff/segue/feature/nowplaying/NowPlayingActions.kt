@@ -16,6 +16,8 @@ class NowPlayingActions(
     val onSeek: (Long) -> Unit,
     val onCycleRepeat: () -> Unit,
     val onToggleFavorite: () -> Unit,
+    /** Favorites the current song, never unfavorites it (a double-tap on the art). */
+    val onFavorite: () -> Unit,
     val onStartSleepTimer: (SleepTimerChoice) -> Unit,
     val onCancelSleepTimer: () -> Unit,
     /** Plays at a preset speed, from the ⋮ menu's Speed sheet. */
@@ -30,6 +32,8 @@ class NowPlayingActions(
     val onAddToPlaylist: (List<String>) -> Unit,
     val onVisiblePanelsChange: (Set<NowPlayingPanel>) -> Unit,
     val onRetryLyrics: () -> Unit,
+    /** Makes the lyrics' text this many steps larger, or smaller when negative. */
+    val onStepLyricsSize: (Int) -> Unit,
     val onRetryRelated: () -> Unit,
     val onPlayRelated: (Int) -> Unit,
     val onPlayNext: (Song) -> Unit,
@@ -48,6 +52,7 @@ class NowPlayingActions(
             onSeek = {},
             onCycleRepeat = {},
             onToggleFavorite = {},
+            onFavorite = {},
             onStartSleepTimer = {},
             onCancelSleepTimer = {},
             onSetSpeed = {},
@@ -59,6 +64,7 @@ class NowPlayingActions(
             onAddToPlaylist = {},
             onVisiblePanelsChange = {},
             onRetryLyrics = {},
+            onStepLyricsSize = {},
             onRetryRelated = {},
             onPlayRelated = {},
             onPlayNext = {},

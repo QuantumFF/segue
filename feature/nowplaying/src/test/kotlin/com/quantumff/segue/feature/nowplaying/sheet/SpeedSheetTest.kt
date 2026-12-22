@@ -60,12 +60,12 @@ class SpeedSheetTest {
     private fun show(speed: Float) {
         val actions = NowPlayingActions(
             onCollapse = {}, onPlayPause = {}, onPrevious = {}, onNext = {}, onSkipTo = {}, onSeek = {},
-            onCycleRepeat = {}, onToggleFavorite = {}, onStartSleepTimer = {}, onCancelSleepTimer = {},
+            onCycleRepeat = {}, onToggleFavorite = {}, onFavorite = {}, onStartSleepTimer = {}, onCancelSleepTimer = {},
             onExtendSleepTimer = {},
             onSetSpeed = { chosen += it },
             onInstantMix = {}, onAlbumClick = {}, onArtistClick = {}, onSourceClick = {}, onAddToPlaylist = {},
             onVisiblePanelsChange = {}, onRetryLyrics = {}, onRetryRelated = {}, onPlayRelated = {},
-            onPlayNext = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
+            onStepLyricsSize = {}, onPlayNext = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
         )
         compose.setContent {
             SegueTheme {

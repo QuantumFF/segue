@@ -152,7 +152,7 @@ data class SegueExtendedColors(
     val onArtMuted: Color,
     /** Gradient end for art backdrops. */
     val artShade: Color,
-    /** Base color of the three allowed shadows (DESIGN.md §2.4); apply the per-shadow alpha. */
+    /** Base color of the four allowed shadows (DESIGN.md §2.4); apply the per-shadow alpha. */
     val shadow: Color,
     /** Containers for chips, banners and rows drawn over art, under [onArt] content. */
     val artContainers: ArtContainerColors,

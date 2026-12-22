@@ -2,6 +2,7 @@ package com.quantumff.segue.core.data.sync
 
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
+import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.model.asEntity
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.util.Clock
@@ -49,6 +50,7 @@ internal class LibrarySynchronizer @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val syncMetadataDao: SyncMetadataDao,
     private val writer: LibraryWriter,
+    private val pendingStars: PendingStars,
     private val transactions: TransactionRunner,
     private val clock: Clock,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -56,6 +58,7 @@ internal class LibrarySynchronizer @Inject constructor(
     /** Throws [SubsonicException] when the server cannot be reached or refuses a request. */
     suspend fun sync(serverId: String, fullRefresh: Boolean = false, onProgress: SyncProgressListener = {}) =
         withContext(ioDispatcher) {
+            sendPendingStars(serverId)
             val client = clients.client(serverId)
             val metadata = syncMetadataDao.get(serverId) ?: SyncMetadataEntity(serverId)
             val startedAt = clock.nowMillis()
@@ -84,6 +87,19 @@ internal class LibrarySynchronizer @Inject constructor(
             )
         }
 
+    /**
+     * Before anything is fetched, so what comes back already has the favorites that were waiting.
+     * This also sends ones whose own job is backing off, gave up signed out, or was never scheduled
+     * because the app was killed. Ones that still can't be sent keep waiting and survive the sync.
+     */
+    private suspend fun sendPendingStars(serverId: String) {
+        try {
+            pendingStars.flush(serverId)
+        } catch (_: RemoteException) {
+            // The sync meets the same trouble and reports it.
+        }
+    }
+
     /** Returns the `lastModified` to remember. */
     private suspend fun syncArtists(
         client: SubsonicClient,
@@ -100,10 +116,9 @@ internal class LibrarySynchronizer @Inject constructor(
         // answers an unchanged library with an empty index, which must not delete everything.
         val changed = full || (index.lastModified != known && artists.isNotEmpty())
         if (changed) {
-            val entities = artists.map { it.asEntity(serverId) }
-            val remoteIds = entities.mapTo(HashSet()) { it.id }
+            val remoteIds = artists.mapTo(HashSet()) { it.id }
             transactions.run {
-                artistDao.upsertAll(entities)
+                writer.writeArtists(serverId, artists)
                 artistDao.deleteByIds(serverId, artistDao.ids(serverId).filterNot { it in remoteIds })
             }
         }

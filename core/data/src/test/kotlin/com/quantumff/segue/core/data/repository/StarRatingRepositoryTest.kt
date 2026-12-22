@@ -9,9 +9,14 @@ import com.quantumff.segue.core.data.testing.SERVER_ID
 import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
+import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.network.SubsonicException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -25,6 +30,9 @@ import org.robolectric.RobolectricTestRunner
 class StarRatingRepositoryTest {
     private val db = inMemoryDatabase()
     private val server = FakeSubsonicClient()
+    private val clients = FakeClientProvider(server)
+    private val pendingStars = pendingStars(db, clients)
+    private val flushRequests = mutableListOf<String>()
     private val clock = FakeClock(now = 5_000)
 
     @Before
@@ -36,13 +44,20 @@ class StarRatingRepositoryTest {
     fun tearDown() = db.close()
 
     private fun TestScope.repository() = OptimisticStarRatingRepository(
-        clients = FakeClientProvider(server),
+        clients = clients,
         songDao = db.songDao(),
         albumDao = db.albumDao(),
         artistDao = db.artistDao(),
+        pendingStars = pendingStars,
+        scheduler = { flushRequests += it },
         clock = clock,
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )
+
+    /** The next call can't reach the server. */
+    private fun goOffline() {
+        server.nextWriteError = SubsonicException.Network(java.io.IOException("offline"))
+    }
 
     private suspend fun song() = db.songDao().observe(SERVER_ID, "al-s1").first()!!
 
@@ -55,13 +70,221 @@ class StarRatingRepositoryTest {
     }
 
     @Test
-    fun `a failed star is rolled back and reported`() = runTest {
-        server.nextWriteError = SubsonicException.Network(java.io.IOException("offline"))
+    fun `favoriting a favorite keeps its date and does not ask the server`() = runTest {
+        val repository = repository()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        clock.now = 9_000
+
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(server.starCalls).hasSize(1)
+    }
+
+    @Test
+    fun `favoriting while the server is unreachable keeps the favorite and reports no failure`() = runTest {
+        goOffline()
+
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(server.starCalls).isEmpty()
+        assertThat(flushRequests).containsExactly(SERVER_ID)
+    }
+
+    @Test
+    fun `unfavoriting while unreachable keeps the item unfavorited`() = runTest {
+        val repository = repository()
+        repository.setStarred(MediaKind.Album, "al", starred = true)
+        goOffline()
+
+        repository.setStarred(MediaKind.Album, "al", starred = false)
+
+        assertThat(db.albumDao().observe(SERVER_ID, "al").first()!!.starredAt).isNull()
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls.last()).isEqualTo("unstar songs=[] albums=[al] artists=[]")
+    }
+
+    @Test
+    fun `a waiting favorite is sent once, by a flush in a new process`() = runTest {
+        goOffline()
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        // Nothing but Room carries over.
+        pendingStars(db, clients).flush(SERVER_ID)
+        pendingStars(db, clients).flush(SERVER_ID)
+
+        assertThat(server.starCalls).containsExactly("star songs=[al-s1] albums=[] artists=[]")
+        assertThat(song().starredAt).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `a favorite stays waiting while the flush can't reach the server either`() = runTest {
+        goOffline()
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.Unreachable::class.java)
+        assertThat(song().starredAt).isEqualTo(5_000)
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).hasSize(1)
+    }
+
+    @Test
+    fun `favoriting then unfavoriting offline sends only the unfavorite`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = false)
+
+        pendingStars.flush(SERVER_ID)
+
+        assertThat(server.starCalls).containsExactly("unstar songs=[al-s1] albums=[] artists=[]")
+        assertThat(song().starredAt).isNull()
+    }
+
+    @Test
+    fun `an answered change replaces one still waiting`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        repository.setStarred(MediaKind.Song, "al-s1", starred = false)
+
+        pendingStars.flush(SERVER_ID)
+
+        assertThat(server.starCalls).containsExactly("unstar songs=[al-s1] albums=[] artists=[]")
+    }
+
+    @Test
+    fun `a favorite refused by the flush is dropped, the item goes back, and the rest are sent`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s2", starred = true)
+        server.nextWriteError = SubsonicException.NotFound("no such song")
+
+        pendingStars.flush(SERVER_ID)
+        pendingStars.flush(SERVER_ID)
+
+        assertThat(song().starredAt).isNull()
+        assertThat(server.starCalls).containsExactly("star songs=[al-s2] albums=[] artists=[]")
+    }
+
+    @Test
+    fun `waiting favorites are kept when the login is rejected, and sent after signing in again`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s2", starred = true)
+        server.nextWriteError = SubsonicException.WrongCredentials("wrong password")
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.AuthFailed::class.java)
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(server.starCalls).isEmpty()
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).containsExactly(
+            "star songs=[al-s1] albums=[] artists=[]",
+            "star songs=[al-s2] albums=[] artists=[]",
+        ).inOrder()
+    }
+
+    @Test
+    fun `offline changes that end refused go back to the state before the first of them`() = runTest {
+        val repository = repository()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        clock.now = 9_000
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = false)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        server.nextWriteError = SubsonicException.Generic("nope")
+
+        pendingStars.flush(SERVER_ID)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `a waiting favorite survives a library refresh, and goes back to what that brought if refused`() = runTest {
+        goOffline()
+        repository().setStarred(MediaKind.Album, "al", starred = false)
+        val starredElsewhere = networkAlbum("al").copy(starred = "2024-01-01T00:00:00Z")
+
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(starredElsewhere))
+        assertThat(db.albumDao().observe(SERVER_ID, "al").first()!!.starredAt).isNull()
+
+        server.nextWriteError = SubsonicException.Generic("nope")
+        pendingStars.flush(SERVER_ID)
+        assertThat(db.albumDao().observe(SERVER_ID, "al").first()!!.starredAt).isEqualTo(1_704_067_200_000)
+    }
+
+    @Test
+    fun `waiting favorites go to the account they were made on`() = runTest {
+        goOffline()
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        pendingStars.flush("other")
+        assertThat(server.starCalls).isEmpty()
+
+        db.serverDataDao().deleteServer(SERVER_ID)
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).isEmpty()
+    }
+
+    @Test
+    fun `a favorite whose caller goes away while it is sent still reaches the server`() = runTest {
+        val repository = repository()
+        val answer = CompletableDeferred<Unit>()
+        server.onStar = { answer.await() }
+        val call = launch { repository.setStarred(MediaKind.Song, "al-s1", starred = true) }
+        server.starStarted.receive()
+
+        call.cancelAndJoin()
+        server.onStar = null
+
+        assertThat(flushRequests).containsExactly(SERVER_ID)
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).containsExactly("star songs=[al-s1] albums=[] artists=[]")
+    }
+
+    @Test
+    fun `a change made while an earlier one is sent goes out after it, and goes back to it if refused`() = runTest {
+        val repository = repository()
+        val answer = CompletableDeferred<Unit>()
+        server.onStar = { answer.await() }
+        val first = launch { repository.setStarred(MediaKind.Song, "al-s1", starred = true) }
+        server.starStarted.receive()
+        val second = async { runCatching { repository.setStarred(MediaKind.Song, "al-s1", starred = false) } }
+        db.songDao().observe(SERVER_ID, "al-s1").first { it?.starredAt == null }
+        server.onStar = null
+        server.unstarError = SubsonicException.Generic("nope")
+
+        answer.complete(Unit)
+        first.join()
+
+        assertThat(second.await().exceptionOrNull()).isInstanceOf(RemoteException.ServerError::class.java)
+        assertThat(server.starCalls).containsExactly("star songs=[al-s1] albums=[] artists=[]")
+        assertThat(song().starredAt).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `a refused favorite is rolled back and reported`() = runTest {
+        server.nextWriteError = SubsonicException.Generic("nope")
 
         val error = runCatching { repository().setStarred(MediaKind.Song, "al-s1", starred = true) }.exceptionOrNull()
 
-        assertThat(error).isInstanceOf(RemoteException.Unreachable::class.java)
+        assertThat(error).isInstanceOf(RemoteException.ServerError::class.java)
         assertThat(song().starredAt).isNull()
+        assertThat(flushRequests).isEmpty()
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).isEmpty()
     }
 
     @Test

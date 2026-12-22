@@ -2,7 +2,6 @@ package com.quantumff.segue.core.data.repository
 
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
-import com.quantumff.segue.core.data.model.asEntity
 import com.quantumff.segue.core.data.remote
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.session.requireActiveServerId
@@ -99,9 +98,7 @@ internal class SubsonicPlayQueueRemoteRepository @Inject constructor(
         changed: String?,
         changedBy: String?,
     ): RemotePlayQueue {
-        val songEntries = entries.filterNot { it.isDir }
-        writer.writeSongs(serverId, songEntries)
-        val songs = songEntries.map { it.asEntity(serverId).asExternalModel() }
+        val songs = writer.writeSongs(serverId, entries).map { it.asExternalModel() }
         return RemotePlayQueue(
             songs = songs.toImmutableList(),
             currentIndex = currentIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)),

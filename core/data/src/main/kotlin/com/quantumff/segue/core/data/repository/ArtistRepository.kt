@@ -140,11 +140,11 @@ internal class OfflineFirstArtistRepository @Inject constructor(
     override val starredArtists: Flow<ImmutableList<Artist>> =
         clients.listForActiveServer(artistDao::observeStarred, ArtistEntity::asExternalModel)
 
-    override suspend fun refreshArtist(id: String) = withContext(ioDispatcher) {
+    override suspend fun refreshArtist(id: String): Unit = withContext(ioDispatcher) {
         val serverId = clients.requireActiveServerId()
         val artist = remote { clients.client(serverId).getArtist(id) }
         transactions.run {
-            artistDao.upsertAll(listOf(artist.asEntity(serverId)))
+            writer.writeArtists(serverId, listOf(artist))
             writer.writeAlbumSummaries(serverId, artist.album)
         }
     }
@@ -174,10 +174,8 @@ internal class OfflineFirstArtistRepository @Inject constructor(
         )
     }
 
-    private suspend fun storeAndMap(serverId: String, songs: List<NetworkChild>): ImmutableList<Song> {
-        writer.writeSongs(serverId, songs)
-        return songs.filterNot { it.isDir }.map { it.asEntity(serverId).asExternalModel() }.toImmutableList()
-    }
+    private suspend fun storeAndMap(serverId: String, songs: List<NetworkChild>): ImmutableList<Song> =
+        writer.writeSongs(serverId, songs).map { it.asExternalModel() }.toImmutableList()
 
     private fun emptySongs(): ImmutableList<Song> = emptyList<Song>().toImmutableList()
 }

@@ -2,11 +2,9 @@ package com.quantumff.segue.core.data.repository
 
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
-import com.quantumff.segue.core.data.model.asEntity
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.database.FtsQuery
-import com.quantumff.segue.core.database.dao.ArtistDao
 import com.quantumff.segue.core.database.dao.PlaylistDao
 import com.quantumff.segue.core.database.dao.SearchDao
 import com.quantumff.segue.core.database.model.asExternalModel
@@ -37,7 +35,6 @@ internal class OfflineFirstSearchRepository @Inject constructor(
     private val clients: SubsonicClientProvider,
     private val searchDao: SearchDao,
     private val writer: LibraryWriter,
-    private val artistDao: ArtistDao,
     private val playlistDao: PlaylistDao,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SearchRepository {
@@ -57,8 +54,7 @@ internal class OfflineFirstSearchRepository @Inject constructor(
         } catch (_: SubsonicException) {
             return@flow
         }
-        store(serverId, remote)
-        emit(merge(serverId, remote, local))
+        emit(storeAndMerge(serverId, remote, local))
     }.flowOn(ioDispatcher)
 
     override fun searchLocal(query: String): Flow<SearchResult> = flow {
@@ -75,24 +71,19 @@ internal class OfflineFirstSearchRepository @Inject constructor(
         playlists = playlistDao.search(serverId, query, PLAYLIST_LIMIT).map { it.asExternalModel() }.toImmutableList(),
     )
 
-    private suspend fun store(serverId: String, remote: NetworkSearchResult3) {
-        artistDao.upsertAll(remote.artist.map { it.asEntity(serverId) })
-        writer.writeAlbumSummaries(serverId, remote.album)
-        writer.writeSongs(serverId, remote.song)
-    }
-
-    /** Server results first, in the server's relevance order, then local-only matches. */
-    private fun merge(serverId: String, remote: NetworkSearchResult3, local: SearchResult) = SearchResult(
-        artists = (remote.artist.map { it.asEntity(serverId).asExternalModel() } + local.artists)
-            .distinctBy { it.id }.toImmutableList(),
-        albums = (remote.album.map { it.asEntity(serverId).asExternalModel() } + local.albums)
-            .distinctBy { it.id }.toImmutableList(),
-        songs = (remote.song.filterNot { it.isDir }.map { it.asEntity(serverId).asExternalModel() } + local.songs)
-            .distinctBy { it.id }.toImmutableList(),
-        includesServerResults = true,
-        // search3 has no playlists: they are always the local matches.
-        playlists = local.playlists,
-    )
+    /** Stores the server results and puts them first, in its relevance order, then local-only matches. */
+    private suspend fun storeAndMerge(serverId: String, remote: NetworkSearchResult3, local: SearchResult) =
+        SearchResult(
+            artists = (writer.writeArtists(serverId, remote.artist).map { it.asExternalModel() } + local.artists)
+                .distinctBy { it.id }.toImmutableList(),
+            albums = (writer.writeAlbumSummaries(serverId, remote.album).map { it.asExternalModel() } + local.albums)
+                .distinctBy { it.id }.toImmutableList(),
+            songs = (writer.writeSongs(serverId, remote.song).map { it.asExternalModel() } + local.songs)
+                .distinctBy { it.id }.toImmutableList(),
+            includesServerResults = true,
+            // search3 has no playlists: they are always the local matches.
+            playlists = local.playlists,
+        )
 
     private companion object {
         const val ARTIST_LIMIT = 20

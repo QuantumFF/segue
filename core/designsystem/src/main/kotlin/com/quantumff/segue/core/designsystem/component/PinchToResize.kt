@@ -13,24 +13,25 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import com.quantumff.segue.core.designsystem.R
 
 /**
- * Pinch to zoom a grid's card size (DESIGN.md §4.2). Each two-finger event goes to [onPinch]: the
- * fingers' centroid, how far it moved and how far they spread since the last event (below 1 when
- * they close). It returns whether the grid's column count changed, which ticks a haptic.
- * [onPinchEnd] follows once the fingers lift.
+ * Pinch to resize what a list or grid shows: the Library's cards (DESIGN.md §4.2) or the lyrics'
+ * text (§4.7). Each two-finger event goes to [onPinch]: the fingers' centroid, how far it moved and
+ * how far they spread since the last event (below 1 when they close). It returns whether the size
+ * changed by a step, such as a grid's column count, which ticks a haptic. [onPinchEnd] follows once
+ * the fingers lift.
  *
  * Two-finger events are consumed so the list under it does not scroll; one finger passes through.
- * Accessibility services get a step either way, [onGrow] and [onShrink], as custom actions; each
- * returns whether the size changed.
+ * Accessibility services get a step either way, [onGrow] and [onShrink], as custom actions named
+ * [growLabel] and [shrinkLabel]; each returns whether the size changed.
  */
 @Composable
 fun Modifier.pinchToResize(
+    growLabel: String,
+    shrinkLabel: String,
     onPinch: (centroid: Offset, pan: Offset, zoom: Float) -> Boolean,
     onPinchEnd: () -> Unit,
     onGrow: () -> Boolean,
@@ -41,8 +42,6 @@ fun Modifier.pinchToResize(
     val latestOnPinchEnd by rememberUpdatedState(onPinchEnd)
     val latestOnGrow by rememberUpdatedState(onGrow)
     val latestOnShrink by rememberUpdatedState(onShrink)
-    val growLabel = stringResource(R.string.ds_grid_larger)
-    val shrinkLabel = stringResource(R.string.ds_grid_smaller)
     return this
         .semantics {
             customActions = listOf(
@@ -53,7 +52,7 @@ fun Modifier.pinchToResize(
         .pointerInput(Unit) {
             awaitEachGesture {
                 var pinching = false
-                // Ends the pinch even when the gesture is cancelled, so the grid never stays zoomed.
+                // Ends the pinch even when the gesture is cancelled, so nothing stays zoomed.
                 try {
                     do {
                         // The initial pass, so two fingers never reach the list's scroll.

@@ -62,8 +62,10 @@ import com.quantumff.segue.core.data.session.AccountClientProvider
 import com.quantumff.segue.core.data.session.ServerCallFactory
 import com.quantumff.segue.core.data.session.SubsonicClientCreator
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
+import com.quantumff.segue.core.data.sync.PendingStarScheduler
 import com.quantumff.segue.core.data.sync.ScrobbleScheduler
 import com.quantumff.segue.core.data.sync.SyncScheduler
+import com.quantumff.segue.core.data.sync.WorkManagerPendingStarScheduler
 import com.quantumff.segue.core.data.sync.WorkManagerScrobbleScheduler
 import com.quantumff.segue.core.data.sync.WorkManagerSyncScheduler
 import com.quantumff.segue.core.data.util.Clock
@@ -138,6 +140,9 @@ internal interface DataModule {
 
     @Binds
     fun scrobbleScheduler(impl: WorkManagerScrobbleScheduler): ScrobbleScheduler
+
+    @Binds
+    fun pendingStarScheduler(impl: WorkManagerPendingStarScheduler): PendingStarScheduler
 
     @Binds
     fun coverArtUrlResolver(impl: ActiveServerCoverArtUrlResolver): CoverArtUrlResolver

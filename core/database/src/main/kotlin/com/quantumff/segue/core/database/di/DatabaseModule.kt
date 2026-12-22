@@ -13,6 +13,7 @@ import com.quantumff.segue.core.database.dao.BrowseDao
 import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.GenreDao
 import com.quantumff.segue.core.database.dao.LyricsDao
+import com.quantumff.segue.core.database.dao.PendingStarDao
 import com.quantumff.segue.core.database.dao.PlaylistDao
 import com.quantumff.segue.core.database.dao.QueueDao
 import com.quantumff.segue.core.database.dao.ScrobbleDao
@@ -62,6 +63,9 @@ object DatabaseModule {
 
     @Provides
     fun scrobbleDao(db: SegueDatabase): ScrobbleDao = db.scrobbleDao()
+
+    @Provides
+    fun pendingStarDao(db: SegueDatabase): PendingStarDao = db.pendingStarDao()
 
     @Provides
     fun downloadDao(db: SegueDatabase): DownloadDao = db.downloadDao()

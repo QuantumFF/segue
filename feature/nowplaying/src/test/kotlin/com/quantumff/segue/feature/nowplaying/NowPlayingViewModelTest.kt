@@ -1,20 +1,28 @@
 package com.quantumff.segue.feature.nowplaying
 
 import android.content.Context
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.LyricsRepository
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.data.repository.SongFileInfoRepository
+import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Lyrics
+import com.quantumff.segue.core.model.LyricsSize
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.playback.PlaybackController
+import com.quantumff.segue.core.playback.media.isStarred
+import com.quantumff.segue.core.playback.media.toMediaItem
+import com.quantumff.segue.core.playback.service.FavoriteToggle
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
@@ -23,8 +31,10 @@ import com.quantumff.segue.core.testing.play.RecordingPlayIntents
 import com.quantumff.segue.core.testing.repository.FakeArtistRepository
 import com.quantumff.segue.core.testing.repository.FakeLibraryRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
+import com.quantumff.segue.core.testing.repository.FakeStarRatingRepository
 import com.quantumff.segue.core.testing.repository.FakeUserPreferencesRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
+import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +53,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Now Playing's speed: the ⋮ menu's Speed sheet stores the chosen preset, and the playback service
- * applies it. The real [PlaybackController] is never connected: these tests send it no commands.
+ * applies it. And its double-tap favorite, through the service's own [FavoriteToggle], and the lyrics' text size, which is
+ * stored too. The real [PlaybackController] is never connected: these tests send it no commands.
  */
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingViewModelTest {
@@ -55,6 +67,23 @@ class NowPlayingViewModelTest {
     private val library = FakeLibraryRepository()
     private val playlists = FakePlaylistRepository()
 
+    private val snackbars = Snackbars()
+    private val starRatings = FakeStarRatingRepository()
+
+    /** The playback service's player, on "s1"; [player] shows its hearts. */
+    private val exo = ExoPlayer.Builder(ApplicationProvider.getApplicationContext<Context>()).build()
+        .apply { setMediaItem(TestData.song("s1").toMediaItem()) }
+
+    private val favoriteToggle = CoroutineScope(mainDispatcherRule.testDispatcher).let { scope ->
+        FavoriteToggle(exo, starRatings, snackbars, callScope = scope, playerScope = scope) {
+            val starred = checkNotNull(exo.currentMediaItem).isStarred
+            player.state.update { it.copy(currentItem = it.currentItem?.copy(isStarred = starred)) }
+        }
+    }
+
+    @After
+    fun tearDown() = exo.release()
+
     private val viewModel by lazy {
         NowPlayingViewModel(
             player = player,
@@ -64,13 +93,14 @@ class NowPlayingViewModelTest {
                 artists,
                 mainDispatcherRule.testDispatcher,
             ),
+            favorites = favoriteToggle::favorite,
             library = library,
             lyricsRepository = NoLyrics,
             artists = artists,
             fileInfo = NoFileInfo,
             playIntents = RecordingPlayIntents(),
             playlists = playlists,
-            snackbars = Snackbars(),
+            snackbars = snackbars,
             offlineView = offlineLibraryView(artists = artists, library = library, playlists = playlists),
             preferences = preferences,
         )
@@ -139,6 +169,67 @@ class NowPlayingViewModelTest {
         backgroundScope.launchCollecting(viewModel.uiState)
 
         assertThat(viewModel.uiState.value.moreBadge).isTrue()
+    }
+
+    @Test
+    fun `favorite current stars an unstarred song`() = runTest {
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.favoriteCurrent()
+
+        assertThat(viewModel.uiState.value.track?.isStarred).isTrue()
+        assertThat(starRatings.starred[MediaKind.Song to "s1"]).isTrue()
+    }
+
+    @Test
+    fun `favorite current leaves a favorite starred`() = runTest {
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.favoriteCurrent()
+        viewModel.favoriteCurrent()
+
+        assertThat(viewModel.uiState.value.track?.isStarred).isTrue()
+        assertThat(starRatings.starred[MediaKind.Song to "s1"]).isTrue()
+    }
+
+    @Test
+    fun `favorite current reverts and says so when it can't be saved`() = runTest {
+        starRatings.error = RemoteException.Unreachable(IOException("offline"))
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.favoriteCurrent()
+
+        assertThat(viewModel.uiState.value.track?.isStarred).isFalse()
+        val message = checkNotNull(snackbars.current.value)
+        assertThat(message.text.resolve(ApplicationProvider.getApplicationContext<Context>().resources))
+            .isEqualTo("Couldn't update favorites")
+        assertThat(message.duration).isEqualTo(SnackbarMessage.Duration.Short)
+    }
+
+    @Test
+    fun `the lyrics show at the stored size`() = runTest {
+        preferences.preferences.update { it.copy(lyricsSize = LyricsSize.Large) }
+        backgroundScope.launchCollecting(viewModel.lyricsSize)
+
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Large)
+    }
+
+    @Test
+    fun `stepping the lyrics size stores it, and stops at the largest and smallest`() = runTest {
+        backgroundScope.launchCollecting(viewModel.lyricsSize)
+
+        viewModel.stepLyricsSize(1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.Large)
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Large)
+
+        viewModel.stepLyricsSize(1)
+        viewModel.stepLyricsSize(1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.ExtraLarge)
+
+        viewModel.stepLyricsSize(-3)
+        viewModel.stepLyricsSize(-1)
+        assertThat(preferences.preferences.value.lyricsSize).isEqualTo(LyricsSize.Small)
+        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Small)
     }
 
     private fun CoroutineScope.launchCollecting(flow: Flow<*>) = launch(UnconfinedTestDispatcher()) { flow.collect {} }

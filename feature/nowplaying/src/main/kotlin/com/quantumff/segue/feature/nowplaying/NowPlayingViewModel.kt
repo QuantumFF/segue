@@ -20,11 +20,13 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.InstantMixSeed
+import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.model.currentSong
+import com.quantumff.segue.core.playback.FavoriteControls
 import com.quantumff.segue.core.playback.PlaybackController
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricSync
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
@@ -59,6 +61,7 @@ import kotlinx.coroutines.launch
 class NowPlayingViewModel @Inject constructor(
     private val player: PlayerStateSource,
     private val playback: PlaybackController,
+    private val favorites: FavoriteControls,
     private val library: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
     private val artists: ArtistRepository,
@@ -155,6 +158,12 @@ class NowPlayingViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), -1)
 
+    /** Text size of synced and unsynced lyrics; see [stepLyricsSize]. */
+    val lyricsSize: StateFlow<LyricsSize> = preferences.preferences
+        .map { it.lyricsSize }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), LyricsSize.Default)
+
     private val markedSong: Flow<CurrentSong?> = player.state.map { it.currentSong }.distinctUntilChanged()
 
     /** Songs similar to the current artist's, without the current song (see [shownWhile]). */
@@ -205,6 +214,11 @@ class NowPlayingViewModel @Inject constructor(
     fun cycleRepeatMode() = playback.setRepeatMode(uiState.value.repeatMode.next())
 
     fun toggleFavorite() = playback.toggleFavorite()
+
+    /** Favorites the song shown, on a double-tap of its art. Never unfavorites: that stays with [toggleFavorite]. */
+    fun favoriteCurrent() {
+        uiState.value.track?.let { favorites.favorite(it.songId) }
+    }
 
     /** Starts the sleep timer and confirms it, with Cancel; Cancel works after Now Playing collapses. */
     fun setSleepTimer(choice: SleepTimerChoice) {
@@ -282,6 +296,11 @@ class NowPlayingViewModel @Inject constructor(
             chosenSpeed.value = null
         }
         viewModelScope.launch { preferences.update { it.copy(playbackSpeed = speed) } }
+    }
+
+    /** Stores the lyrics' text size [steps] larger, or smaller when negative, within [LyricsSize]'s ends. */
+    fun stepLyricsSize(steps: Int) {
+        viewModelScope.launch { preferences.update { it.copy(lyricsSize = it.lyricsSize.stepped(steps)) } }
     }
 
     private fun loadLyrics(songId: String, offline: Boolean): Flow<LyricsUiState> = flow {
