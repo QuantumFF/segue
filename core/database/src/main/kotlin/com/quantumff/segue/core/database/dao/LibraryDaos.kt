@@ -45,11 +45,11 @@ private const val DOWNLOADED_ALBUM =
 /** [ALBUM_FILTER], keeping albums with a downloaded song if `:downloaded`, else albums without one. */
 private const val ALBUM_FILTER_BY_DOWNLOAD = "$ALBUM_FILTER AND ($DOWNLOADED_ALBUM) = :downloaded"
 
-// An album name sort's section index: how many albums there are per first character of the sort key.
+// A name sort's section index: how many rows of a table there are per first character of the sort key.
 // The key leads the list's order, so ordering by its first character gives the runs in list order.
-private const val ALBUM_NAME_INITIALS = "SELECT substr(sortName, 1, 1) AS keyStart, COUNT(*) AS count FROM albums"
-private const val ALBUM_ARTIST_INITIALS =
-    "SELECT substr(artistSortName, 1, 1) AS keyStart, COUNT(*) AS count FROM albums"
+private const val NAME_INITIALS = "SELECT substr(sortName, 1, 1) AS keyStart, COUNT(*) AS count"
+private const val ARTIST_NAME_INITIALS = "SELECT substr(artistSortName, 1, 1) AS keyStart, COUNT(*) AS count"
+private const val ALBUM_NAME_INITIALS = "SELECT substr(albumSortName, 1, 1) AS keyStart, COUNT(*) AS count"
 private const val BY_KEY_START = "GROUP BY keyStart ORDER BY keyStart"
 
 /**
@@ -122,6 +122,10 @@ abstract class ArtistDao {
     @Query("SELECT COUNT(*) FROM artists WHERE $STARRED_FILTER")
     abstract fun observeCount(serverId: String, starred: Boolean?): Flow<Int>
 
+    /** The runs of initials in [pagingSourceByName]'s list. */
+    @Query("$NAME_INITIALS FROM artists WHERE $STARRED_FILTER $BY_KEY_START")
+    abstract fun observeNameInitials(serverId: String, starred: Boolean?): Flow<List<InitialCount>>
+
     @Query("SELECT * FROM artists WHERE $ARTIST_FILTER_BY_DOWNLOAD $ARTISTS_BY_NAME")
     abstract fun downloadFilteredPagingSourceByName(
         serverId: String,
@@ -145,6 +149,13 @@ abstract class ArtistDao {
 
     @Query("SELECT COUNT(*) FROM artists WHERE $ARTIST_FILTER_BY_DOWNLOAD")
     abstract fun observeDownloadFilteredCount(serverId: String, starred: Boolean?, downloaded: Boolean): Flow<Int>
+
+    @Query("$NAME_INITIALS FROM artists WHERE $ARTIST_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    abstract fun observeDownloadFilteredNameInitials(
+        serverId: String,
+        starred: Boolean?,
+        downloaded: Boolean,
+    ): Flow<List<InitialCount>>
 
     @Query("SELECT * FROM artists WHERE serverId = :serverId ORDER BY sortName")
     abstract fun observeAll(serverId: String): Flow<List<ArtistEntity>>
@@ -214,7 +225,7 @@ abstract class AlbumDao {
     abstract fun observeCount(serverId: String, starred: Boolean?, genre: String?, year: Int?): Flow<Int>
 
     /** The runs of initials in [pagingSourceByName]'s list. */
-    @Query("$ALBUM_NAME_INITIALS WHERE $ALBUM_FILTER $BY_KEY_START")
+    @Query("$NAME_INITIALS FROM albums WHERE $ALBUM_FILTER $BY_KEY_START")
     abstract fun observeNameInitials(
         serverId: String,
         starred: Boolean?,
@@ -223,7 +234,7 @@ abstract class AlbumDao {
     ): Flow<List<InitialCount>>
 
     /** The runs of initials in [pagingSourceByArtist]'s list. */
-    @Query("$ALBUM_ARTIST_INITIALS WHERE $ALBUM_FILTER $BY_KEY_START")
+    @Query("$ARTIST_NAME_INITIALS FROM albums WHERE $ALBUM_FILTER $BY_KEY_START")
     abstract fun observeArtistInitials(
         serverId: String,
         starred: Boolean?,
@@ -278,7 +289,7 @@ abstract class AlbumDao {
         downloaded: Boolean,
     ): Flow<Int>
 
-    @Query("$ALBUM_NAME_INITIALS WHERE $ALBUM_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    @Query("$NAME_INITIALS FROM albums WHERE $ALBUM_FILTER_BY_DOWNLOAD $BY_KEY_START")
     abstract fun observeDownloadFilteredNameInitials(
         serverId: String,
         starred: Boolean?,
@@ -287,7 +298,7 @@ abstract class AlbumDao {
         downloaded: Boolean,
     ): Flow<List<InitialCount>>
 
-    @Query("$ALBUM_ARTIST_INITIALS WHERE $ALBUM_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    @Query("$ARTIST_NAME_INITIALS FROM albums WHERE $ALBUM_FILTER_BY_DOWNLOAD $BY_KEY_START")
     abstract fun observeDownloadFilteredArtistInitials(
         serverId: String,
         starred: Boolean?,
@@ -448,6 +459,18 @@ abstract class SongDao {
     @Query("SELECT COUNT(*) FROM songs WHERE $STARRED_FILTER")
     abstract fun observeCount(serverId: String, starred: Boolean?): Flow<Int>
 
+    /** The runs of initials in [pagingSourceByTitle]'s list. */
+    @Query("$NAME_INITIALS FROM songs WHERE $STARRED_FILTER $BY_KEY_START")
+    abstract fun observeTitleInitials(serverId: String, starred: Boolean?): Flow<List<InitialCount>>
+
+    /** The runs of initials in [pagingSourceByArtist]'s list. */
+    @Query("$ARTIST_NAME_INITIALS FROM songs WHERE $STARRED_FILTER $BY_KEY_START")
+    abstract fun observeArtistInitials(serverId: String, starred: Boolean?): Flow<List<InitialCount>>
+
+    /** The runs of initials in [pagingSourceByAlbum]'s list. */
+    @Query("$ALBUM_NAME_INITIALS FROM songs WHERE $STARRED_FILTER $BY_KEY_START")
+    abstract fun observeAlbumInitials(serverId: String, starred: Boolean?): Flow<List<InitialCount>>
+
     @Query("SELECT * FROM songs WHERE $SONG_FILTER_BY_DOWNLOAD $SONGS_BY_TITLE")
     abstract fun downloadFilteredPagingSourceByTitle(
         serverId: String,
@@ -492,6 +515,27 @@ abstract class SongDao {
 
     @Query("SELECT COUNT(*) FROM songs WHERE $SONG_FILTER_BY_DOWNLOAD")
     abstract fun observeDownloadFilteredCount(serverId: String, starred: Boolean?, downloaded: Boolean): Flow<Int>
+
+    @Query("$NAME_INITIALS FROM songs WHERE $SONG_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    abstract fun observeDownloadFilteredTitleInitials(
+        serverId: String,
+        starred: Boolean?,
+        downloaded: Boolean,
+    ): Flow<List<InitialCount>>
+
+    @Query("$ARTIST_NAME_INITIALS FROM songs WHERE $SONG_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    abstract fun observeDownloadFilteredArtistInitials(
+        serverId: String,
+        starred: Boolean?,
+        downloaded: Boolean,
+    ): Flow<List<InitialCount>>
+
+    @Query("$ALBUM_NAME_INITIALS FROM songs WHERE $SONG_FILTER_BY_DOWNLOAD $BY_KEY_START")
+    abstract fun observeDownloadFilteredAlbumInitials(
+        serverId: String,
+        starred: Boolean?,
+        downloaded: Boolean,
+    ): Flow<List<InitialCount>>
 
     @Query("SELECT * FROM songs WHERE serverId = :serverId AND genre = :genre ORDER BY sortName")
     abstract fun pagingSourceByGenre(serverId: String, genre: String): PagingSource<Int, SongEntity>

@@ -186,8 +186,10 @@ data class LibraryUiState(
     val albumCount: Int? = null,
     val artistCount: Int? = null,
     val songCount: Int? = null,
-    /** Where each initial starts in the Albums tab's list; null while it loads, and for sorts that aren't by name. */
+    // Where each initial starts in the tab's list; null while it loads, and for sorts that aren't by name.
     val albumSections: SectionIndex? = null,
+    val artistSections: SectionIndex? = null,
+    val songSections: SectionIndex? = null,
     /** Every song Shuffle all plays (offline, every downloaded song): the Songs filters don't apply. */
     val shuffleAllSongCount: Int? = null,
     val genres: ImmutableList<Genre> = persistentListOf(),
@@ -385,12 +387,20 @@ class LibraryViewModel @Inject constructor(
             albumRepository.albumSections(sort, filter).onStart { emit(null) }
         }.distinctUntilChanged()
 
+    private val artistSections: Flow<SectionIndex?> = combine(artistSort.filterNotNull(), artistFilter, ::Pair)
+        .flatMapLatest { (sort, filter) -> offlineView.artistSections(sort, filter) }
+        .distinctUntilChanged()
+
+    private val songSections: Flow<SectionIndex?> = combine(songSort.filterNotNull(), songFilter, ::Pair)
+        .flatMapLatest { (sort, filter) -> offlineView.songSections(sort, filter) }
+        .distinctUntilChanged()
+
     private val counts = combine(
         effectiveAlbumFilter.flatMapLatest { albumRepository.albumCount(it) },
         artistFilter.flatMapLatest { offlineView.artistCount(it) },
         songFilter.flatMapLatest { offlineView.songCount(it) },
         offlineView.songCount(SongFilter()),
-        albumSections,
+        combine(albumSections, artistSections, songSections, ::Sections),
     ) { albums, artists, songs, allSongs, sections -> Counts(albums, artists, songs, allSongs, sections) }
 
     private val downloads = combine(
@@ -447,7 +457,9 @@ class LibraryViewModel @Inject constructor(
             albumCount = counts.albums,
             artistCount = counts.artists,
             songCount = counts.songs,
-            albumSections = counts.albumSections,
+            albumSections = counts.sections.albums,
+            artistSections = counts.sections.artists,
+            songSections = counts.sections.songs,
             shuffleAllSongCount = counts.allSongs,
             genres = browse.genres,
             years = browse.years,
@@ -688,8 +700,10 @@ class LibraryViewModel @Inject constructor(
         val artists: Int,
         val songs: Int,
         val allSongs: Int,
-        val albumSections: SectionIndex?,
+        val sections: Sections,
     )
+
+    private data class Sections(val albums: SectionIndex?, val artists: SectionIndex?, val songs: SectionIndex?)
 
     private data class Downloads(
         val isOffline: Boolean,

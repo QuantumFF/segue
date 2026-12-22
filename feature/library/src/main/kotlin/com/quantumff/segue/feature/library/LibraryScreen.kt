@@ -68,6 +68,7 @@ import androidx.paging.compose.itemKey
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.AccountAction
 import com.quantumff.segue.core.designsystem.component.ArtistCard
+import com.quantumff.segue.core.designsystem.component.ArtistCardPlaceholder
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.FastScroller
@@ -742,16 +743,23 @@ private fun TabContent(
                 }
             }
 
-            state.artistViewMode == LibraryViewMode.Grid -> ArtistGrid(
-                artists,
-                gridPadding,
-                state.artistGridSize,
-                artistGridState,
-                picker,
-                onEvent,
-            )
+            state.artistViewMode == LibraryViewMode.Grid -> FastScroller(
+                sections = state.artistSections,
+                adapter = rememberFastScrollAdapter(artistGridState),
+                contentPadding = gridPadding,
+                state = scroller,
+            ) {
+                ArtistGrid(artists, gridPadding, state.artistGridSize, artistGridState, picker, onEvent)
+            }
 
-            else -> ArtistList(artists, listPadding, artistListState, onEvent, onMenu, state.pinnedArtists, picker)
+            else -> FastScroller(
+                sections = state.artistSections,
+                adapter = rememberFastScrollAdapter(artistListState),
+                contentPadding = listPadding,
+                state = scroller,
+            ) {
+                ArtistList(artists, listPadding, artistListState, onEvent, onMenu, state.pinnedArtists, picker)
+            }
         }
 
         LibraryTab.Songs -> when {
@@ -770,16 +778,23 @@ private fun TabContent(
                 }
             }
 
-            else -> SongList(
-                songs,
-                listPadding,
-                songListState,
-                onEvent,
-                onMenu,
-                state.songDownloads,
-                state.currentSong,
-                picker,
-            )
+            else -> FastScroller(
+                sections = state.songSections,
+                adapter = rememberFastScrollAdapter(songListState),
+                contentPadding = listPadding,
+                state = scroller,
+            ) {
+                SongList(
+                    songs,
+                    listPadding,
+                    songListState,
+                    onEvent,
+                    onMenu,
+                    state.songDownloads,
+                    state.currentSong,
+                    picker,
+                )
+            }
         }
 
         // The app's playlistsTab slot shows this tab.
@@ -906,7 +921,11 @@ private fun LazyGridScope.artistItems(
         key = artists.itemKey { it.id },
         contentType = artists.itemContentType { "artist" },
     ) { index ->
-        val artist = artists[index] ?: return@items
+        val artist = artists[index]
+        if (artist == null) {
+            ArtistCardPlaceholder(Modifier.reflow(zoom, index))
+            return@items
+        }
         ArtistCard(
             state = artist.toCardState(
                 pluralStringResource(

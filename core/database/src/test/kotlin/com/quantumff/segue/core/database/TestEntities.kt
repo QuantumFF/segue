@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.model.InitialCount
+import com.quantumff.segue.core.model.sectionIndex
 import com.quantumff.segue.core.model.sortKey
 
 fun inMemoryDatabase(): SegueDatabase =
@@ -47,3 +49,9 @@ fun song(
 
 /** This song with the artist and album sort keys the sync derives from its names. */
 fun SongEntity.withSortKeys() = copy(artistSortName = artist?.let(::sortKey), albumSortName = album?.let(::sortKey))
+
+/** The initial a section index with these counts gives every item, in list order. */
+fun List<InitialCount>.initials(): List<String> {
+    val index = sectionIndex(this)
+    return List(index.itemCount) { index.initialAt(it)!! }
+}

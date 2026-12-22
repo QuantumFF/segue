@@ -227,6 +227,69 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun artistNameSortHasASectionIndexOfTheShownArtistsAndOtherSortsNone() = runTest {
+        artists.artistsState.value = listOf(
+            TestData.artist("1", name = "Édith Piaf", starredAt = 1L),
+            TestData.artist("2", name = "2Pac"),
+            TestData.artist("3", name = "Beck"),
+        )
+        artists.downloadedArtistIds = setOf("3")
+        fun initials(state: LibraryUiState) = state.artistSections?.sections?.map { it.initial to it.startIndex }
+        viewModel.uiState.test {
+            viewModel.setArtistSort(ArtistSortOrder.Name)
+            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "B" to 1, "E" to 2).inOrder()
+
+            viewModel.cycleFavoritesFilter(LibraryTab.Artists)
+            assertThat(initials(expectMostRecentItem())).containsExactly("E" to 0)
+
+            viewModel.clearFilters(LibraryTab.Artists)
+            offlineMode.isOffline.value = true
+            assertThat(initials(expectMostRecentItem())).containsExactly("B" to 0)
+
+            (ArtistSortOrder.entries - ArtistSortOrder.Name).forEach { sort ->
+                viewModel.setArtistSort(sort)
+                assertThat(initials(expectMostRecentItem())).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun songNameSortsHaveASectionIndexOfTheShownSongsAndOtherSortsNone() = runTest {
+        val airbag = TestData.song(
+            "1",
+            title = "Airbag",
+            starredAt = 1L,
+        ).copy(artist = "Radiohead", album = "OK Computer")
+        val breathe = TestData.song("2", title = "Breathe").copy(artist = "Pink Floyd", album = "The Dark Side")
+        val untagged = TestData.song("3", title = "Zebra").copy(artist = null, album = null)
+        library.songsState.value = listOf(airbag, breathe, untagged)
+        library.downloadedSongsState.value = listOf(breathe)
+        fun initials(state: LibraryUiState) = state.songSections?.sections?.map { it.initial to it.startIndex }
+        viewModel.uiState.test {
+            viewModel.setSongSort(SongSortOrder.Title)
+            assertThat(initials(expectMostRecentItem())).containsExactly("A" to 0, "B" to 1, "Z" to 2).inOrder()
+
+            viewModel.setSongSort(SongSortOrder.Artist)
+            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "P" to 1, "R" to 2).inOrder()
+
+            viewModel.setSongSort(SongSortOrder.Album)
+            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "O" to 1, "T" to 2).inOrder()
+
+            viewModel.cycleFavoritesFilter(LibraryTab.Songs)
+            assertThat(initials(expectMostRecentItem())).containsExactly("O" to 0)
+
+            viewModel.clearFilters(LibraryTab.Songs)
+            offlineMode.isOffline.value = true
+            assertThat(initials(expectMostRecentItem())).containsExactly("T" to 0)
+
+            listOf(SongSortOrder.RecentlyAdded, SongSortOrder.Year, SongSortOrder.PlayCount).forEach { sort ->
+                viewModel.setSongSort(sort)
+                assertThat(initials(expectMostRecentItem())).isNull()
+            }
+        }
+    }
+
+    @Test
     fun offlineStatusShowsDownloadsOnlyWhileOffline() = runTest {
         viewModel.uiState.test {
             assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)

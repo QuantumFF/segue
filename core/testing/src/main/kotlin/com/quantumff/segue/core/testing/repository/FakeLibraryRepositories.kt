@@ -74,10 +74,7 @@ class FakeAlbumRepository : AlbumRepository {
             AlbumSortOrder.Artist -> Album::artist
             AlbumSortOrder.RecentlyAdded, AlbumSortOrder.Year -> return flowOf(null)
         }
-        return albumsState.map { all ->
-            val keys = all.filter { matches(filter, it) }.map { sortKey(name(it).orEmpty()) }.sorted()
-            sectionIndex(keys.map { InitialCount(it, count = 1) })
-        }
+        return albumsState.map { all -> sectionsOf(all.filter { matches(filter, it) }.map(name)) }
     }
 
     private fun matches(filter: AlbumFilter, album: Album) =
@@ -114,6 +111,10 @@ class FakeAlbumRepository : AlbumRepository {
     }
 }
 
+/** The section index of a list sorted by [names]. */
+private fun sectionsOf(names: List<String?>): SectionIndex =
+    sectionIndex(names.map { sortKey(it.orEmpty()) }.sorted().map { InitialCount(it, count = 1) })
+
 private fun AlbumFilter.matches(album: Album): Boolean = (starred == null || album.isStarred == starred) &&
     (genre == null || album.genre == genre) &&
     (year == null || album.year == year)
@@ -144,6 +145,14 @@ class FakeArtistRepository : ArtistRepository {
 
     override fun artistCount(filter: ArtistFilter): Flow<Int> = artistsState.map { all ->
         all.count { matches(filter, it) }
+    }
+
+    override fun artistSections(sort: ArtistSortOrder, filter: ArtistFilter): Flow<SectionIndex?> = when (sort) {
+        ArtistSortOrder.Name -> artistsState.map { all ->
+            sectionsOf(all.filter { matches(filter, it) }.map { it.name })
+        }
+
+        ArtistSortOrder.RecentlyAdded, ArtistSortOrder.AlbumCount -> flowOf(null)
     }
 
     private fun matches(filter: ArtistFilter, artist: Artist) =
@@ -204,6 +213,16 @@ class FakeLibraryRepository : LibraryRepository {
     }
 
     override fun songCount(filter: SongFilter): Flow<Int> = matching(filter).map { it.size }
+
+    override fun songSections(sort: SongSortOrder, filter: SongFilter): Flow<SectionIndex?> {
+        val name: (Song) -> String? = when (sort) {
+            SongSortOrder.Title -> Song::title
+            SongSortOrder.Artist -> Song::artist
+            SongSortOrder.Album -> Song::album
+            SongSortOrder.RecentlyAdded, SongSortOrder.Year, SongSortOrder.PlayCount -> return flowOf(null)
+        }
+        return matching(filter).map { sectionsOf(it.map(name)) }
+    }
 
     private fun matching(filter: SongFilter): Flow<List<Song>> =
         combine(songsState, downloadedSongsState) { all, downloaded ->

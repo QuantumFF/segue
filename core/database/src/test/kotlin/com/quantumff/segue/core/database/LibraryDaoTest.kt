@@ -15,7 +15,6 @@ import com.quantumff.segue.core.model.DiscTitle
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.InitialCount
 import com.quantumff.segue.core.model.nameInitial
-import com.quantumff.segue.core.model.sectionIndex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -289,12 +288,6 @@ class LibraryDaoTest {
             .containsExactly(InitialCount("a", 2))
         assertThat(dao.observeDownloadFilteredArtistInitials("s1", null, null, 2001, downloaded = false).first())
             .containsExactly(InitialCount("z", 1))
-    }
-
-    /** The initial of every item, in list order. */
-    private fun List<InitialCount>.initials(): List<String> {
-        val index = sectionIndex(this)
-        return List(index.itemCount) { index.initialAt(it)!! }
     }
 
     @Test

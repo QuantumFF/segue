@@ -11,17 +11,17 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AlbumSortOrder
-import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.GridSize
 import com.quantumff.segue.core.model.InitialCount
+import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.LibraryViewMode
-import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SyncProgress
 import com.quantumff.segue.core.model.sectionIndex
 import com.quantumff.segue.core.testing.data.TestData
@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The Albums tab's fast scroller, among the tab's other gestures (DESIGN.md §4.2). */
+/** The Library tabs' fast scrollers, among the tabs' other gestures (DESIGN.md §4.2). */
 @Config(qualifiers = "w411dp-h891dp-mdpi")
 @RunWith(RobolectricTestRunner::class)
 class LibraryFastScrollTest {
@@ -52,6 +52,8 @@ class LibraryFastScrollTest {
             syncProgress = SyncProgress.Succeeded,
         ),
     )
+    private val artistPages = flowOf(PagingData.from(ARTISTS))
+    private val songPages = flowOf(PagingData.from(SONGS))
     private val events = mutableListOf<LibraryEvent>()
 
     /** A test torn down before the thumb is gone stalls the next one's paging. */
@@ -187,6 +189,56 @@ class LibraryFastScrollTest {
         compose.onNodeWithText(albums[150].name).assertIsDisplayed()
     }
 
+    @Test
+    fun `dragging the thumb goes through the artist grid at any size and the artist list`() {
+        val index = sectionIndex(listOf(InitialCount("a", 200), InitialCount("b", 100)))
+        state = state.copy(tab = LibraryTab.Artists, artistCount = ARTISTS.size, artistSections = index)
+        show()
+        dragToMiddle()
+        compose.onNodeWithText(ARTISTS[150].name).assertIsDisplayed()
+
+        state = state.copy(artistGridSize = GridSize(2))
+        dragToMiddle()
+        compose.onNodeWithText(ARTISTS[150].name).assertIsDisplayed()
+
+        state = state.copy(artistViewMode = LibraryViewMode.List)
+        dragToMiddle()
+        compose.onNodeWithText(ARTISTS[150].name).assertIsDisplayed()
+    }
+
+    @Test
+    fun `dragging the thumb goes through the songs without swiping or playing one`() {
+        val index = sectionIndex(listOf(InitialCount("a", 200), InitialCount("b", 100)))
+        state = state.copy(tab = LibraryTab.Songs, songCount = SONGS.size, songSections = index)
+        show()
+        dragToMiddle()
+
+        compose.onNodeWithText(SONGS[150].title).assertIsDisplayed()
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `a tab whose sort has no section index has no thumb`() {
+        state = state.copy(tab = LibraryTab.Songs, songCount = SONGS.size, songSections = null)
+        show()
+        dragToMiddle()
+
+        compose.onNodeWithText(SONGS[150].title).assertDoesNotExist()
+    }
+
+    /** Drags the thumb from the top of the list to halfway. */
+    private fun dragToMiddle() {
+        compose.waitForIdle()
+        tabList().performScrollToIndex(0)
+        showThumb()
+        tabList().performTouchInput {
+            grabThumb()
+            dragTo(0.5f, bottomPadding = if (state.tab == LibraryTab.Albums) 72f else 0f)
+            up()
+        }
+        compose.waitForIdle()
+    }
+
     private fun tabList() = compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(LIBRARY_PAGER_TAG)))
 
     /** Scrolls down and back up, which leaves the thumb showing at the top of its track. */
@@ -207,9 +259,9 @@ class LibraryFastScrollTest {
     private fun TouchInjectionScope.grabThumb() = down(Offset(right - 20f, 30f))
 
     /** Moves the finger [fraction] of the thumb's way down the track; past the end for 1. */
-    private fun TouchInjectionScope.dragTo(fraction: Float) {
-        // The list's bottom padding: the floating buttons' 72.
-        val travel = height - 72f - 48f
+    private fun TouchInjectionScope.dragTo(fraction: Float, bottomPadding: Float = 72f) {
+        // By default the Albums tab's bottom padding: the floating buttons' 72.
+        val travel = height - bottomPadding - 48f
         moveTo(Offset(right - 20f, 30f + travel * fraction / 2))
         moveTo(Offset(right - 20f, 30f + travel * fraction + if (fraction == 1f) 40f else 0f))
     }
@@ -220,8 +272,8 @@ class LibraryFastScrollTest {
                 LibraryContent(
                     state = state,
                     albums = pages.collectAsLazyPagingItems(),
-                    artists = flowOf(PagingData.empty<Artist>()).collectAsLazyPagingItems(),
-                    songs = flowOf(PagingData.empty<Song>()).collectAsLazyPagingItems(),
+                    artists = artistPages.collectAsLazyPagingItems(),
+                    songs = songPages.collectAsLazyPagingItems(),
                     onEvent = { events += it },
                 )
             }
@@ -230,6 +282,8 @@ class LibraryFastScrollTest {
 
     private companion object {
         const val ALBUM_COUNT = 300
+        val ARTISTS = List(300) { TestData.artist(id = "%03d".format(it)) }
+        val SONGS = List(300) { TestData.song(id = "%03d".format(it)) }
         const val FADED_MILLIS = 2_000L
     }
 }
