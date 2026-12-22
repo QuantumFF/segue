@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.PinnedCertificate
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.net.URI
+import java.net.URISyntaxException
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +37,12 @@ enum class LoginError(val field: LoginField) {
     ServerNotFound(LoginField.Url),
     Unreachable(LoginField.Url),
     Tls(LoginField.Url),
+
+    /** The certificate can be reviewed and trusted. */
+    UntrustedCertificate(LoginField.Url),
+
+    /** Not the certificate trusted before. It can be reviewed and trusted too. */
+    CertificateChanged(LoginField.Url),
     NotSubsonic(LoginField.Url),
     ServerError(LoginField.Url),
     WrongCredentials(LoginField.Password),
@@ -59,6 +68,12 @@ data class LoginUiState(
     val failedAttempts: Int = 0,
     /** What the Advanced section is set to. */
     val advanced: AdvancedOptions = AdvancedOptions(),
+    /** The "Trust self-signed certificate" switch: the review opens by itself. */
+    val trustSelfSigned: Boolean = false,
+    /** The certificate the last attempt refused, if that is why it failed. */
+    val certificate: PinnedCertificate? = null,
+    /** The review sheet for [certificate] is open. */
+    val reviewingCertificate: Boolean = false,
 )
 
 @HiltViewModel
@@ -71,8 +86,15 @@ class LoginViewModel @Inject constructor(
         LoginUiState(
             canGoBack = canGoBack,
             advanced = AdvancedOptions(legacyAuth = savedStateHandle[KEY_LEGACY_AUTH] ?: false),
+            trustSelfSigned = savedStateHandle[KEY_TRUST_SELF_SIGNED] ?: false,
         ),
     )
+
+    /** What the last [connect] was given, to retry once its certificate is trusted. */
+    private var lastAttempt: Attempt? = null
+
+    /** The host the pinned certificate was trusted for. */
+    private var pinnedHost: String? = null
 
     val uiState: StateFlow<LoginUiState> = form.asStateFlow()
 
@@ -87,8 +109,21 @@ class LoginViewModel @Inject constructor(
             form.update { it.copy(error = error, errorDetail = null, failedAttempts = it.failedAttempts + 1) }
             return
         }
+        lastAttempt = Attempt(serverUrl, username, password)
+        // A certificate is trusted for one host, never for wherever the address points next.
+        if (hostOf(serverUrl) != pinnedHost) {
+            form.update { it.copy(advanced = it.advanced.copy(pinnedCertificate = null)) }
+        }
         val advanced = form.value.advanced
-        form.update { it.copy(step = LoginStep.Checking, error = null, errorDetail = null) }
+        form.update {
+            it.copy(
+                step = LoginStep.Checking,
+                error = null,
+                errorDetail = null,
+                certificate = null,
+                reviewingCertificate = false,
+            )
+        }
         viewModelScope.launch {
             try {
                 serverRepository.signIn(serverUrl, username, password, advanced = advanced)
@@ -96,7 +131,8 @@ class LoginViewModel @Inject constructor(
             } catch (e: IllegalArgumentException) {
                 fail(LoginError.InvalidUrl, detail = null)
             } catch (e: RemoteException) {
-                fail(e.toLoginError(advanced), detail = e.detail())
+                val certificate = (e as? RemoteException.UntrustedCertificate)?.certificate
+                fail(e.toLoginError(advanced), detail = e.detail(), certificate = certificate)
             }
         }
     }
@@ -108,26 +144,74 @@ class LoginViewModel @Inject constructor(
         clearError()
     }
 
-    /** The user edited a field: the old message no longer applies. */
-    fun clearError() {
-        if (form.value.error != null) form.update { it.copy(error = null, errorDetail = null) }
-    }
-
-    private fun fail(error: LoginError, detail: String?) {
+    fun setTrustSelfSigned(trust: Boolean) {
+        savedStateHandle[KEY_TRUST_SELF_SIGNED] = trust
         form.update {
-            it.copy(step = LoginStep.Form, error = error, errorDetail = detail, failedAttempts = it.failedAttempts + 1)
+            it.copy(trustSelfSigned = trust, reviewingCertificate = trust && it.certificate != null)
         }
     }
+
+    /** Opens the review sheet for the refused certificate. */
+    fun reviewCertificate() {
+        form.update { it.copy(reviewingCertificate = it.certificate != null) }
+    }
+
+    fun dismissCertificate() {
+        form.update { it.copy(reviewingCertificate = false) }
+    }
+
+    /** Pins the reviewed certificate and connects again. */
+    fun trustCertificate() {
+        val certificate = form.value.certificate ?: return
+        val attempt = lastAttempt ?: return
+        pinnedHost = hostOf(attempt.serverUrl)
+        form.update { it.copy(advanced = it.advanced.copy(pinnedCertificate = certificate)) }
+        connect(attempt.serverUrl, attempt.username, attempt.password)
+    }
+
+    /** The user edited a field: the old message no longer applies. */
+    fun clearError() {
+        if (form.value.error == null) return
+        form.update { it.copy(error = null, errorDetail = null, certificate = null, reviewingCertificate = false) }
+    }
+
+    private fun fail(error: LoginError, detail: String?, certificate: PinnedCertificate? = null) {
+        form.update {
+            it.copy(
+                step = LoginStep.Form,
+                error = error,
+                errorDetail = detail,
+                failedAttempts = it.failedAttempts + 1,
+                certificate = certificate,
+                reviewingCertificate = certificate != null && it.trustSelfSigned,
+            )
+        }
+    }
+
+    /** Not a data class: its `toString` would carry the password. */
+    private class Attempt(val serverUrl: String, val username: String, val password: String)
 
     companion object {
         /** Matches the `canGoBack` property of the login route. */
         const val KEY_CAN_GO_BACK = "canGoBack"
 
         private const val KEY_LEGACY_AUTH = "legacyAuth"
+        private const val KEY_TRUST_SELF_SIGNED = "trustSelfSigned"
     }
 }
 
 private const val HTTP_NOT_FOUND = 404
+
+/** The host and port of an address as typed, which may have no scheme. */
+private fun hostOf(address: String): String? {
+    val trimmed = address.trim()
+    val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+    return try {
+        URI(withScheme).rawAuthority?.substringAfter('@')?.lowercase()
+    } catch (_: URISyntaxException) {
+        null
+    }
+}
 
 internal fun RemoteException.toLoginError(advanced: AdvancedOptions): LoginError = when (this) {
     is RemoteException.AuthFailed -> when {
@@ -138,6 +222,9 @@ internal fun RemoteException.toLoginError(advanced: AdvancedOptions): LoginError
 
         else -> LoginError.TokenAuthUnsupported
     }
+
+    is RemoteException.UntrustedCertificate ->
+        if (pinnedCertificateChanged) LoginError.CertificateChanged else LoginError.UntrustedCertificate
 
     is RemoteException.Unreachable -> when {
         isTlsFailure -> LoginError.Tls

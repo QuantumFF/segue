@@ -7,3 +7,9 @@
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     <init>();
 }
+
+# Android's X509TrustManagerExtensions finds this method of the per-account trust manager by
+# reflection (OkHttp builds one for every client), so R8 must neither drop nor rename it.
+-keepclassmembers class com.quantumff.segue.core.network.AccountTrustManager {
+    public java.util.List checkServerTrusted(java.security.cert.X509Certificate[], java.lang.String, java.lang.String);
+}

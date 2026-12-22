@@ -32,6 +32,10 @@ class AdvancedOptionsEditorTest {
     private val reversible = "Your password is sent in a reversible form. HTTPS is strongly recommended."
     private val exposed = "This address uses http://, so anyone on the network can read your password."
 
+    private var trustSelfSigned by mutableStateOf(false)
+
+    private val trustSwitch get() = compose.onNode(isToggleable() and hasText("Trust self-signed certificate"))
+
     private val legacySwitch get() = compose.onNode(isToggleable() and hasText("Use legacy authentication"))
 
     @Test
@@ -63,10 +67,35 @@ class AdvancedOptionsEditorTest {
         compose.onNode(hasText(reversible), useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test
+    fun `the trust switch explains the flow and is not an option of the account`() {
+        setEditor()
+
+        trustSwitch.assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assert(
+                hasText(
+                    "If the server's certificate isn't trusted, Segue shows its fingerprint. " +
+                        "Check it, then trust that one certificate.",
+                ),
+            )
+            .performClick()
+
+        trustSwitch.assertIsOn()
+        assertThat(trustSelfSigned).isTrue()
+        assertThat(options).isEqualTo(AdvancedOptions())
+    }
+
     private fun setEditor() {
         compose.setContent {
             SegueTheme {
-                AdvancedOptionsEditor(options = options, onOptionsChange = { options = it }, serverAddress = address)
+                AdvancedOptionsEditor(
+                    options = options,
+                    onOptionsChange = { options = it },
+                    serverAddress = address,
+                    trustSelfSigned = trustSelfSigned,
+                    onTrustSelfSignedChange = { trustSelfSigned = it },
+                )
             }
         }
     }

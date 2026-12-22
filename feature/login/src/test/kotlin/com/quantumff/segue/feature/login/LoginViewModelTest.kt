@@ -5,11 +5,13 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.repository.FakeServerRepository
 import java.io.IOException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -182,6 +184,152 @@ class LoginViewModelTest {
         viewModel(canGoBack = true).uiState.test {
             assertThat(awaitItem().canGoBack).isTrue()
         }
+    }
+
+    @Test
+    fun anUntrustedCertificateShowsUnderTheAddressAndCanBeReviewed() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+
+        viewModel.connect("music.example.com", "demo", "demo")
+        advanceUntilIdle()
+
+        val failed = viewModel.uiState.value
+        assertThat(failed.error).isEqualTo(LoginError.UntrustedCertificate)
+        assertThat(failed.error?.field).isEqualTo(LoginField.Url)
+        assertThat(failed.certificate).isEqualTo(certificate)
+        assertThat(failed.reviewingCertificate).isFalse()
+
+        viewModel.reviewCertificate()
+
+        assertThat(viewModel.uiState.value.reviewingCertificate).isTrue()
+    }
+
+    @Test
+    fun withTrustSelfSignedOnTheReviewOpensByItself() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+        viewModel.setTrustSelfSigned(true)
+
+        viewModel.connect("music.example.com", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.reviewingCertificate).isTrue()
+    }
+
+    @Test
+    fun turningTrustSelfSignedOnReviewsTheCertificateThatJustFailed() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+        viewModel.connect("music.example.com", "demo", "demo")
+        advanceUntilIdle()
+
+        viewModel.setTrustSelfSigned(true)
+
+        assertThat(viewModel.uiState.value.reviewingCertificate).isTrue()
+        assertThat(viewModel.uiState.value.error).isEqualTo(LoginError.UntrustedCertificate)
+    }
+
+    @Test
+    fun acceptingPinsTheCertificateAndRetries() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+        viewModel.connect("music.example.com", "demo", "secret")
+        advanceUntilIdle()
+        viewModel.reviewCertificate()
+        servers.signInError = null
+
+        viewModel.trustCertificate()
+        advanceUntilIdle()
+
+        assertThat(servers.signIns.last()).isEqualTo(Triple("music.example.com", "demo", "secret"))
+        assertThat(servers.signInOptions.map { it.pinnedCertificate }).containsExactly(null, certificate).inOrder()
+        assertThat(viewModel.uiState.value.step).isEqualTo(LoginStep.Finished)
+        assertThat(viewModel.uiState.value.reviewingCertificate).isFalse()
+    }
+
+    @Test
+    fun dismissingTheReviewNeitherPinsNorRetries() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+        viewModel.connect("music.example.com", "demo", "demo")
+        advanceUntilIdle()
+        viewModel.reviewCertificate()
+
+        viewModel.dismissCertificate()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.reviewingCertificate).isFalse()
+        assertThat(state.advanced.pinnedCertificate).isNull()
+        // The error and its "Review certificate" stay.
+        assertThat(state.certificate).isEqualTo(certificate)
+        assertThat(servers.signIns).hasSize(1)
+    }
+
+    @Test
+    fun aPinIsKeptForItsHostWhateverElseChanges() = runTest {
+        val viewModel = viewModelThatTrusted("music.example.com")
+
+        viewModel.connect("https://Music.example.com/navidrome", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(servers.signInOptions.last().pinnedCertificate).isEqualTo(certificate)
+    }
+
+    @Test
+    fun changingTheHostDropsThePin() = runTest {
+        val viewModel = viewModelThatTrusted("music.example.com")
+
+        viewModel.connect("other.example.com", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(servers.signInOptions.last().pinnedCertificate).isNull()
+        assertThat(viewModel.uiState.value.advanced.pinnedCertificate).isNull()
+    }
+
+    @Test
+    fun aChangedCertificateHasItsOwnError() = assertErrorFor(
+        untrusted(changed = true),
+        LoginError.CertificateChanged,
+    ) { assertThat(it.certificate).isEqualTo(certificate) }
+
+    @Test
+    fun editingAFieldDropsTheRefusedCertificate() = runTest {
+        servers.signInError = untrusted()
+        val viewModel = viewModel()
+        viewModel.connect("music.example.com", "demo", "demo")
+        advanceUntilIdle()
+
+        viewModel.clearError()
+
+        assertThat(viewModel.uiState.value.certificate).isNull()
+    }
+
+    @Test
+    fun theTrustSwitchIsStillOnAfterTheProcessIsRecreated() {
+        val savedState = SavedStateHandle()
+        LoginViewModel(savedState, servers).setTrustSelfSigned(true)
+
+        assertThat(LoginViewModel(savedState, servers).uiState.value.trustSelfSigned).isTrue()
+    }
+
+    private val certificate = PinnedCertificate("key", "CN=music", "CN=music", 0, "whole")
+
+    private fun untrusted(changed: Boolean = false) =
+        RemoteException.UntrustedCertificate(certificate, changed, IOException(SSLHandshakeException("no")))
+
+    /** Signed in at [address] after trusting its certificate, and back on the form. */
+    private fun TestScope.viewModelThatTrusted(address: String): LoginViewModel {
+        val viewModel = viewModel()
+        servers.signInError = untrusted()
+        viewModel.connect(address, "demo", "demo")
+        advanceUntilIdle()
+        // The retry fails on the password, so the form is still there to edit.
+        servers.signInError = RemoteException.AuthFailed(IOException("40"))
+        viewModel.trustCertificate()
+        advanceUntilIdle()
+        return viewModel
     }
 
     private fun assertErrorFor(error: Throwable, expected: LoginError, extra: (LoginUiState) -> Unit = {}) = runTest {

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.PinnedCertificate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -135,6 +136,22 @@ class LoginSemanticsTest {
     }
 
     @Test
+    fun aRefusedCertificateOffersItsReviewWithoutTakingFocus() {
+        setLogin(
+            LoginUiState(
+                error = LoginError.UntrustedCertificate,
+                certificate = PinnedCertificate("key", "CN=music", "CN=music", 0, "whole"),
+                failedAttempts = 1,
+            ),
+        )
+
+        errorNode("Secure connection failed. The server's certificate is not trusted.")
+        compose.onNode(hasText("Review certificate") and hasClickAction()).assertExists()
+        // No focus, so no keyboard over the button.
+        compose.onNode(field("Server address")).assertIsNotFocused()
+    }
+
+    @Test
     fun formLabelsDontClipAtLargeFont() {
         setLogin(mutableStateOf(LoginUiState()), fontScale = 2f)
 
@@ -192,6 +209,8 @@ class LoginSemanticsTest {
             onConnectClick = {},
             onBackClick = {},
             onAdvancedChange = {},
+            onTrustSelfSignedChange = {},
+            onReviewCertificateClick = {},
         )
     }
 }

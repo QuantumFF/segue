@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.advanced.AdvancedOptionsEditor
+import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -106,8 +108,20 @@ fun LoginScreen(
         },
         onBackClick = onBackClick,
         onAdvancedChange = viewModel::setAdvancedOptions,
+        onTrustSelfSignedChange = viewModel::setTrustSelfSigned,
+        onReviewCertificateClick = viewModel::reviewCertificate,
         modifier = modifier,
     )
+
+    val certificate = uiState.certificate
+    if (certificate != null && uiState.reviewingCertificate) {
+        CertificateReviewSheet(
+            certificate = certificate,
+            changed = uiState.error == LoginError.CertificateChanged,
+            onTrustClick = viewModel::trustCertificate,
+            onDismissRequest = viewModel::dismissCertificate,
+        )
+    }
 }
 
 /** One centered column, max width 400, 24 padding. */
@@ -120,6 +134,8 @@ fun LoginScreen(
     onConnectClick: () -> Unit,
     onBackClick: () -> Unit,
     onAdvancedChange: (AdvancedOptions) -> Unit,
+    onTrustSelfSignedChange: (Boolean) -> Unit,
+    onReviewCertificateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -156,6 +172,8 @@ fun LoginScreen(
                 password = password,
                 onConnectClick = onConnectClick,
                 onAdvancedChange = onAdvancedChange,
+                onTrustSelfSignedChange = onTrustSelfSignedChange,
+                onReviewCertificateClick = onReviewCertificateClick,
             )
         }
         if (uiState.canGoBack && uiState.step == LoginStep.Form) {
@@ -180,6 +198,8 @@ private fun LoginForm(
     password: TextFieldState,
     onConnectClick: () -> Unit,
     onAdvancedChange: (AdvancedOptions) -> Unit,
+    onTrustSelfSignedChange: (Boolean) -> Unit,
+    onReviewCertificateClick: () -> Unit,
 ) {
     val checking = uiState.step == LoginStep.Checking
     val error = uiState.error
@@ -189,31 +209,40 @@ private fun LoginForm(
     // after the composition that re-enables the fields.
     val attempt = uiState.failedAttempts
     LaunchedEffect(error, checking, attempt) {
-        // The legacy authentication hint takes no focus: the keyboard would cover the switch.
-        if (error != null && error != LoginError.TokenAuthUnsupported && !checking) {
+        // The legacy authentication hint and the certificate errors take no focus: the keyboard
+        // would cover what they point at.
+        val takesNoFocus = error == LoginError.TokenAuthUnsupported || uiState.certificate != null
+        if (error != null && !takesNoFocus && !checking) {
             focus.getValue(error.field).requestFocus()
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(SegueSpacing.md)) {
-        OutlinedTextField(
-            state = serverUrl,
-            label = { Text(stringResource(R.string.feature_login_server_url)) },
-            placeholder = { Text(stringResource(R.string.feature_login_server_url_placeholder)) },
-            isError = error?.field == LoginField.Url,
-            supportingText = message?.takeIf { error?.field == LoginField.Url }?.let { { ErrorText(it, attempt) } },
-            enabled = !checking,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Next,
-                autoCorrectEnabled = false,
-            ),
-            shape = SegueShapes.sm,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focus.getValue(LoginField.Url))
-                .semantics { contentType = ServerUrlContentType },
-        )
+        Column {
+            OutlinedTextField(
+                state = serverUrl,
+                label = { Text(stringResource(R.string.feature_login_server_url)) },
+                placeholder = { Text(stringResource(R.string.feature_login_server_url_placeholder)) },
+                isError = error?.field == LoginField.Url,
+                supportingText = message?.takeIf { error?.field == LoginField.Url }?.let { { ErrorText(it, attempt) } },
+                enabled = !checking,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next,
+                    autoCorrectEnabled = false,
+                ),
+                shape = SegueShapes.sm,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focus.getValue(LoginField.Url))
+                    .semantics { contentType = ServerUrlContentType },
+            )
+            if (uiState.certificate != null) {
+                TextButton(onClick = onReviewCertificateClick) {
+                    Text(stringResource(R.string.feature_login_review_certificate))
+                }
+            }
+        }
         OutlinedTextField(
             state = username,
             label = { Text(stringResource(R.string.feature_login_username)) },
@@ -242,6 +271,8 @@ private fun LoginForm(
             options = uiState.advanced,
             onOptionsChange = onAdvancedChange,
             serverAddress = serverUrl.text.toString(),
+            trustSelfSigned = uiState.trustSelfSigned,
+            onTrustSelfSignedChange = onTrustSelfSignedChange,
             enabled = !checking,
         )
         Spacer(Modifier.height(SegueSpacing.xs))
@@ -274,6 +305,8 @@ private fun AdvancedSection(
     options: AdvancedOptions,
     onOptionsChange: (AdvancedOptions) -> Unit,
     serverAddress: String,
+    trustSelfSigned: Boolean,
+    onTrustSelfSignedChange: (Boolean) -> Unit,
     enabled: Boolean,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -307,6 +340,8 @@ private fun AdvancedSection(
                 options = options,
                 onOptionsChange = onOptionsChange,
                 serverAddress = serverAddress,
+                trustSelfSigned = trustSelfSigned,
+                onTrustSelfSignedChange = onTrustSelfSignedChange,
                 enabled = enabled,
             )
         }
@@ -370,7 +405,8 @@ private fun errorMessage(error: LoginError, detail: String?): String {
             LoginError.InvalidUrl -> R.string.feature_login_error_invalid_url
             LoginError.ServerNotFound -> R.string.feature_login_error_not_found
             LoginError.Unreachable -> R.string.feature_login_error_unreachable
-            LoginError.Tls -> R.string.feature_login_error_tls
+            LoginError.Tls, LoginError.UntrustedCertificate -> R.string.feature_login_error_tls
+            LoginError.CertificateChanged -> R.string.feature_login_error_certificate_changed
             LoginError.NotSubsonic -> R.string.feature_login_error_not_subsonic
             LoginError.ServerError -> R.string.feature_login_error_server
             LoginError.WrongCredentials -> R.string.feature_login_error_credentials
@@ -392,6 +428,8 @@ private fun LoginScreenPreview() {
             onConnectClick = {},
             onBackClick = {},
             onAdvancedChange = {},
+            onTrustSelfSignedChange = {},
+            onReviewCertificateClick = {},
         )
     }
 }

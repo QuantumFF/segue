@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.network
 
+import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.network.model.NetworkError
 import java.io.IOException
 
@@ -52,7 +53,18 @@ sealed class SubsonicException(message: String?, cause: Throwable? = null) : Exc
     /** A non-2xx response without a Subsonic error body, for example from a reverse proxy. */
     class Http(val httpCode: Int) : SubsonicException("HTTP $httpCode")
 
-    class Network(cause: IOException) : SubsonicException(cause.message, cause)
+    open class Network(cause: IOException) : SubsonicException(cause.message, cause)
+
+    /**
+     * The server's certificate was refused: the platform doesn't trust it, or it is for another
+     * name, and the account hasn't pinned its key. [certificate] describes the one presented.
+     * [pinnedCertificateChanged] means the account had pinned a different one.
+     */
+    class UntrustedCertificate(
+        val certificate: PinnedCertificate,
+        val pinnedCertificateChanged: Boolean,
+        cause: IOException,
+    ) : Network(cause)
 
     /** The body is not a Subsonic JSON response, for example a captive portal page. */
     class Malformed(cause: Throwable) : SubsonicException(cause.message, cause)
