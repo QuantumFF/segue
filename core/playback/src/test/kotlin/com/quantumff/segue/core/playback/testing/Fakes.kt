@@ -15,6 +15,7 @@ class FakePlayQueueRemoteRepository(private val clientName: String) : PlayQueueR
     var fetchError: Exception? = null
     var saveError: Exception? = null
     var fetchDelayMillis = 0L
+    var saveDelayMillis = 0L
     var fetches = 0
     val saves = mutableListOf<QueueState>()
 
@@ -26,6 +27,7 @@ class FakePlayQueueRemoteRepository(private val clientName: String) : PlayQueueR
     }
 
     override suspend fun save(songIds: List<String>, currentIndex: Int, positionMillis: Long) {
+        delay(saveDelayMillis)
         saveError?.let { throw it }
         saves += QueueState(songIds, currentIndex, positionMillis)
     }

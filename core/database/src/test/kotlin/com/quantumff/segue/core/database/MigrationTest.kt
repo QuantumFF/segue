@@ -264,15 +264,47 @@ class MigrationTest {
     }
 
     @Test
-    fun `9 to 10 keeps the favorites and adds an empty table for those waiting to be sent`() {
+    fun `9 to 10 keeps the library, fills the albums' artist sort key and forgets the last full sync`() {
         helper.createDatabase(DB_NAME, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO albums (serverId, id, name, sortName, artist, artists, songCount, durationSeconds, " +
+                    "isCompilation, discTitles, explicitStatus) VALUES " +
+                    "('s1', 'al', 'Kid A', 'kid a', 'Radiohead', '[]', 1, 1, 0, '[]', ''), " +
+                    "('s1', 'no', 'Untitled', 'untitled', NULL, '[]', 1, 1, 0, '[]', '')",
+            )
+            db.execSQL("INSERT INTO sync_metadata VALUES ('s1', 7, 100, 200)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 10, true, SegueMigrations.MIGRATION_9_10).use { db ->
+            db.query("SELECT name, artist, sortName, artistSortName FROM albums ORDER BY id").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Kid A")
+                assertThat(cursor.getString(1)).isEqualTo("Radiohead")
+                assertThat(cursor.getString(2)).isEqualTo("kid a")
+                // Filled right away, so the artist sort works before the resync.
+                assertThat(cursor.getString(3)).isEqualTo("radiohead")
+                assertThat(cursor.moveToNext()).isTrue()
+                assertThat(cursor.isNull(3)).isTrue()
+            }
+            // The resync folds the accents out of every sort key.
+            db.query("SELECT lastFullSyncAt, lastSyncAt FROM sync_metadata").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.isNull(0)).isTrue()
+                assertThat(cursor.getLong(1)).isEqualTo(200)
+            }
+        }
+    }
+
+    @Test
+    fun `10 to 11 keeps the favorites and adds an empty table for those waiting to be sent`() {
+        helper.createDatabase(DB_NAME, 10).use { db ->
             db.execSQL(
                 "INSERT INTO artists (serverId, id, name, sortName, albumCount, starredAt) " +
                     "VALUES ('s1', 'ar', 'A', 'a', 2, 5)",
             )
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 10, true, SegueMigrations.MIGRATION_9_10).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 11, true, SegueMigrations.MIGRATION_10_11).use { db ->
             db.query("SELECT starredAt FROM artists WHERE id = 'ar'").use { cursor ->
                 assertThat(cursor.moveToFirst()).isTrue()
                 assertThat(cursor.getLong(0)).isEqualTo(5)
@@ -285,6 +317,40 @@ class MigrationTest {
                 "INSERT INTO pending_stars (serverId, kind, itemId, starredAt, serverStarredAt) " +
                     "VALUES ('s1', 'Song', 'so', 7, NULL)",
             )
+        }
+    }
+
+    @Test
+    fun `9 to 11 fills the artist sort key, forgets the last full sync and adds the waiting favorites table`() {
+        helper.createDatabase(DB_NAME, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO albums (serverId, id, name, sortName, artist, artists, songCount, durationSeconds, " +
+                    "starredAt, isCompilation, discTitles, explicitStatus) " +
+                    "VALUES ('s1', 'al', 'Kid A', 'kid a', 'Radiohead', '[]', 1, 1, 5, 0, '[]', '')",
+            )
+            db.execSQL("INSERT INTO sync_metadata VALUES ('s1', 7, 100, 200)")
+        }
+
+        helper.runMigrationsAndValidate(
+            DB_NAME,
+            11,
+            true,
+            SegueMigrations.MIGRATION_9_10,
+            SegueMigrations.MIGRATION_10_11,
+        ).use { db ->
+            db.query("SELECT artistSortName, starredAt FROM albums WHERE id = 'al'").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("radiohead")
+                assertThat(cursor.getLong(1)).isEqualTo(5)
+            }
+            db.query("SELECT lastFullSyncAt FROM sync_metadata").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.isNull(0)).isTrue()
+            }
+            db.query("SELECT COUNT(*) FROM pending_stars").use { cursor ->
+                cursor.moveToFirst()
+                assertThat(cursor.getInt(0)).isEqualTo(0)
+            }
         }
     }
 

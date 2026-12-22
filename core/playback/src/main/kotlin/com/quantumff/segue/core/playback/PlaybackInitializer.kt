@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
  * App-wide playback wiring. Call [start] once from `Application.onCreate`.
  *
  * - App start and return to the foreground: check the server for a newer queue.
- * - App to the background: flush queue sync at once.
+ * - App to the background: flush queue sync at once, and end the Undo of "Stop and clear queue".
  * - Auto-adopted remote queues are handed to the player; newer queues found by play pressed
  *   outside the app are offered in a notification ([RemoteQueueNotifier]).
  * - Back online (connectivity callback or offline mode turned off): a queue save that failed
@@ -68,6 +68,7 @@ class PlaybackInitializer @Inject constructor(
 
                 override fun onStop(owner: LifecycleOwner) {
                     queueSync.flush(bridge.queueState())
+                    controller.endClearUndo()
                 }
             },
         )

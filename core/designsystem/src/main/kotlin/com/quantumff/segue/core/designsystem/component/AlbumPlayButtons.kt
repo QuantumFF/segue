@@ -162,6 +162,11 @@ class CollapseOnScrollState {
             return Offset.Zero
         }
     }
+
+    /** For a scroll to the top from code, which [connection] doesn't hear. */
+    fun expand() {
+        expanded = true
+    }
 }
 
 @Composable

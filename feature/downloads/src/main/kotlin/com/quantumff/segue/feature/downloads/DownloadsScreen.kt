@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -49,13 +50,19 @@ import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.MediaRow
+import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
+import com.quantumff.segue.core.designsystem.component.TabReselectEffect
+import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenReaderFocus
+import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -67,6 +74,8 @@ import com.quantumff.segue.core.model.StorageLimit
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** What the Downloads screen can do. Built once by the stateful wrappers. */
 @Immutable
@@ -96,16 +105,26 @@ fun DownloadsScreenRoute(
     DownloadsScreen(state = state, actions = actions, onBackClick = onBackClick, modifier = modifier)
 }
 
-/** Stateful Downloads content without a top bar, for the Library's Downloads tab. */
+/**
+ * Stateful Downloads content without a top bar, for the Library's Downloads tab. Each of
+ * [reselections] scrolls it to the top; see [DownloadsContent].
+ */
 @Composable
 fun DownloadsTab(
     onOpen: (PinKind, String) -> Unit,
     modifier: Modifier = Modifier,
+    reselections: Flow<Unit> = emptyFlow(),
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val actions = rememberDownloadsActions(viewModel, onOpen)
-    DownloadsContent(state = state, actions = actions, modifier = modifier, showRemoveAll = true)
+    DownloadsContent(
+        state = state,
+        actions = actions,
+        modifier = modifier,
+        showRemoveAll = true,
+        reselections = reselections,
+    )
 }
 
 @Composable
@@ -150,7 +169,8 @@ fun DownloadsScreen(
 
 /**
  * The storage bar and offline switch, then Downloading, Failed and Downloaded sections. With
- * [showRemoveAll] a "Remove all" row ends the list (the Library tab has no top bar for it).
+ * [showRemoveAll] a "Remove all" row ends the list (the Library tab has no top bar for it). Each of
+ * [reselections] scrolls the list to the top; without downloads it does nothing.
  */
 @Composable
 fun DownloadsContent(
@@ -158,13 +178,29 @@ fun DownloadsContent(
     actions: DownloadsActions,
     modifier: Modifier = Modifier,
     showRemoveAll: Boolean = false,
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
     var menuFor by remember { mutableStateOf<PinnedDownload?>(null) }
     var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
+    val listState = rememberLazyListState()
+    val storageFocus = rememberScreenReaderFocus()
+    if (!state.isLoading && !state.isEmpty) {
+        val reduceMotion = LocalReduceMotion.current
+        TabReselectEffect(reselections) {
+            listState.scrollToTop(reduceMotion)
+            storageFocus.request()
+        }
+    }
+    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = bottom)) {
         item(key = "storage", contentType = "storage") {
-            StorageBar(state.usedBytes, state.freeBytes, state.storageLimit, state.storageFraction)
+            StorageBar(
+                usedBytes = state.usedBytes,
+                freeBytes = state.freeBytes,
+                limit = state.storageLimit,
+                fraction = state.storageFraction,
+                focus = storageFocus,
+            )
         }
         if (state.limitReached) {
             item(key = "limit", contentType = "limit") { StorageLimitBanner(state.storageLimit) }
@@ -251,9 +287,18 @@ private fun LazyListScope.pinSection(
     items(pins, key = { "$key-${it.kind}-${it.id}" }, contentType = { "$key-row" }) { row(it) }
 }
 
-/** "3.2 GB used · limit 10 GB" (or "· 20 GB free" without a limit) over an 8-tall bar. */
+/**
+ * "3.2 GB used · limit 10 GB" (or "· 20 GB free" without a limit) over an 8-tall bar. [focus] moves
+ * a screen reader to the text.
+ */
 @Composable
-private fun StorageBar(usedBytes: Long, freeBytes: Long, limit: StorageLimit, fraction: Float) {
+private fun StorageBar(
+    usedBytes: Long,
+    freeBytes: Long,
+    limit: StorageLimit,
+    fraction: Float,
+    focus: ScreenReaderFocus,
+) {
     val context = LocalContext.current
     Column(
         modifier = Modifier
@@ -277,6 +322,7 @@ private fun StorageBar(usedBytes: Long, freeBytes: Long, limit: StorageLimit, fr
                     Formatter.formatShortFileSize(context, limitBytes),
                 )
             },
+            modifier = Modifier.screenReaderFocus(focus),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

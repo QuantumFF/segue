@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 10,
-    "identityHash": "3d8ccdce25d14d60a4ee6f838acddc6c",
+    "identityHash": "7e1969a9c5c179e3bd3712409084c902",
     "entities": [
       {
         "tableName": "artists",
@@ -124,7 +124,7 @@
       },
       {
         "tableName": "albums",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serverId` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `sortName` TEXT NOT NULL, `artist` TEXT, `artistId` TEXT, `artists` TEXT NOT NULL, `coverArtId` TEXT, `songCount` INTEGER NOT NULL, `durationSeconds` INTEGER NOT NULL, `year` INTEGER, `genre` TEXT, `createdAt` INTEGER, `starredAt` INTEGER, `userRating` INTEGER, `playCount` INTEGER, `playedAt` INTEGER, `isCompilation` INTEGER NOT NULL, `discTitles` TEXT NOT NULL, `musicBrainzId` TEXT, `explicitStatus` TEXT NOT NULL, `releaseTypes` TEXT NOT NULL DEFAULT '[]', PRIMARY KEY(`serverId`, `id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serverId` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `sortName` TEXT NOT NULL, `artist` TEXT, `artistId` TEXT, `artists` TEXT NOT NULL, `coverArtId` TEXT, `songCount` INTEGER NOT NULL, `durationSeconds` INTEGER NOT NULL, `year` INTEGER, `genre` TEXT, `createdAt` INTEGER, `starredAt` INTEGER, `userRating` INTEGER, `playCount` INTEGER, `playedAt` INTEGER, `isCompilation` INTEGER NOT NULL, `discTitles` TEXT NOT NULL, `musicBrainzId` TEXT, `explicitStatus` TEXT NOT NULL, `releaseTypes` TEXT NOT NULL DEFAULT '[]', `artistSortName` TEXT, PRIMARY KEY(`serverId`, `id`))",
         "fields": [
           {
             "fieldPath": "serverId",
@@ -247,6 +247,11 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "'[]'"
+          },
+          {
+            "fieldPath": "artistSortName",
+            "columnName": "artistSortName",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -266,6 +271,18 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_albums_serverId_sortName` ON `${TABLE_NAME}` (`serverId`, `sortName`)"
+          },
+          {
+            "name": "index_albums_serverId_artistSortName_year_sortName",
+            "unique": false,
+            "columnNames": [
+              "serverId",
+              "artistSortName",
+              "year",
+              "sortName"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_albums_serverId_artistSortName_year_sortName` ON `${TABLE_NAME}` (`serverId`, `artistSortName`, `year`, `sortName`)"
           },
           {
             "name": "index_albums_serverId_artistId_createdAt",
@@ -1175,65 +1192,6 @@
         ]
       },
       {
-        "tableName": "pending_stars",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `serverId` TEXT NOT NULL, `kind` TEXT NOT NULL, `itemId` TEXT NOT NULL, `starredAt` INTEGER, `serverStarredAt` INTEGER)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "serverId",
-            "columnName": "serverId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "kind",
-            "columnName": "kind",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "itemId",
-            "columnName": "itemId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "starredAt",
-            "columnName": "starredAt",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "serverStarredAt",
-            "columnName": "serverStarredAt",
-            "affinity": "INTEGER"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_pending_stars_serverId_kind_itemId",
-            "unique": true,
-            "columnNames": [
-              "serverId",
-              "kind",
-              "itemId"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_stars_serverId_kind_itemId` ON `${TABLE_NAME}` (`serverId`, `kind`, `itemId`)"
-          }
-        ]
-      },
-      {
         "tableName": "downloads",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serverId` TEXT NOT NULL, `songId` TEXT NOT NULL, `state` TEXT NOT NULL, `bytesDownloaded` INTEGER NOT NULL, `totalBytes` INTEGER, `filePath` TEXT, `failureReason` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`serverId`, `songId`))",
         "fields": [
@@ -1481,7 +1439,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3d8ccdce25d14d60a4ee6f838acddc6c')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7e1969a9c5c179e3bd3712409084c902')"
     ]
   }
 }

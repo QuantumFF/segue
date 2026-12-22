@@ -13,6 +13,7 @@ import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.Playlist
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongAvailability
 import com.quantumff.segue.core.model.SongFilter
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 /**
  * The library as browse screens may show it (DESIGN.md §1: offline is first-class). Online
@@ -91,6 +93,16 @@ class OfflineLibraryView @Inject constructor(
     fun artistCount(filter: ArtistFilter): Flow<Int> =
         isOffline.flatMapLatest { offline -> artistRepository.artistCount(shownFilter(filter, offline)) }
 
+    /**
+     * Where each initial starts in [artists], following offline mode the same way; null for a sort that
+     * isn't by name. Null first, and again when offline mode changes, so the old list's initials
+     * never show for the new one.
+     */
+    fun artistSections(sort: ArtistSortOrder, filter: ArtistFilter): Flow<SectionIndex?> =
+        isOffline.flatMapLatest { offline ->
+            artistRepository.artistSections(sort, shownFilter(filter, offline)).onStart { emit(null) }
+        }
+
     /** The Songs tab in [sort] order, narrowed by [filter]: offline only downloaded songs. */
     fun songs(sort: SongSortOrder, filter: SongFilter): Flow<PagingData<Song>> =
         isOffline.flatMapLatest { offline -> libraryRepository.songs(sort, shownFilter(filter, offline)) }
@@ -98,6 +110,16 @@ class OfflineLibraryView @Inject constructor(
     /** How many [songs] [filter] keeps, following offline mode the same way. */
     fun songCount(filter: SongFilter): Flow<Int> =
         isOffline.flatMapLatest { offline -> libraryRepository.songCount(shownFilter(filter, offline)) }
+
+    /**
+     * Where each initial starts in [songs], following offline mode the same way; null for a sort that
+     * isn't by name. Null first, and again when offline mode changes, so the old list's initials
+     * never show for the new one.
+     */
+    fun songSections(sort: SongSortOrder, filter: SongFilter): Flow<SectionIndex?> =
+        isOffline.flatMapLatest { offline ->
+            libraryRepository.songSections(sort, shownFilter(filter, offline)).onStart { emit(null) }
+        }
 
     /** Which track rows are enabled, with the downloads behind their badges. */
     val songAvailability: Flow<SongAvailability> = combine(isOffline, downloads.songDownloads, ::SongAvailability)

@@ -19,7 +19,9 @@ import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistInfo
 import com.quantumff.segue.core.model.ArtistSortOrder
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
+import com.quantumff.segue.core.model.sectionIndex
 import com.quantumff.segue.core.network.model.NetworkChild
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
@@ -27,6 +29,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -36,6 +39,9 @@ interface ArtistRepository {
 
     /** How many artists [filter] keeps. */
     fun artistCount(filter: ArtistFilter = ArtistFilter()): Flow<Int>
+
+    /** Where each initial starts in [artists] with the same [sort] and [filter]; null for a sort that isn't by name. */
+    fun artistSections(sort: ArtistSortOrder, filter: ArtistFilter = ArtistFilter()): Flow<SectionIndex?>
 
     fun artist(id: String): Flow<Artist?>
 
@@ -109,6 +115,20 @@ internal class OfflineFirstArtistRepository @Inject constructor(
             artistDao.observeCount(serverId, filter.starred)
         }
     }
+
+    override fun artistSections(sort: ArtistSortOrder, filter: ArtistFilter): Flow<SectionIndex?> =
+        clients.forActiveServer(null) { serverId ->
+            val downloaded = filter.downloaded
+            when (sort) {
+                ArtistSortOrder.Name -> if (downloaded != null) {
+                    artistDao.observeDownloadFilteredNameInitials(serverId, filter.starred, downloaded)
+                } else {
+                    artistDao.observeNameInitials(serverId, filter.starred)
+                }
+
+                ArtistSortOrder.RecentlyAdded, ArtistSortOrder.AlbumCount -> null
+            }?.map(::sectionIndex) ?: flowOf(null)
+        }
 
     override fun artist(id: String): Flow<Artist?> =
         clients.forActiveServer(null) { serverId -> artistDao.observe(serverId, id).map { it?.asExternalModel() } }

@@ -17,7 +17,9 @@ import kotlinx.coroutines.withContext
  * leaves the state dirty so the next event retries it. Nothing runs between events, so there is
  * no periodic write.
  *
- * Call [submit], [flush], [writeNow], and [markWritten] from one thread (the player's).
+ * [hold] stops all of that until [release]: no state is written or remembered in between.
+ *
+ * Call everything here from one thread (the player's).
  */
 class DebouncedQueueWriter(
     private val scope: CoroutineScope,
@@ -31,7 +33,31 @@ class DebouncedQueueWriter(
     @Volatile
     private var lastWritten: QueueState? = null
 
+    // Read again where a write starts: one may be waiting for the write before it.
+    @Volatile
+    private var held = false
+
+    /** The latest state submitted before the last [hold]. */
+    private var beforeHold: QueueState? = null
+
+    /** Whether the latest state submitted before the last [hold] is still unwritten. */
+    val owesFromBeforeHold: Boolean get() = beforeHold != null && beforeHold != lastWritten
+
+    /** Starts no write until [release], not even a pending one, and ignores [submit] and [flush]. */
+    fun hold() {
+        if (held) return
+        held = true
+        beforeHold = latest
+        pending?.cancel()
+        pending = null
+    }
+
+    fun release() {
+        held = false
+    }
+
     fun submit(state: QueueState) {
+        if (held) return
         latest = state
         pending?.cancel()
         pending = scope.launch {
@@ -42,6 +68,7 @@ class DebouncedQueueWriter(
 
     /** Writes [state], or the latest submitted state when null, now. */
     fun flush(state: QueueState?) {
+        if (held) return
         val target = state ?: latest ?: return
         latest = target
         pending?.cancel()
@@ -71,7 +98,7 @@ class DebouncedQueueWriter(
     // Once the quiet period is over, a newer event must not cancel a write that is in flight.
     private suspend fun writeIfChanged(state: QueueState) = withContext(NonCancellable) {
         mutex.withLock {
-            if (state == lastWritten) return@withLock
+            if (held || state == lastWritten) return@withLock
             val written = try {
                 write(state)
             } catch (e: CancellationException) {

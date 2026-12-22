@@ -31,9 +31,15 @@ internal fun <E : Any, M : Any> SubsonicClientProvider.pagedForActiveServer(
     source: (serverId: String) -> PagingSource<Int, E>,
     mapper: (E) -> M,
 ): Flow<PagingData<M>> = forActiveServer(PagingData.empty()) { serverId ->
-    Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = true)) { source(serverId) }
+    Pager(PagingConfig(PAGE_SIZE, enablePlaceholders = true, jumpThreshold = JUMP_THRESHOLD)) { source(serverId) }
         .flow
         .map { page -> page.map(mapper) }
 }
 
 private const val PAGE_SIZE = 60
+
+/**
+ * How far past the loaded items the list must get, as after a fast scroller drag, to load around
+ * that place at once instead of every page on the way.
+ */
+private const val JUMP_THRESHOLD = 3 * PAGE_SIZE

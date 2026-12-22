@@ -19,6 +19,11 @@ import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.feature.login.navigation.LoginRoute
 import com.quantumff.segue.feature.nowplaying.NowPlayingStart
 import com.quantumff.segue.navigation.TopLevelDestination
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 /** How the shell lays out navigation and the player (DESIGN.md §3). */
 enum class ShellLayout {
@@ -40,16 +45,27 @@ fun rememberSegueAppState(
     val currentTab = rememberSaveable { mutableStateOf(TopLevelDestination.Home) }
     val nowPlayingOpen = rememberSaveable { mutableStateOf(false) }
     val nowPlayingOpening = rememberSaveable { mutableIntStateOf(0) }
-    return remember(navController, shellLayout, currentTab, nowPlayingOpen, nowPlayingOpening) {
+    val arrivedAtSearch = rememberSaveable { mutableStateOf(false) }
+    // Outlives a layout change, so a root screen collecting it keeps hearing its tab.
+    val reselectedTabs = remember { reselectedTabsFlow() }
+    return remember(navController, shellLayout, currentTab, nowPlayingOpen, nowPlayingOpening, arrivedAtSearch) {
         SegueAppState(
             navController = navController,
             shellLayout = shellLayout,
             currentTabState = currentTab,
             nowPlayingOpenState = nowPlayingOpen,
             nowPlayingOpeningState = nowPlayingOpening,
+            arrivedAtSearchState = arrivedAtSearch,
+            reselectedTabs = reselectedTabs,
         )
     }
 }
+
+/** No replay, and the buffer lets a tap emit without suspending. */
+private fun reselectedTabsFlow() = MutableSharedFlow<TopLevelDestination>(
+    extraBufferCapacity = 1,
+    onBufferOverflow = BufferOverflow.DROP_OLDEST,
+)
 
 /**
  * Shell navigation state.
@@ -69,6 +85,8 @@ class SegueAppState(
     private val currentTabState: MutableState<TopLevelDestination>,
     private val nowPlayingOpenState: MutableState<Boolean>,
     private val nowPlayingOpeningState: MutableIntState,
+    private val arrivedAtSearchState: MutableState<Boolean>,
+    private val reselectedTabs: MutableSharedFlow<TopLevelDestination> = reselectedTabsFlow(),
 ) {
     val currentTab: TopLevelDestination by currentTabState
 
@@ -117,7 +135,22 @@ class SegueAppState(
     /** True at the root screen of [currentTab]. */
     fun isAtTabRoot(destination: NavDestination?): Boolean = destination?.hasRoute(currentTab.root) == true
 
+    /**
+     * Emits when [tab] is tapped while its root screen is already showing, for that screen to scroll
+     * to its top. A screen that starts collecting later doesn't get earlier taps.
+     */
+    fun reselections(tab: TopLevelDestination): Flow<Unit> = reselectedTabs.filter { it == tab }.map { }
+
+    /** A tap on [tab] in the navigation. Tapped at its root, the current tab reports to [reselections]. */
     fun navigateToTab(tab: TopLevelDestination) {
+        if (tab == currentTab && isAtTabRoot(navController.currentDestination)) {
+            reselectedTabs.tryEmit(tab)
+            return
+        }
+        switchToTab(tab)
+    }
+
+    private fun switchToTab(tab: TopLevelDestination) {
         isTabSwitch = true
         if (tab == currentTab) {
             // Re-selecting the current tab returns to its root.
@@ -136,11 +169,25 @@ class SegueAppState(
             launchSingleTop = true
             restoreState = true
         }
+        // The restored stack may show a screen above the root; coming back from that is no arrival.
+        arrivedAtSearchState.value = tab == TopLevelDestination.Search && isAtTabRoot(navController.currentDestination)
+    }
+
+    /**
+     * The user has just switched to the Search tab and landed on its root: Search focuses its field
+     * if the query is empty, then calls [clearSearchArrival]. Coming back to Search from a screen
+     * opened in it is not an arrival, nor is re-selecting the tab.
+     */
+    val arrivedAtSearch: Boolean by arrivedAtSearchState
+
+    /** Drops [arrivedAtSearch] once Search has acted on it. */
+    fun clearSearchArrival() {
+        arrivedAtSearchState.value = false
     }
 
     /** Switches to [tab] at its root, whatever its stack last showed: Home's "See all" on Playlists. */
     fun navigateToTabRoot(tab: TopLevelDestination) {
-        navigateToTab(tab)
+        switchToTab(tab)
         navController.popBackStack(tab.root, inclusive = false)
     }
 

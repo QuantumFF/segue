@@ -74,7 +74,7 @@ import com.quantumff.segue.core.database.util.Converters
         ServerCapabilitiesEntity::class,
         LyricsEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

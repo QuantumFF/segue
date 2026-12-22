@@ -164,8 +164,25 @@ object SegueMigrations {
         }
     }
 
-    /** 9 → 10: favorites made while the server can't be reached wait here until they are sent. */
+    /**
+     * 9 → 10: sort keys lose their accents, and albums keep one for their artist, with an index. The
+     * new key is only lowercased here, as the existing ones are; forgetting the last full sync makes
+     * the next sync refetch the library and fold them all.
+     */
     val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE albums ADD COLUMN `artistSortName` TEXT")
+            db.execSQL("UPDATE albums SET artistSortName = lower(artist)")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_albums_serverId_artistSortName_year_sortName` " +
+                    "ON `albums` (`serverId`, `artistSortName`, `year`, `sortName`)",
+            )
+            db.execSQL("UPDATE sync_metadata SET lastFullSyncAt = NULL")
+        }
+    }
+
+    /** 10 → 11: favorites made while the server can't be reached wait here until they are sent. */
+    val MIGRATION_10_11 = object : Migration(10, 11) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `pending_stars` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
@@ -189,5 +206,6 @@ object SegueMigrations {
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
+        MIGRATION_10_11,
     )
 }

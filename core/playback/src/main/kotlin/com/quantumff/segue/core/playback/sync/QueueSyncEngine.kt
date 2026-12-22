@@ -41,6 +41,9 @@ data class RemoteAdoption(val queue: RemotePlayQueue, val undo: QueueSnapshot?)
  *   restore it exactly, offline. An empty queue is saved and uploaded only through
  *   [onQueueCleared], because an empty player is also what the service looks like before it
  *   restores the snapshot.
+ * - **Undo of a clear**: "Stop and clear queue" ([holdClear]) uploads nothing until its Undo window
+ *   ends: with the empty queue ([settleClear]), with the queue that replaced it, or with nothing
+ *   new when it was undone ([markClearUndone]). The snapshot does not wait.
  * - **Download** happens in [checkRemote] (app start and foreground). A queue saved by another
  *   client that is newer than the last server change this device accounted for becomes
  *   [remoteOffer] for the banner, or, with auto adopt on, goes to [adoptions] with the local
@@ -96,8 +99,16 @@ class QueueSyncEngine @Inject constructor(
      */
     val adoptions: Flow<RemoteAdoption> = adoptionRequests.receiveAsFlow()
 
+    /** Where the Undo window of a "Stop and clear queue" is: [Clearing] until the queue is empty. */
+    private enum class ClearWindow { Closed, Clearing, Open }
+
+    /** On the player's thread. */
+    private var clearWindow = ClearWindow.Closed
+
     override fun onQueueEvent(@Suppress("UNUSED_PARAMETER") event: QueueEvent, state: QueueState) {
         if (state.songIds.isEmpty()) return
+        // Songs again after the clear: this queue ended the window, and is what gets uploaded.
+        if (clearWindow == ClearWindow.Open) closeClearWindow()
         snapshotWriter.submit(state)
         uploader.submit(state)
     }
@@ -105,12 +116,44 @@ class QueueSyncEngine @Inject constructor(
     /**
      * The user emptied a queue that had songs: clear the snapshot at once, so nothing on this device
      * (the empty widget's tap) still finds the old queue, and the server's saved queue after the
-     * quiet period.
+     * quiet period, or once the Undo window of [holdClear] ends.
      */
     override fun onQueueCleared() {
-        val cleared = QueueState(emptyList(), currentIndex = -1, positionMillis = 0)
-        snapshotWriter.flush(cleared)
-        uploader.submit(cleared)
+        if (clearWindow == ClearWindow.Clearing) clearWindow = ClearWindow.Open
+        snapshotWriter.flush(CLEARED)
+        uploader.submit(CLEARED)
+    }
+
+    /**
+     * "Stop and clear queue" is about to stop playback and clear the queue: uploads nothing, not
+     * even through [flush] or [onNetworkRestored], until the Undo window ends with [settleClear],
+     * [markClearUndone] or another queue. Call on the player's thread, as for those.
+     */
+    internal fun holdClear() {
+        clearWindow = ClearWindow.Clearing
+        uploader.hold()
+    }
+
+    /** The Undo window ended with the queue still cleared: uploads that now. Nothing if none is open. */
+    internal fun settleClear() {
+        if (clearWindow == ClearWindow.Closed) return
+        closeClearWindow()
+        uploader.flush(CLEARED)
+    }
+
+    /**
+     * The clear was undone, and the player holds [state] again: the snapshot saves it now, and the
+     * server has it already, unless a change from before the clear never got there.
+     */
+    internal fun markClearUndone(state: QueueState) {
+        closeClearWindow()
+        snapshotWriter.flush(state)
+        if (!uploader.owesFromBeforeHold) uploader.markWritten(state)
+    }
+
+    private fun closeClearWindow() {
+        clearWindow = ClearWindow.Closed
+        uploader.release()
     }
 
     /**
@@ -376,6 +419,8 @@ class QueueSyncEngine @Inject constructor(
 
     companion object {
         const val DEBOUNCE_MILLIS = 2_000L
+
+        private val CLEARED = QueueState(emptyList(), currentIndex = -1, positionMillis = 0)
 
         /** How long play pressed outside the app waits for the server's queue before playing on. */
         const val RESUME_CHECK_TIMEOUT_MILLIS = 2_000L

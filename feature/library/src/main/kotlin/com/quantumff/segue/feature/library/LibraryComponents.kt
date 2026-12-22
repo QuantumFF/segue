@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,7 +34,10 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.quantumff.segue.core.designsystem.component.AlbumCard
+import com.quantumff.segue.core.designsystem.component.AlbumCardPlaceholder
+import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.model.toCardState
@@ -78,6 +79,7 @@ internal fun PagedAlbumGrid(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(SegueSpacing.gutter),
     artDisplaySize: Dp = SegueSizes.albumGridCell,
     zoom: GridZoom? = null,
+    firstItemFocus: ScreenReaderFocus? = null,
 ) {
     LazyVerticalGrid(
         columns = columns,
@@ -95,7 +97,7 @@ internal fun PagedAlbumGrid(
             val album = albums[index]
             val placement = if (zoom == null) Modifier else Modifier.reflow(zoom, index)
             if (album == null) {
-                AlbumPlaceholder(placement)
+                AlbumCardPlaceholder(placement)
             } else {
                 val download = downloads[album.id]
                 AlbumCard(
@@ -105,24 +107,16 @@ internal fun PagedAlbumGrid(
                     artDisplaySize = artDisplaySize,
                     selected = album.id in selected,
                     onLongClickLabel = onAlbumLongClickLabel,
-                    modifier = placement,
+                    modifier = if (firstItemFocus == null) placement else placement.focusIfFirst(index, firstItemFocus),
                 )
             }
         }
     }
 }
 
-/** A not-yet-loaded grid cell: the card's art square on `surfaceContainerHigh`. */
-@Composable
-private fun AlbumPlaceholder(modifier: Modifier = Modifier) {
-    Spacer(
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(SegueShapes.md)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-    )
-}
+/** Marks the item at [index] as where [focus] moves a screen reader, if it's the first. */
+internal fun Modifier.focusIfFirst(index: Int, focus: ScreenReaderFocus): Modifier =
+    if (index == 0) screenReaderFocus(focus) else this
 
 /** A filter-row chip that opens a picker: label plus a chevron, styled like [com.quantumff.segue.core.designsystem.component.SegueFilterChip]. */
 @Composable

@@ -136,7 +136,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 | Expanded (≥ 840) | Permanent sidebar, 240 wide, Feishin-style: destinations, then a "Playlists" list | Player bar, 80 tall, full width (§5.5) |
 
 - **Destinations:** Home, Library, Playlists, Search (four tabs). Settings opens from the settings icon in the Home, Library and Playlists top bars. Downloads is a Library tab and is also linked from Settings > Storage.
-- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root. Back at the root of another tab goes to Home; back at Home's root leaves the app.
+- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root; re-selecting at the root scrolls to the top, and on Search also focuses the field (§4.6). Back at the root of another tab goes to Home; back at Home's root leaves the app.
 - **Playlists tab:** the playlist list (rows as in §4.2 Playlists), with a "+" in the top bar to create a playlist. Library keeps its Playlists tab too.
 - **Secondary screens** (Settings, Downloads, Queue) use an opaque 56 top bar: back arrow, then the title in `titleMedium` (optional muted subtitle such as "Playing from <source>"), then actions.
 - Bar icons: Lucide outline when unselected, filled or bold when selected. Labels always shown. Indicator pill uses `primary` @ 16%.
@@ -211,7 +211,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - **Songs:** track rows (§5.2), paged. Filter row: "Shuffle all" (first, so it stays in view), sort chip, Favorites, Downloaded. Offline it lists only downloaded songs. "Shuffle all" shows while the tab has songs; it replaces the queue with every song in the library at once, in a tracks shuffle (downloaded songs only while offline).
 - **Playlists:** 64-tall rows with 48 art, name, and "N tracks · 1 h 12 m". A "+" in the top bar creates a playlist.
 - **Genres:** 2-column tiles, 72 tall, radius `md`. Background is a color hashed from the genre name, clamped like a hero tint. Name in `titleSmall`, counts in `bodySmall`.
-- Name sorts get a fast scroller: a 4dp thumb on the right and a 56dp letter bubble while dragging.
+- Name sorts get a fast scroller: a 4dp thumb on the right and a 56dp letter bubble while dragging, with a light tick at each new letter. Digits, symbols and missing names go under "#". It shows only when the list is longer than about three screens, fades in on scroll and fades out 1.5s after scrolling stops. With reduce motion it appears and disappears without the fades.
 - **Multi-select** (Albums, Artists and Songs tabs, grid or list; §5.10):
   - Long-press an item (with a haptic) to start selecting with it. Here long-press selects instead of opening the context sheet; the sheet stays on the rows' ⋮ and on the selection's ⋮.
   - **Drag to select** (Google Photos): after a long-press, keep the finger down and drag. Every item from the long-pressed one to the item under the finger, in list order, takes the long-pressed item's new state: picked, or dropped if the long-press dropped it. Dragging back returns the items left behind to how they were. Each move that changes items gives a light tick (`SegmentFrequentTick`); an item still loading is picked once it loads. Within 64 of the list's top edge, or of the mini player and navigation bar at the bottom, the list scrolls on its own, faster toward the edge (up to 16 per frame). This works in grids and lists, on any of the three tabs.
@@ -273,7 +273,9 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - A track's ⋮ "Remove from playlist" (outside edit mode) hides the row at once and shows "Removed <title>" with Undo (§5.7). The server write waits until the snackbar has gone, so Undo sends nothing; a newer removal takes down the snackbar of the one before, as in the queue (§4.8). Starting edit mode takes the Undo away too, so the removal is written before the new order. Delete asks first, then shows "Deleted <name>" once the screen has closed.
 
 ### 4.6 Search
-- Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear. It auto-focuses when the tab is opened.
+- Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear.
+- Keyboard: switching to the tab with an empty query focuses the field, which opens the keyboard. Switching to it with a query in place, or coming back from a screen opened in Search, doesn't. The keyboard's Search action, scrolling the results by hand, opening or playing a result, and choosing anything in its ⋮ menu all close the keyboard. However the keyboard closes, the field loses focus, and the navigation bar and mini player return (§3). Tapping the field brings the keyboard back.
+- Re-selecting the tab at its root focuses the field with the query selected, so the user can edit it or type over it, and opens the keyboard. The results, or the recent searches and genres, scroll to the top, which doesn't close the keyboard. A screen reader moves to the field.
 - Empty query: recent searches (rows with a history icon (Lucide `rotate-ccw-clock`), swipe to delete), then "Browse genres" pills.
 - Results: `search3`, debounced 300ms. While offline, search Room FTS and show an "Offline results" chip.
   - Filter chips: All · Songs · Albums · Artists · Playlists.
@@ -500,7 +502,9 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Layout: 16 start padding, 48 art (radius `sm`), 12 gap, title `titleSmall` / artist `bodySmall` muted, play/pause (48), next (48).
   - Tap: expand. Drag up: interactive expand, where progress 0..1 drives the morph.
   - Horizontal swipe on the text area: next/previous. The text pages like a pager to reveal the adjacent track. Threshold 30% or 1000dp/s, with a haptic.
+  - Swipe down: stop and clear the queue, with an Undo snackbar; direction locks at touch slop. It works from anywhere on the mini player, buttons included. The mini player follows the finger and fades. Threshold half its height or 1000dp/s, with a haptic: past it, it slides out (`medium`), or with reduce motion fades out in place; before it, it springs back (`player`).
   - Long-press: track context sheet.
+  - Screen readers get a "Stop and clear queue" action: it stops playback and clears the queue, with an Undo snackbar (§5.7).
 - **Player bar:** 80 tall, `surfaceContainer`, top border `outlineVariant`. Grid 1fr : 2fr : 1fr (Feishin).
   - Left: 56 art, title, artists.
   - Center: transport (prev, 40 play circle, next, repeat; no shuffle, see §4.7) above a seekbar with times.
@@ -529,9 +533,9 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - Snackbars: `inverseSurface`, radius `sm`, placed above the mini player, and over Now Playing while it is open. The app has one host for them, whatever screen raised them: they show one at a time in order, stay up for the long duration when they have an action and the short one otherwise, and screen readers announce each.
 - **Feedback:** every action started from a menu or button says what happened, and every destructive one without a confirm dialog offers Undo instead.
   - Confirm: Play next and Add to queue ("Playing next: <title>", "Added 12 songs to the queue"), Add to playlist ("Added 3 songs to Road trip", and how many were already there, with View), Download from a hero or menu ("Downloading <name>", or "Downloading 3 items" for a selection), the sleep timer ("Pausing in 30 min", with Cancel), switching servers ("Switched to <server>"), and deleting a playlist ("Deleted <name>", after its confirm dialog).
-  - Undo: removing a song from the queue (§4.8) or from a playlist, an instant mix that replaced a queue, cancelling or removing a download (one Undo for a selection's, "Removed 3 downloads"), and an automatic adoption (§4.8). The server write or the file deletion waits until the snackbar has gone.
+  - Undo: removing a song from the queue (§4.8) or from a playlist, an instant mix that replaced a queue, "Stop and clear queue" on the mini player ("Queue cleared"; Undo brings the queue back paused), cancelling or removing a download (one Undo for a selection's, "Removed 3 downloads"), and an automatic adoption (§4.8). The server write or the file deletion waits until the snackbar has gone.
   - Silent: playing now (the music starting is the feedback) and the track-row swipes (§5.2).
-  - Clear queue and Remove all downloads keep their confirm dialogs, with no Undo.
+  - Now Playing's Clear queue and Remove all downloads keep their confirm dialogs, with no Undo.
 
 ### 5.8 Empty, loading, error
 - **Empty:** centered, 48 Lucide icon muted, 16 gap, `titleMedium`, `bodyMedium` muted (max 2 lines), optional `FilledTonalButton`. Example: "No downloads yet / Pin albums or playlists to listen offline".

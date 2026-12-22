@@ -19,7 +19,9 @@ import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumFilter
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.AlbumSortOrder
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
+import com.quantumff.segue.core.model.sectionIndex
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -27,6 +29,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -35,6 +38,9 @@ interface AlbumRepository {
 
     /** How many albums [filter] matches. */
     fun albumCount(filter: AlbumFilter = AlbumFilter()): Flow<Int>
+
+    /** Where each initial starts in [albums] with the same [sort] and [filter]; null for a sort that isn't by name. */
+    fun albumSections(sort: AlbumSortOrder, filter: AlbumFilter = AlbumFilter()): Flow<SectionIndex?>
 
     /** Release years in the library, newest first, for the year filter. */
     val albumYears: Flow<ImmutableList<Int>>
@@ -128,6 +134,28 @@ internal class OfflineFirstAlbumRepository @Inject constructor(
             albumDao.observeCount(serverId, filter.starred, filter.genre, filter.year)
         }
     }
+
+    override fun albumSections(sort: AlbumSortOrder, filter: AlbumFilter): Flow<SectionIndex?> =
+        clients.forActiveServer(null) { serverId ->
+            val starred = filter.starred
+            val (genre, year) = filter.genre to filter.year
+            val downloaded = filter.downloaded
+            when (sort) {
+                AlbumSortOrder.Name -> if (downloaded != null) {
+                    albumDao.observeDownloadFilteredNameInitials(serverId, starred, genre, year, downloaded)
+                } else {
+                    albumDao.observeNameInitials(serverId, starred, genre, year)
+                }
+
+                AlbumSortOrder.Artist -> if (downloaded != null) {
+                    albumDao.observeDownloadFilteredArtistInitials(serverId, starred, genre, year, downloaded)
+                } else {
+                    albumDao.observeArtistInitials(serverId, starred, genre, year)
+                }
+
+                AlbumSortOrder.RecentlyAdded, AlbumSortOrder.Year -> null
+            }?.map(::sectionIndex) ?: flowOf(null)
+        }
 
     override val albumYears: Flow<ImmutableList<Int>> =
         clients.listForActiveServer(albumDao::observeYears) { it }

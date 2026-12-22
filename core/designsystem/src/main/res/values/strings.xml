@@ -20,6 +20,7 @@
     <string name="ds_seek_position">%1$s of %2$s</string>
     <string name="ds_lyrics">Lyrics</string>
     <string name="ds_queue">Queue</string>
+    <string name="ds_stop_and_clear_queue">Stop and clear queue</string>
     <string name="ds_volume">Volume</string>
     <!-- The volume slider's level for screen readers, e.g. "70%". -->
     <string name="ds_volume_level">%1$d%%</string>

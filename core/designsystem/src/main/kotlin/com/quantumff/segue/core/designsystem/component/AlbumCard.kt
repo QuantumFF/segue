@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.designsystem.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,6 +82,12 @@ fun AlbumCard(
     }
 }
 
+/** An album still to load: [AlbumCard]'s art square, as tall as the card so the grid keeps its place as albums load. */
+@Composable
+fun AlbumCardPlaceholder(modifier: Modifier = Modifier) {
+    CardPlaceholder(SegueShapes.md, modifier)
+}
+
 /** Artist variant of the card: circular art and centered text (DESIGN.md §5.1). */
 @Immutable
 data class ArtistCardState(val id: String, val name: String, val subtitle: String?, val coverArtId: String?)
@@ -110,6 +120,27 @@ fun ArtistCard(
         }
         Spacer(Modifier.height(SegueSpacing.sm))
         CardText(title = state.name, subtitle = state.subtitle, textAlign = TextAlign.Center)
+    }
+}
+
+/** An artist still to load: [ArtistCard]'s art circle, as tall as the card with a subtitle. */
+@Composable
+fun ArtistCardPlaceholder(modifier: Modifier = Modifier) {
+    CardPlaceholder(SegueShapes.full, modifier)
+}
+
+@Composable
+private fun CardPlaceholder(artShape: Shape, modifier: Modifier = Modifier) {
+    Column(modifier.clearAndSetSemantics {}) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(artShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        )
+        Spacer(Modifier.height(SegueSpacing.sm))
+        CardText(title = "", subtitle = "", textAlign = TextAlign.Start)
     }
 }
 
