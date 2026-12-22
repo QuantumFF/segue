@@ -30,8 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * [queue] does all three. A media session applies set and add requests itself; [playable] gives it
  * what to apply. [place] is the bare placement, for album plays, which queue playable songs.
- * [putBack] undoes a removal and [restoreReplaced] an Instant mix; neither is a play intent, so
- * they keep none of these rules. Call on the player's thread.
+ * [putBack] undoes a removal and [restoreReplaced] an Instant mix or [stopAndClear]; neither is a
+ * play intent, so they keep none of these rules. Call on the player's thread.
  */
 class QueueEditor(
     private val player: SeguePlayer,
@@ -40,12 +40,12 @@ class QueueEditor(
     private val random: Random = Random.Default,
 ) {
     /**
-     * How many queues Instant mixes replaced and kept, numbering them from 1: [replaced], when there
-     * is one, is the last.
+     * How many queues Instant mixes replaced, or [stopAndClear] cleared, and kept, numbering them
+     * from 1: [replaced], when there is one, is the last.
      */
     private var replacedCount = 0
 
-    /** The queue an Instant mix replaced, until the next queue change. */
+    /** The queue an Instant mix replaced or [stopAndClear] cleared, until the next queue change. */
     private var replaced: Replaced? = null
         set(value) {
             field = value
@@ -71,12 +71,12 @@ class QueueEditor(
         )
     }
 
-    /** The number of the queue an Instant mix replaced that [restoreReplaced] can bring back, or 0. */
+    /** The number of the replaced or cleared queue that [restoreReplaced] can bring back, or 0. */
     val replacedQueue: Int get() = if (replaced != null) replacedCount else 0
 
     /**
-     * The replaced queues numbered up to this one can no longer be brought back: the queue changed
-     * since, or they were. So an Undo for queue n has nothing left to do once this reaches n.
+     * The kept queues numbered up to this one can no longer be brought back: the queue changed
+     * since, they were brought back, or they were dropped. So an Undo for queue n has nothing left to do once this reaches n.
      */
     val replacedQueuesGone: StateFlow<Int> = gone.asStateFlow()
 
@@ -98,16 +98,40 @@ class QueueEditor(
         if (playable == null || playable.mediaItems.isEmpty()) return 0
         val kept = if (keepReplaced && placement == QueuePlacement.Replace) currentQueue() else null
         place(playable.mediaItems, placement, playable.startIndex, source)
-        // After the new queue, whose own change drops the queue kept before.
-        if (kept != null) replacedCount++
-        replaced = kept
+        keep(kept)
         return playable.mediaItems.size
     }
 
     /**
-     * Undo of an Instant mix: brings back the queue it replaced, at the same song and position, with
-     * its repeat mode and source, paused. Not a play intent: it was the user's own queue, so it is
-     * not narrowed offline. False if no queue is kept: none was replaced, or the queue changed since.
+     * Stops playback and clears the queue, which is kept for [restoreReplaced] until the next queue
+     * change. Returns its number ([replacedQueue]), or 0 if the queue was already empty.
+     */
+    fun stopAndClear(): Int {
+        val kept = currentQueue() ?: return 0
+        // Stopping leaves playWhenReady alone, and songs added to the empty queue next must not play.
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
+        keep(kept)
+        return replacedQueue
+    }
+
+    /** Keeps [queue]. Call after the change that replaced it, which drops the queue kept before. */
+    private fun keep(queue: Replaced?) {
+        if (queue != null) replacedCount++
+        replaced = queue
+    }
+
+    /** The kept queue stays gone: [restoreReplaced] no longer brings it back. */
+    fun dropReplaced() {
+        replaced = null
+    }
+
+    /**
+     * Undo of an Instant mix or [stopAndClear]: brings back the queue it replaced or cleared, at the
+     * same song and position, with its repeat mode and source, paused. Not a play intent: it was the
+     * user's own queue, so it is not narrowed offline. False if no queue is kept: none was replaced
+     * or cleared, or the queue changed since.
      */
     fun restoreReplaced(): Boolean {
         val queue = replaced ?: return false
