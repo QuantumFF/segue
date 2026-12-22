@@ -13,6 +13,9 @@ import com.quantumff.segue.core.database.model.ReplayGainEntity
 import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.DiscTitle
 import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.InitialCount
+import com.quantumff.segue.core.model.nameInitial
+import com.quantumff.segue.core.model.sectionIndex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -233,6 +236,68 @@ class LibraryDaoTest {
     }
 
     @Test
+    fun `album initials follow the order of the name and artist lists`() = runTest {
+        val dao = db.albumDao()
+        val names = listOf(
+            "99 Luftballons", "(What's the Story)", "Été", "Eve", "Édith", "Øresund", "Oh", "zebra", "~untitled",
+            "Žižek", "Жар", "東京", "\uD83D\uDE00 smile", "\uD835\uDD38 bold", "", "Blue",
+        )
+        dao.upsertAll(
+            names.mapIndexed { index, name ->
+                // The artist sort differs from the name sort, and some albums have no artist.
+                album("a$index", name = name, artist = names.reversed()[index].takeIf { index % 5 != 0 })
+            } +
+                // Not synced since keys drop accents, so it sorts after every letter.
+                album("old", name = "Écho", artist = "Écho").copy(sortName = "écho", artistSortName = "écho"),
+        )
+        val byName = dao.pagingSourceByName("s1", null, null, null).loadAll().map { nameInitial(it.sortName) }
+        val byArtist = dao.pagingSourceByArtist("s1", null, null, null).loadAll().map { nameInitial(it.artistSortName) }
+
+        assertThat(dao.observeNameInitials("s1", null, null, null).first().initials()).isEqualTo(byName)
+        assertThat(dao.observeArtistInitials("s1", null, null, null).first().initials()).isEqualTo(byArtist)
+        // "#" on both sides of the letters, and É after E's own run.
+        assertThat(byName.first()).isEqualTo("#")
+        assertThat(byName.lastIndexOf("#")).isGreaterThan(byName.indexOf("Z"))
+        assertThat(byName.lastIndexOf("E")).isGreaterThan(byName.indexOf("Z"))
+    }
+
+    @Test
+    fun `album initials honour the filters`() = runTest {
+        val dao = db.albumDao()
+        dao.upsertAll(
+            listOf(
+                album("a1", name = "Amber", artist = "Yes").copy(genre = "Rock", year = 1990, starredAt = 1),
+                album("a2", name = "Amnesiac", artist = "Zero").copy(genre = "Rock", year = 2001),
+                album("a3", name = "Blue", artist = "Yes").copy(genre = "Jazz", year = 2001),
+                album("a4", name = "Coda", artist = "Xiu", serverId = "s2"),
+            ),
+        )
+        db.songDao().upsertAll(listOf(song("s2", albumId = "a2"), song("s3", albumId = "a3")))
+        db.downloadDao().insertAll(
+            listOf(DownloadEntity(serverId = "s1", songId = "s3", state = DownloadState.Completed, updatedAt = 0)),
+        )
+
+        assertThat(dao.observeNameInitials("s1", null, null, null).first())
+            .containsExactly(InitialCount("a", 2), InitialCount("b", 1)).inOrder()
+        assertThat(dao.observeNameInitials("s1", true, null, null).first()).containsExactly(InitialCount("a", 1))
+        assertThat(dao.observeArtistInitials("s1", null, "Rock", null).first())
+            .containsExactly(InitialCount("y", 1), InitialCount("z", 1)).inOrder()
+        assertThat(dao.observeArtistInitials("s1", null, null, 1990).first()).containsExactly(InitialCount("y", 1))
+        assertThat(dao.observeDownloadFilteredNameInitials("s1", null, null, null, downloaded = true).first())
+            .containsExactly(InitialCount("b", 1))
+        assertThat(dao.observeDownloadFilteredNameInitials("s1", null, null, null, downloaded = false).first())
+            .containsExactly(InitialCount("a", 2))
+        assertThat(dao.observeDownloadFilteredArtistInitials("s1", null, null, 2001, downloaded = false).first())
+            .containsExactly(InitialCount("z", 1))
+    }
+
+    /** The initial of every item, in list order. */
+    private fun List<InitialCount>.initials(): List<String> {
+        val index = sectionIndex(this)
+        return List(index.itemCount) { index.initialAt(it)!! }
+    }
+
+    @Test
     fun `album IDs in view order honour the downloaded filter`() = runTest {
         db.albumDao().upsertAll(listOf(album("al1", name = "B"), album("al2", name = "A")))
         db.songDao().upsertAll(listOf(song("a", albumId = "al1"), song("b", albumId = "al2")))
@@ -249,9 +314,11 @@ class LibraryDaoTest {
             .inOrder()
     }
 
-    private suspend fun PagingSource<Int, AlbumEntity>.loadAllIds(): List<String> {
+    private suspend fun PagingSource<Int, AlbumEntity>.loadAllIds(): List<String> = loadAll().map { it.id }
+
+    private suspend fun PagingSource<Int, AlbumEntity>.loadAll(): List<AlbumEntity> {
         val result = load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
-        return (result as PagingSource.LoadResult.Page).data.map { it.id }
+        return (result as PagingSource.LoadResult.Page).data
     }
 
     private fun playlist(id: String) = PlaylistEntity(serverId = "s1", id = id, name = id)

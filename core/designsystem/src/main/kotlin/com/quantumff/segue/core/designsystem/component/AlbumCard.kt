@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.designsystem.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,6 +78,22 @@ fun AlbumCard(
         }
         Spacer(Modifier.height(SegueSpacing.sm))
         CardText(title = state.title, subtitle = state.subtitle, textAlign = TextAlign.Start)
+    }
+}
+
+/** An album still to load: [AlbumCard]'s art square, as tall as the card so the grid keeps its place as albums load. */
+@Composable
+fun AlbumCardPlaceholder(modifier: Modifier = Modifier) {
+    Column(modifier.clearAndSetSemantics {}) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(SegueShapes.md)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        )
+        Spacer(Modifier.height(SegueSpacing.sm))
+        CardText(title = "", subtitle = "", textAlign = TextAlign.Start)
     }
 }
 

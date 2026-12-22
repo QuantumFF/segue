@@ -17,12 +17,16 @@ import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistInfo
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.Genre
+import com.quantumff.segue.core.model.InitialCount
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.SearchResult
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongFilter
 import com.quantumff.segue.core.model.SongSortOrder
 import com.quantumff.segue.core.model.SyncProgress
+import com.quantumff.segue.core.model.sectionIndex
+import com.quantumff.segue.core.model.sortKey
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -62,6 +66,18 @@ class FakeAlbumRepository : AlbumRepository {
 
     override fun albumCount(filter: AlbumFilter): Flow<Int> = albumsState.map { all ->
         all.count { matches(filter, it) }
+    }
+
+    override fun albumSections(sort: AlbumSortOrder, filter: AlbumFilter): Flow<SectionIndex?> {
+        val name: (Album) -> String? = when (sort) {
+            AlbumSortOrder.Name -> Album::name
+            AlbumSortOrder.Artist -> Album::artist
+            AlbumSortOrder.RecentlyAdded, AlbumSortOrder.Year -> return flowOf(null)
+        }
+        return albumsState.map { all ->
+            val keys = all.filter { matches(filter, it) }.map { sortKey(name(it).orEmpty()) }.sorted()
+            sectionIndex(keys.map { InitialCount(it, count = 1) })
+        }
     }
 
     private fun matches(filter: AlbumFilter, album: Album) =

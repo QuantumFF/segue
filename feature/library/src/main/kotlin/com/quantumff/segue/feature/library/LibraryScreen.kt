@@ -70,6 +70,8 @@ import com.quantumff.segue.core.designsystem.component.AccountAction
 import com.quantumff.segue.core.designsystem.component.ArtistCard
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
 import com.quantumff.segue.core.designsystem.component.EmptyState
+import com.quantumff.segue.core.designsystem.component.FastScroller
+import com.quantumff.segue.core.designsystem.component.FastScrollerState
 import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtons
 import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtonsInset
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
@@ -84,6 +86,7 @@ import com.quantumff.segue.core.designsystem.component.TopLevelTopBar
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
 import com.quantumff.segue.core.designsystem.component.rememberCollapseOnScrollState
+import com.quantumff.segue.core.designsystem.component.rememberFastScrollAdapter
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
@@ -610,8 +613,9 @@ private fun TabContent(
     val artistGridState = scroll.grid(LibraryTab.Artists)
     val artistListState = scroll.list(LibraryTab.Artists)
     val songListState = scroll.list(LibraryTab.Songs)
+    val scroller = remember { FastScrollerState() }
     // The page is the tab's own, so a drag-select never carries over to another tab.
-    val picker = Picker(selected, remember { DragSelectState() }, onEvent)
+    val picker = Picker(selected, remember { DragSelectState() }, scroller, onEvent)
     val isGrid = state.viewMode(tab) == LibraryViewMode.Grid
     val sync = { onEvent(LibraryEvent.Refresh) }
     val screen = state.screenState(tab)
@@ -637,68 +641,82 @@ private fun TabContent(
                 }
             }
 
-            state.albumViewMode == LibraryViewMode.Grid -> PinchResizableGrid(
-                size = state.albumGridSize,
-                cell = SegueSizes.albumGridCell,
-                horizontalPadding = SegueSpacing.lg,
-                state = albumGridState,
-                onResize = { onEvent(LibraryEvent.SetGridSize(LibraryTab.Albums, it)) },
-            ) { layout ->
-                PagedAlbumGrid(
-                    albums = albums,
-                    onAlbumClick = {
-                        onEvent(tapEvent(selected, LibraryItem.OfAlbum(it), LibraryEvent.OpenAlbum(it.id)))
-                    },
-                    onAlbumLongClick = { index, album -> picker.longPress(index, LibraryItem.OfAlbum(album)) },
-                    contentPadding = albumGridPadding,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .dragToSelect(
-                            state = picker.drag,
-                            grid = albumGridState,
-                            items = albums,
-                            toItem = { LibraryItem.OfAlbum(it) },
-                            onPick = picker::pick,
-                            startPadding = SegueSpacing.lg,
-                        ),
-                    downloads = state.pinnedAlbums,
+            state.albumViewMode == LibraryViewMode.Grid -> FastScroller(
+                sections = state.albumSections,
+                adapter = rememberFastScrollAdapter(albumGridState),
+                contentPadding = albumGridPadding,
+                state = scroller,
+            ) {
+                PinchResizableGrid(
+                    size = state.albumGridSize,
+                    cell = SegueSizes.albumGridCell,
+                    horizontalPadding = SegueSpacing.lg,
                     state = albumGridState,
-                    selected = selected,
-                    onAlbumLongClickLabel = stringResource(R.string.feature_library_select),
-                    columns = layout.cells,
-                    horizontalArrangement = layout.arrangement,
-                    artDisplaySize = layout.cellWidth,
-                    zoom = layout.zoom,
-                )
+                    onResize = { onEvent(LibraryEvent.SetGridSize(LibraryTab.Albums, it)) },
+                ) { layout ->
+                    PagedAlbumGrid(
+                        albums = albums,
+                        onAlbumClick = {
+                            onEvent(tapEvent(selected, LibraryItem.OfAlbum(it), LibraryEvent.OpenAlbum(it.id)))
+                        },
+                        onAlbumLongClick = { index, album -> picker.longPress(index, LibraryItem.OfAlbum(album)) },
+                        contentPadding = albumGridPadding,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .dragToSelect(
+                                state = picker.drag,
+                                grid = albumGridState,
+                                items = albums,
+                                toItem = { LibraryItem.OfAlbum(it) },
+                                onPick = picker::pick,
+                                startPadding = SegueSpacing.lg,
+                            ),
+                        downloads = state.pinnedAlbums,
+                        state = albumGridState,
+                        selected = selected,
+                        onAlbumLongClickLabel = stringResource(R.string.feature_library_select),
+                        columns = layout.cells,
+                        horizontalArrangement = layout.arrangement,
+                        artDisplaySize = layout.cellWidth,
+                        zoom = layout.zoom,
+                    )
+                }
             }
 
-            else -> LazyColumn(
-                state = albumListState,
+            else -> FastScroller(
+                sections = state.albumSections,
+                adapter = rememberFastScrollAdapter(albumListState),
                 contentPadding = albumListPadding,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .dragToSelect(picker.drag, albumListState, albums, { LibraryItem.OfAlbum(it) }, picker::pick),
+                state = scroller,
             ) {
-                items(
-                    count = albums.itemCount,
-                    key = albums.itemKey { it.id },
-                    contentType = albums.itemContentType { "album" },
-                ) { index ->
-                    val album = albums[index]
-                    val target = album?.let { LibraryItem.OfAlbum(it) }
-                    MediaRow(
-                        title = album?.name.orEmpty(),
-                        subtitle = album?.artist,
-                        coverArtId = album?.coverArtId,
-                        onClick = {
-                            target?.let { onEvent(tapEvent(selected, it, LibraryEvent.OpenAlbum(it.album.id))) }
-                        },
-                        onLongClick = target?.let { { picker.longPress(index, it) } },
-                        onMoreClick = target?.takeIf { selected.isEmpty() }?.let { { onMenu(it) } },
-                        download = album?.let { state.pinnedAlbums[it.id]?.toBadgeState() },
-                        selected = target?.id in selected,
-                        onLongClickLabel = stringResource(R.string.feature_library_select),
-                    )
+                LazyColumn(
+                    state = albumListState,
+                    contentPadding = albumListPadding,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .dragToSelect(picker.drag, albumListState, albums, { LibraryItem.OfAlbum(it) }, picker::pick),
+                ) {
+                    items(
+                        count = albums.itemCount,
+                        key = albums.itemKey { it.id },
+                        contentType = albums.itemContentType { "album" },
+                    ) { index ->
+                        val album = albums[index]
+                        val target = album?.let { LibraryItem.OfAlbum(it) }
+                        MediaRow(
+                            title = album?.name.orEmpty(),
+                            subtitle = album?.artist,
+                            coverArtId = album?.coverArtId,
+                            onClick = {
+                                target?.let { onEvent(tapEvent(selected, it, LibraryEvent.OpenAlbum(it.album.id))) }
+                            },
+                            onLongClick = target?.let { { picker.longPress(index, it) } },
+                            onMoreClick = target?.takeIf { selected.isEmpty() }?.let { { onMenu(it) } },
+                            download = album?.let { state.pinnedAlbums[it.id]?.toBadgeState() },
+                            selected = target?.id in selected,
+                            onLongClickLabel = stringResource(R.string.feature_library_select),
+                        )
+                    }
                 }
             }
         }
@@ -1137,15 +1155,18 @@ private fun LibraryMenu(
 
 /**
  * Multi-select for a Library list: the [selected] ids, and the long-press that picks or drops an
- * item and lets a drag carry on from it ([drag], DESIGN.md §4.2).
+ * item and lets a drag carry on from it ([drag], DESIGN.md §4.2). Holding [scroller]'s thumb picks
+ * nothing.
  */
 @Stable
 private class Picker(
     val selected: ImmutableSet<String>,
     val drag: DragSelectState,
+    private val scroller: FastScrollerState,
     private val onEvent: (LibraryEvent) -> Unit,
 ) {
     fun longPress(index: Int, item: LibraryItem) {
+        if (scroller.isHeld) return
         drag.start(index, item.id, selected)
         onEvent(LibraryEvent.ToggleSelected(item))
     }

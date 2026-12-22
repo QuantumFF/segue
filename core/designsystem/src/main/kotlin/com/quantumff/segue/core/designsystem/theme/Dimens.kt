@@ -129,6 +129,7 @@ object SegueSizes {
     val progressLine = 2.dp
     val equalizerBar = 3.dp
     val hairline = 1.dp
+    val fastScrollBubble = 56.dp
 
     /** Flat tonal surfaces only: M3 tonal elevation is always 0 (DESIGN.md §2.4). */
     val noElevation = 0.dp

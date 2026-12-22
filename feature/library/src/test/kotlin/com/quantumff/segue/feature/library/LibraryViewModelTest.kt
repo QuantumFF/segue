@@ -197,6 +197,36 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun albumNameSortsHaveASectionIndexOfTheShownAlbumsAndOtherSortsNone() = runTest {
+        albums.albumsState.value = listOf(
+            TestData.album("1", name = "Été", artist = "Yes"),
+            TestData.album("2", name = "1999", artist = "Prince", starredAt = 1L),
+            TestData.album("3", name = "Blue", artist = "Yes"),
+        )
+        albums.downloadedAlbumIds = setOf("3")
+        fun initials(state: LibraryUiState) = state.albumSections?.sections?.map { it.initial to it.startIndex }
+        viewModel.uiState.test {
+            assertThat(initials(expectMostRecentItem())).isNull()
+
+            viewModel.setAlbumSort(AlbumSortOrder.Name)
+            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "B" to 1, "E" to 2).inOrder()
+
+            viewModel.setAlbumSort(AlbumSortOrder.Artist)
+            assertThat(initials(expectMostRecentItem())).containsExactly("P" to 0, "Y" to 1).inOrder()
+
+            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
+            assertThat(initials(expectMostRecentItem())).containsExactly("P" to 0)
+
+            viewModel.clearFilters(LibraryTab.Albums)
+            offlineMode.isOffline.value = true
+            assertThat(initials(expectMostRecentItem())).containsExactly("Y" to 0)
+
+            viewModel.setAlbumSort(AlbumSortOrder.Year)
+            assertThat(initials(expectMostRecentItem())).isNull()
+        }
+    }
+
+    @Test
     fun offlineStatusShowsDownloadsOnlyWhileOffline() = runTest {
         viewModel.uiState.test {
             assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)

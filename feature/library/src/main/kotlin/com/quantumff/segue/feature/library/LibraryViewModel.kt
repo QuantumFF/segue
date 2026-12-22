@@ -43,6 +43,7 @@ import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.ScreenState
+import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.model.SongFilter
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -184,6 +186,8 @@ data class LibraryUiState(
     val albumCount: Int? = null,
     val artistCount: Int? = null,
     val songCount: Int? = null,
+    /** Where each initial starts in the Albums tab's list; null while it loads, and for sorts that aren't by name. */
+    val albumSections: SectionIndex? = null,
     /** Every song Shuffle all plays (offline, every downloaded song): the Songs filters don't apply. */
     val shuffleAllSongCount: Int? = null,
     val genres: ImmutableList<Genre> = persistentListOf(),
@@ -375,12 +379,19 @@ class LibraryViewModel @Inject constructor(
         Settings(tab, modes.first, modes.second, views, albumGridSize = sizes.first, artistGridSize = sizes.second)
     }
 
+    /** Null as soon as the list changes, so the old list's initials never show for the new one. */
+    private val albumSections: Flow<SectionIndex?> =
+        combine(albumSort.filterNotNull(), effectiveAlbumFilter, ::Pair).flatMapLatest { (sort, filter) ->
+            albumRepository.albumSections(sort, filter).onStart { emit(null) }
+        }.distinctUntilChanged()
+
     private val counts = combine(
         effectiveAlbumFilter.flatMapLatest { albumRepository.albumCount(it) },
         artistFilter.flatMapLatest { offlineView.artistCount(it) },
         songFilter.flatMapLatest { offlineView.songCount(it) },
         offlineView.songCount(SongFilter()),
-    ) { albums, artists, songs, allSongs -> Counts(albums, artists, songs, allSongs) }
+        albumSections,
+    ) { albums, artists, songs, allSongs, sections -> Counts(albums, artists, songs, allSongs, sections) }
 
     private val downloads = combine(
         offlineView.isOffline,
@@ -436,6 +447,7 @@ class LibraryViewModel @Inject constructor(
             albumCount = counts.albums,
             artistCount = counts.artists,
             songCount = counts.songs,
+            albumSections = counts.albumSections,
             shuffleAllSongCount = counts.allSongs,
             genres = browse.genres,
             years = browse.years,
@@ -671,7 +683,13 @@ class LibraryViewModel @Inject constructor(
         val artistGridSize: GridSize,
     )
 
-    private data class Counts(val albums: Int, val artists: Int, val songs: Int, val allSongs: Int)
+    private data class Counts(
+        val albums: Int,
+        val artists: Int,
+        val songs: Int,
+        val allSongs: Int,
+        val albumSections: SectionIndex?,
+    )
 
     private data class Downloads(
         val isOffline: Boolean,
