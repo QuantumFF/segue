@@ -4,6 +4,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import com.quantumff.segue.core.datastore.crypto.PasswordCipher
+import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.Server
 import java.io.InputStream
 import java.io.OutputStream
@@ -16,7 +17,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** Server accounts and which one is active. Passwords are encrypted with [PasswordCipher]. */
+/**
+ * Server accounts and which one is active. Passwords and [AdvancedOptions] are encrypted with
+ * [PasswordCipher].
+ */
 class AccountsDataSource @Inject constructor(
     private val dataStore: DataStore<StoredAccounts>,
     private val cipher: PasswordCipher,
@@ -32,13 +36,14 @@ class AccountsDataSource @Inject constructor(
         .distinctUntilChanged()
 
     /** Adds or replaces the account with [Server.id]. */
-    suspend fun upsert(server: Server, password: String) {
+    suspend fun upsert(server: Server, password: String, options: AdvancedOptions = AdvancedOptions()) {
         val account = StoredAccount(
             id = server.id,
             name = server.name,
             baseUrl = server.baseUrl,
             username = server.username,
             encryptedPassword = cipher.encrypt(password),
+            encryptedOptions = options.takeIf { it != AdvancedOptions() }?.let { cipher.encrypt(it.encode()) },
         )
         dataStore.updateData { stored ->
             val exists = stored.accounts.any { it.id == server.id }
@@ -52,20 +57,31 @@ class AccountsDataSource @Inject constructor(
 
     /**
      * Null when the account is unknown or its password can no longer be decrypted. Decrypted
-     * passwords are kept in memory by ciphertext, so the Keystore runs once per stored password
-     * rather than on every server call.
+     * values are kept in memory by ciphertext, so the Keystore runs once per stored value rather
+     * than on every server call.
      */
-    suspend fun password(serverId: String): String? {
-        val encrypted =
-            dataStore.data.first().accounts.firstOrNull { it.id == serverId }?.encryptedPassword ?: return null
-        synchronized(decrypted) { decrypted[serverId] }?.takeIf { it.first == encrypted }?.let { return it.second }
-        val password = cipher.decrypt(encrypted) ?: return null
-        synchronized(decrypted) { decrypted[serverId] = encrypted to password }
-        return password
+    suspend fun password(serverId: String): String? = account(serverId)?.let { decrypt(it.encryptedPassword) }
+
+    /**
+     * Null when the account is unknown, or has options that can no longer be read: never connect
+     * without them, treat the account as signed out.
+     */
+    suspend fun advancedOptions(serverId: String): AdvancedOptions? {
+        val account = account(serverId) ?: return null
+        val encrypted = account.encryptedOptions ?: return AdvancedOptions()
+        return decrypt(encrypted)?.let(::decodeAdvancedOptions)
     }
 
-    /** Server ID to (ciphertext, plaintext). A re-stored password has a new ciphertext. */
-    private val decrypted = mutableMapOf<String, Pair<String, String>>()
+    private suspend fun account(serverId: String): StoredAccount? =
+        dataStore.data.first().accounts.firstOrNull { it.id == serverId }
+
+    private fun decrypt(encrypted: String): String? {
+        synchronized(decrypted) { decrypted[encrypted] }?.let { return it }
+        return cipher.decrypt(encrypted)?.also { synchronized(decrypted) { decrypted[encrypted] = it } }
+    }
+
+    /** Ciphertext to plaintext. A re-stored value has a new ciphertext. */
+    private val decrypted = mutableMapOf<String, String>()
 
     suspend fun setActive(serverId: String) {
         dataStore.updateData { stored ->
@@ -94,6 +110,8 @@ data class StoredAccount(
     val baseUrl: String,
     val username: String,
     val encryptedPassword: String,
+    /** Null for the defaults, as in accounts stored by older versions. */
+    val encryptedOptions: String? = null,
 )
 
 private fun StoredAccount.asServer() = Server(id = id, name = name, baseUrl = baseUrl, username = username)

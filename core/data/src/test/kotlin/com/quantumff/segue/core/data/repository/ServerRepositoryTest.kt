@@ -14,6 +14,8 @@ import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.datastore.AccountsDataSource
 import com.quantumff.segue.core.datastore.StoredAccountsSerializer
 import com.quantumff.segue.core.datastore.crypto.AesGcmPasswordCipher
+import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
 import com.quantumff.segue.core.model.ServerCapabilities
 import com.quantumff.segue.core.model.SyncProgress
 import com.quantumff.segue.core.network.SubsonicException
@@ -77,6 +79,21 @@ class ServerRepositoryTest {
         val repository =
             AccountServerRepository(accounts, creator, capabilities, scheduler, db.serverDataDao(), dispatcher)
         return Env(repository, accounts, clients)
+    }
+
+    @Test
+    fun `signing in connects with the advanced options and stores them`() = runTest {
+        val env = env()
+        val options = AdvancedOptions(
+            legacyAuth = true,
+            customHeaders = persistentListOf(CustomHeader("X-Token", "t0ken")),
+        )
+
+        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame", advanced = options)
+
+        // The one client made at sign-in serves both the ping and the capability checks.
+        assertThat(createdConfigs.single().advanced).isEqualTo(options)
+        assertThat(env.accounts.advancedOptions(signedIn.id)).isEqualTo(options)
     }
 
     @Test

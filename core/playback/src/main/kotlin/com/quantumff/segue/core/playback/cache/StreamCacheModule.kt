@@ -6,6 +6,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,7 +15,6 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Qualifier
 import javax.inject.Singleton
-import okhttp3.OkHttpClient
 
 /** The on-disk LRU cache of streamed audio. One instance per process, as SimpleCache requires. */
 @Qualifier
@@ -44,9 +44,9 @@ object StreamCacheModule {
      */
     @Provides
     @Singleton
-    fun cacheDataSourceFactory(@StreamCache cache: Cache, okHttpClient: OkHttpClient): CacheDataSource.Factory =
+    fun cacheDataSourceFactory(@StreamCache cache: Cache, calls: ServerCallFactory): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(okHttpClient))
+            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(calls))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 }

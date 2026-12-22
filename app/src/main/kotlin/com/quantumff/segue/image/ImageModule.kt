@@ -7,16 +7,16 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.quantumff.segue.core.data.image.CoverArtUrlResolver
+import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
-import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 
-/** Coil configuration (DESIGN.md §6): memory cache 20% of the heap, disk cache 512 MB, shared OkHttp client. */
+/** Coil configuration (DESIGN.md §6): memory cache 20% of the heap, disk cache 512 MB, each server's own client. */
 @Module
 @InstallIn(SingletonComponent::class)
 object ImageModule {
@@ -24,14 +24,14 @@ object ImageModule {
     @Singleton
     fun imageLoader(
         @ApplicationContext context: Context,
-        okHttpClient: OkHttpClient,
+        serverCalls: ServerCallFactory,
         resolver: CoverArtUrlResolver,
     ): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(CoverArtKeyer())
             add(CoverArtFetcher.Factory(resolver))
-            // The app's single OkHttp client: one connection pool for API calls and images.
-            add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
+            // The account's client per cover URL. Coil fetches on Dispatchers.IO, where it may block.
+            add(OkHttpNetworkFetcherFactory(callFactory = { serverCalls }))
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, MEMORY_CACHE_PERCENT).build() }
         .diskCache {

@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.quantumff.segue.core.data.image.CoverArtUrlResolver
+import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -16,7 +17,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
@@ -32,7 +32,7 @@ class ArtworkProvider : ContentProvider() {
     interface ArtworkEntryPoint {
         fun coverArtUrlResolver(): CoverArtUrlResolver
 
-        fun okHttpClient(): OkHttpClient
+        fun serverCalls(): ServerCallFactory
     }
 
     private val entryPoint by lazy {
@@ -63,7 +63,7 @@ class ArtworkProvider : ContentProvider() {
         dir.mkdirs()
         val temp = File.createTempFile("art", ".tmp", dir)
         try {
-            entryPoint.okHttpClient().newCall(Request.Builder().url(location.url).build()).execute().use { response ->
+            entryPoint.serverCalls().newCall(Request.Builder().url(location.url).build()).execute().use { response ->
                 val body = response.body
                 if (!response.isSuccessful) throw FileNotFoundException("Cover art ${response.code}")
                 temp.outputStream().use { body.byteStream().copyTo(it) }

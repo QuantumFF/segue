@@ -7,6 +7,7 @@ import com.quantumff.segue.core.data.repository.PlaylistRepository
 import com.quantumff.segue.core.data.repository.ServerCapabilitiesRepository
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
+import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.RecentSearches
@@ -32,6 +33,9 @@ class FakeServerRepository : ServerRepository {
     val signIns = mutableListOf<Triple<String, String, String>>()
     var refreshCount = 0
 
+    /** The advanced options of each [signIns] entry. */
+    val signInOptions = mutableListOf<AdvancedOptions>()
+
     /** Every [switchTo] call, in order: a real switch also starts a sync. */
     val switches = mutableListOf<String>()
 
@@ -40,8 +44,15 @@ class FakeServerRepository : ServerRepository {
     override val activeServer: Flow<Server?> =
         combine(serversState, activeId) { servers, id -> servers.firstOrNull { it.id == id } }
 
-    override suspend fun signIn(baseUrl: String, username: String, password: String, name: String?): Server {
+    override suspend fun signIn(
+        baseUrl: String,
+        username: String,
+        password: String,
+        name: String?,
+        advanced: AdvancedOptions,
+    ): Server {
         signIns += Triple(baseUrl, username, password)
+        signInOptions += advanced
         signInError?.let { throw it }
         val server =
             Server(id = "server-${signIns.size}", name = name ?: baseUrl, baseUrl = baseUrl, username = username)
