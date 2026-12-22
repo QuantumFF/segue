@@ -163,6 +163,27 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `waiting favorites are kept when the login is rejected, and sent after signing in again`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s2", starred = true)
+        server.nextWriteError = SubsonicException.WrongCredentials("wrong password")
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.AuthFailed::class.java)
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(server.starCalls).isEmpty()
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).containsExactly(
+            "star songs=[al-s1] albums=[] artists=[]",
+            "star songs=[al-s2] albums=[] artists=[]",
+        ).inOrder()
+    }
+
+    @Test
     fun `offline changes that end refused go back to the state before the first of them`() = runTest {
         val repository = repository()
         repository.setStarred(MediaKind.Song, "al-s1", starred = true)
