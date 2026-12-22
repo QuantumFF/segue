@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.PinnedCertificate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +85,21 @@ class AdvancedOptionsEditorTest {
         trustSwitch.assertIsOn()
         assertThat(trustSelfSigned).isTrue()
         assertThat(options).isEqualTo(AdvancedOptions())
+    }
+
+    @Test
+    fun `a pinned certificate is shown, and can be dropped`() {
+        val pin = PinnedCertificate("key", "CN=music.home", "CN=home CA", 1_805_112_000_000, "a1b2")
+        options = AdvancedOptions(pinnedCertificate = pin, legacyAuth = true)
+        setEditor()
+
+        compose.onNode(hasText("Trusted certificate")).assertExists()
+        compose.onNode(hasText("CN=music.home"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("A1:B2"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Stop trusting this certificate")).performClick()
+
+        assertThat(options).isEqualTo(AdvancedOptions(legacyAuth = true))
+        compose.onNode(hasText("Trusted certificate")).assertDoesNotExist()
     }
 
     private fun setEditor() {

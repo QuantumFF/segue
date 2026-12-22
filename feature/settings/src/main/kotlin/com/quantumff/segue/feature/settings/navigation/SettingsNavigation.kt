@@ -11,16 +11,22 @@ import com.quantumff.segue.feature.settings.SettingsScreen
 import com.quantumff.segue.feature.settings.SettingsSection
 import kotlinx.serialization.Serializable
 
-/** Settings, opened at the top or at [section], a [SettingsSection] name. */
+/**
+ * Settings, opened at the top or at [section], a [SettingsSection] name. [reviewServerId] opens
+ * that server's Advanced editor.
+ */
 @Serializable
-data class SettingsRoute(val section: String? = null)
+data class SettingsRoute(val section: String? = null, val reviewServerId: String? = null)
 
 @Serializable
 data object LicensesRoute
 
-/** Opens Settings, at [section] when given. */
-fun NavController.navigateToSettings(section: SettingsSection? = null, navOptions: NavOptions? = null) =
-    navigate(SettingsRoute(section?.name), navOptions)
+/** Opens Settings, at [section] when given, or in [reviewServerId]'s Advanced editor. */
+fun NavController.navigateToSettings(
+    section: SettingsSection? = null,
+    navOptions: NavOptions? = null,
+    reviewServerId: String? = null,
+) = navigate(SettingsRoute(section?.name, reviewServerId), navOptions)
 
 fun NavController.navigateToLicenses(navOptions: NavOptions? = null) = navigate(LicensesRoute, navOptions)
 

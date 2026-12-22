@@ -80,6 +80,7 @@ import com.quantumff.segue.feature.playlist.AddToPlaylistViewModel
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.queue.QueueContent
 import com.quantumff.segue.feature.queue.QueueMenuHost
+import com.quantumff.segue.feature.settings.navigation.navigateToSettings
 import com.quantumff.segue.navigation.HomeGraph
 import com.quantumff.segue.navigation.SegueNavHost
 import com.quantumff.segue.navigation.TopLevelDestination
@@ -108,6 +109,7 @@ fun SegueApp(
     playerViewModel: PlayerViewModel = hiltViewModel(),
     sidebarViewModel: SidebarViewModel = hiltViewModel(),
     appUpdateViewModel: AppUpdateViewModel = hiltViewModel(),
+    certificateChangeViewModel: CertificateChangeViewModel = hiltViewModel(),
     addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel(),
 ) {
     val appState = rememberSegueAppState(shellLayout = windowAdaptiveInfo.windowSizeClass.toShellLayout())
@@ -134,6 +136,16 @@ fun SegueApp(
         if (result == SnackbarResult.ActionPerformed) uriHandler.openLink(release.url)
         appUpdateViewModel.onOffered()
     }
+    val certificateChange by certificateChangeViewModel.unannounced.collectAsStateWithLifecycle()
+    CertificateChangeNotice(
+        change = certificateChange,
+        hostState = snackbarHostState,
+        onReview = { serverId ->
+            appState.closeNowPlaying()
+            appState.navigate { navigateToSettings(reviewServerId = serverId) }
+        },
+        onAnnounce = certificateChangeViewModel::onAnnounced,
+    )
     var addToPlaylist by remember { mutableStateOf<List<String>?>(null) }
     // View on "Added 3 songs to Road trip": collapse Now Playing first, as its other links do. Outside
     // the NavHost, the sheet's ViewModel is this same activity-scoped one.

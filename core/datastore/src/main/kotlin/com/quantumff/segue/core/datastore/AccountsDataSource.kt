@@ -43,7 +43,7 @@ class AccountsDataSource @Inject constructor(
             baseUrl = server.baseUrl,
             username = server.username,
             encryptedPassword = cipher.encrypt(password),
-            encryptedOptions = options.takeIf { it != AdvancedOptions() }?.let { cipher.encrypt(it.encode()) },
+            encryptedOptions = encrypt(options),
         )
         dataStore.updateData { stored ->
             val exists = stored.accounts.any { it.id == server.id }
@@ -54,6 +54,27 @@ class AccountsDataSource @Inject constructor(
             stored.copy(accounts = accounts)
         }
     }
+
+    /**
+     * Replaces the options of an existing account, leaving everything else. False when there is no
+     * such account: it is not created.
+     */
+    suspend fun setAdvancedOptions(serverId: String, options: AdvancedOptions): Boolean {
+        val encrypted = encrypt(options)
+        var found = false
+        dataStore.updateData { stored ->
+            found = stored.accounts.any { it.id == serverId }
+            val accounts = stored.accounts.map {
+                if (it.id == serverId) it.copy(encryptedOptions = encrypted) else it
+            }
+            stored.copy(accounts = accounts)
+        }
+        return found
+    }
+
+    /** Null for the defaults. */
+    private fun encrypt(options: AdvancedOptions): String? =
+        options.takeIf { it != AdvancedOptions() }?.let { cipher.encrypt(it.encode()) }
 
     /**
      * Null when the account is unknown or its password can no longer be decrypted. Decrypted
