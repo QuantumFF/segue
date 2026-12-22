@@ -96,7 +96,8 @@ internal class LibrarySynchronizer @Inject constructor(
         try {
             pendingStars.flush(serverId)
         } catch (_: RemoteException) {
-            // The sync meets the same trouble and reports it.
+            // The sync meets the same trouble and reports it, unless it is one favorite's own HTTP error:
+            // that one keeps waiting, and the rest were sent.
         }
     }
 
