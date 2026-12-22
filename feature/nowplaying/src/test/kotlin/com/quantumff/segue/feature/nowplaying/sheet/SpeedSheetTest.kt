@@ -60,7 +60,7 @@ class SpeedSheetTest {
     private fun show(speed: Float) {
         val actions = NowPlayingActions(
             onCollapse = {}, onPlayPause = {}, onPrevious = {}, onNext = {}, onSkipTo = {}, onSeek = {},
-            onCycleRepeat = {}, onToggleFavorite = {}, onStartSleepTimer = {}, onCancelSleepTimer = {},
+            onCycleRepeat = {}, onToggleFavorite = {}, onFavorite = {}, onStartSleepTimer = {}, onCancelSleepTimer = {},
             onExtendSleepTimer = {},
             onSetSpeed = { chosen += it },
             onInstantMix = {}, onAlbumClick = {}, onArtistClick = {}, onSourceClick = {}, onAddToPlaylist = {},

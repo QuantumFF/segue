@@ -25,6 +25,7 @@ import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.model.currentSong
+import com.quantumff.segue.core.playback.FavoriteControls
 import com.quantumff.segue.core.playback.PlaybackController
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricSync
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 class NowPlayingViewModel @Inject constructor(
     private val player: PlayerStateSource,
     private val playback: PlaybackController,
+    private val favorites: FavoriteControls,
     private val library: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
     private val artists: ArtistRepository,
@@ -205,6 +207,11 @@ class NowPlayingViewModel @Inject constructor(
     fun cycleRepeatMode() = playback.setRepeatMode(uiState.value.repeatMode.next())
 
     fun toggleFavorite() = playback.toggleFavorite()
+
+    /** Favorites the song shown, on a double-tap of its art. Never unfavorites: that stays with [toggleFavorite]. */
+    fun favoriteCurrent() {
+        uiState.value.track?.let { favorites.favorite(it.songId) }
+    }
 
     /** Starts the sleep timer and confirms it, with Cancel; Cancel works after Now Playing collapses. */
     fun setSleepTimer(choice: SleepTimerChoice) {

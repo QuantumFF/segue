@@ -83,7 +83,8 @@ class PlaybackController @Inject constructor(
     @Dispatcher(SegueDispatchers.Main) private val mainDispatcher: CoroutineDispatcher,
 ) : PlayerStateSource,
     PlayerTransport,
-    QueueControls {
+    QueueControls,
+    FavoriteControls {
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
     private val sessionExtras = MutableStateFlow(Bundle.EMPTY)
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -281,6 +282,13 @@ class PlaybackController @Inject constructor(
     override fun toggleFavorite(songId: String?) = command { controller ->
         controller.sendCustomCommand(
             SegueSessionCommands.command(SegueSessionCommands.TOGGLE_FAVORITE),
+            SegueSessionCommands.favoriteArgs(songId),
+        )
+    }
+
+    override fun favorite(songId: String) = command { controller ->
+        controller.sendCustomCommand(
+            SegueSessionCommands.command(SegueSessionCommands.FAVORITE),
             SegueSessionCommands.favoriteArgs(songId),
         )
     }
@@ -518,4 +526,7 @@ internal interface PlayerStateModule {
 
     @Binds
     fun queueControls(impl: PlaybackController): QueueControls
+
+    @Binds
+    fun favoriteControls(impl: PlaybackController): FavoriteControls
 }

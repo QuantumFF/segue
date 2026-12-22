@@ -27,6 +27,11 @@ class SegueSessionCommandsTest {
     }
 
     @Test
+    fun `controllers may ask for a favorite`() {
+        assertThat(SegueSessionCommands.all.map { it.customAction }).contains(SegueSessionCommands.FAVORITE)
+    }
+
+    @Test
     fun `album play requests survive the trip to the service`() {
         val requests = listOf(
             AlbumPlayRequest(
