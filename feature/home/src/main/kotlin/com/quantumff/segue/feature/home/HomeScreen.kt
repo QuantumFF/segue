@@ -52,14 +52,19 @@ import com.quantumff.segue.core.designsystem.component.SkeletonBlock
 import com.quantumff.segue.core.designsystem.component.SkeletonPulse
 import com.quantumff.segue.core.designsystem.component.StatusBarScrim
 import com.quantumff.segue.core.designsystem.component.SyncStatusBar
+import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TopLevelTopBar
 import com.quantumff.segue.core.designsystem.component.rememberDelayedVisibility
+import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenReaderFocus
+import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toCardState
 import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -75,6 +80,8 @@ import com.quantumff.segue.core.model.SyncProgress
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun HomeScreen(
@@ -89,6 +96,7 @@ fun HomeScreen(
     onPlaylistsSeeAllClick: () -> Unit,
     onGenresSeeAllClick: () -> Unit,
     modifier: Modifier = Modifier,
+    reselections: Flow<Unit> = emptyFlow(),
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,13 +120,14 @@ fun HomeScreen(
         modifier = modifier,
         onPlaylistsSeeAllClick = onPlaylistsSeeAllClick,
         onGenresSeeAllClick = onGenresSeeAllClick,
+        reselections = reselections,
     )
 }
 
 /**
  * Home (DESIGN.md §4.1): feature carousel, then album sections, playlists and genre pills. The
  * offline chip retries through [onRefresh], or in Offline mode opens the setting through
- * [onOfflineModeSettingClick].
+ * [onOfflineModeSettingClick]. Each of [reselections] (Home tapped again) scrolls it to the top.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +148,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onPlaylistsSeeAllClick: () -> Unit = {},
     onGenresSeeAllClick: () -> Unit = {},
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
     var menuAlbum by remember { mutableStateOf<Album?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -159,6 +169,12 @@ fun HomeScreen(
     )
 
     val listState = rememberLazyListState()
+    val titleFocus = rememberScreenReaderFocus()
+    val reduceMotion = LocalReduceMotion.current
+    TabReselectEffect(reselections) {
+        listState.scrollToTop(reduceMotion)
+        titleFocus.request()
+    }
     Box(modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = uiState.showsRefreshIndicator,
@@ -171,7 +187,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "topBar", contentType = "topBar") {
-                    TopLevelTopBar(title = stringResource(R.string.feature_home_title)) {
+                    TopLevelTopBar(
+                        title = stringResource(R.string.feature_home_title),
+                        titleModifier = Modifier.screenReaderFocus(titleFocus),
+                    ) {
                         AccountAction(serverName = uiState.serverName, onClick = onAccountClick)
                     }
                 }

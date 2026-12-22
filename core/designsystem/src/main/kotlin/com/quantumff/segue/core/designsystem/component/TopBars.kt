@@ -75,9 +75,15 @@ import com.quantumff.segue.core.designsystem.theme.SegueTheme
 /**
  * Top-level screen title bar ("Home", "Library"), DESIGN.md §4.1: `headlineSmall`, not pinned.
  * Put it as the first item of the scrolling content so it scrolls away. Draws under the status bar.
+ * [titleModifier] applies to the title alone, such as [Modifier.screenReaderFocus].
  */
 @Composable
-fun TopLevelTopBar(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopLevelTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -94,6 +100,7 @@ fun TopLevelTopBar(title: String, modifier: Modifier = Modifier, actions: @Compo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
+                .then(titleModifier)
                 .semantics { heading() },
         )
         actions()

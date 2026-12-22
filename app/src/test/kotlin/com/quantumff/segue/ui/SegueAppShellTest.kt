@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +39,13 @@ import com.quantumff.segue.core.model.PlaybackError
 import com.quantumff.segue.core.model.PlaybackErrorKind
 import com.quantumff.segue.core.model.RemoteQueueOffer
 import com.quantumff.segue.feature.queue.QueueRemovals
+import com.quantumff.segue.navigation.TopLevelDestination
 import com.quantumff.segue.playback.MediaVolume
 import com.quantumff.segue.playback.ShellPlayerActions
 import com.quantumff.segue.playback.ShellPlayerState
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +117,96 @@ class SegueAppShellTest {
         tab("Library").performClick()
 
         compose.onNodeWithText("Open a sample artist").assertExists()
+    }
+
+    /** The tabs that were told they were re-selected at their root, in order. */
+    private val reselected = mutableListOf<TopLevelDestination>()
+
+    private fun setShellRecordingReselections(initialLayout: ShellLayout) {
+        layout = initialLayout
+        compose.setContent {
+            SegueTheme {
+                val appState = rememberSegueAppState(shellLayout = layout)
+                LaunchedEffect(Unit) {
+                    TopLevelDestination.entries.forEach { tab ->
+                        launch { appState.reselections(tab).collect { reselected += tab } }
+                    }
+                }
+                TestShell(appState, snackbars = snackbars)
+            }
+        }
+    }
+
+    private var layout by mutableStateOf(ShellLayout.Compact)
+
+    private fun assertReselected(vararg tabs: TopLevelDestination) {
+        compose.runOnIdle { assertThat(reselected).containsExactly(*tabs).inOrder() }
+    }
+
+    private fun assertReselectingReports(layout: ShellLayout) {
+        setShellRecordingReselections(layout)
+
+        tab("Home").performClick()
+        assertReselected(TopLevelDestination.Home)
+
+        tab("Library").performClick()
+        assertReselected(TopLevelDestination.Home)
+
+        tab("Library").performClick()
+        assertReselected(TopLevelDestination.Home, TopLevelDestination.Library)
+    }
+
+    @Test
+    fun `tapping the current tab at its root in the bar reports it for that tab only`() =
+        assertReselectingReports(ShellLayout.Compact)
+
+    @Test
+    fun `tapping the current tab at its root in the rail reports it for that tab only`() =
+        assertReselectingReports(ShellLayout.Medium)
+
+    @Test
+    fun `tapping the current tab at its root in the sidebar reports it for that tab only`() =
+        assertReselectingReports(ShellLayout.Expanded)
+
+    @Test
+    fun `tapping the current tab away from its root only returns to the root, and a second tap reports it`() {
+        setShellRecordingReselections(ShellLayout.Compact)
+        compose.onNodeWithText("Open a sample album").performClick()
+
+        tab("Home").performClick()
+        compose.onNodeWithText("Open a sample album").assertExists()
+        assertReselected()
+
+        tab("Home").performClick()
+        assertReselected(TopLevelDestination.Home)
+    }
+
+    @Test
+    fun `Home's See all links report no tab, even tapped twice before Home is gone`() {
+        setShellRecordingReselections(ShellLayout.Compact)
+
+        listOf("See all playlists", "See all genres").forEach { link ->
+            val tap =
+                checkNotNull(compose.onNodeWithText(link).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            compose.runOnUiThread {
+                tap()
+                tap()
+            }
+            assertReselected()
+            tab("Home").performClick()
+        }
+
+        assertReselected()
+    }
+
+    @Test
+    fun `a screen keeps hearing its tab's taps after the layout changes`() {
+        setShellRecordingReselections(ShellLayout.Compact)
+        compose.runOnIdle { layout = ShellLayout.Expanded }
+
+        tab("Home").performClick()
+
+        assertReselected(TopLevelDestination.Home)
     }
 
     @Test

@@ -135,7 +135,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 | Expanded (≥ 840) | Permanent sidebar, 240 wide, Feishin-style: destinations, then a "Playlists" list | Player bar, 80 tall, full width (§5.5) |
 
 - **Destinations:** Home, Library, Playlists, Search (four tabs). Settings opens from the settings icon in the Home, Library and Playlists top bars. Downloads is a Library tab and is also linked from Settings > Storage.
-- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root. Back at the root of another tab goes to Home; back at Home's root leaves the app.
+- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root; re-selecting at the root scrolls to the top. Back at the root of another tab goes to Home; back at Home's root leaves the app.
 - **Playlists tab:** the playlist list (rows as in §4.2 Playlists), with a "+" in the top bar to create a playlist. Library keeps its Playlists tab too.
 - **Secondary screens** (Settings, Downloads, Queue) use an opaque 56 top bar: back arrow, then the title in `titleMedium` (optional muted subtitle such as "Playing from <source>"), then actions.
 - Bar icons: Lucide outline when unselected, filled or bold when selected. Labels always shown. Indicator pill uses `primary` @ 16%.

@@ -110,6 +110,7 @@ fun SegueNavHost(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistsSeeAllClick = { appState.navigateToTabRoot(TopLevelDestination.Playlists) },
                 onGenresSeeAllClick = { appState.openLibrary(LibraryTab.Genres) },
+                reselections = appState.reselections(TopLevelDestination.Home),
             )
         }
         navigation<LibraryGraph>(startDestination = LibraryRoute) {
