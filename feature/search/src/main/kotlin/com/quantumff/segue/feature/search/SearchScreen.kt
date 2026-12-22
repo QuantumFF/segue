@@ -276,7 +276,7 @@ fun SearchContent(
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 
-    menu?.let { target -> ResultMenu(target, callbacks, onDismissRequest = { menu = null }) }
+    menu?.let { target -> ResultMenu(target, openingCallbacks, onDismissRequest = { menu = null }) }
 }
 
 /** The state of a list that each of [reselections] scrolls to the top. */
@@ -319,11 +319,15 @@ private fun UnfocusWhenKeyboardCloses() {
     }
 }
 
-/** These callbacks, with [closeKeyboard] first for the ones that open or play what was tapped. */
+/** These callbacks, with [closeKeyboard] first for a result or genre that is tapped, and for every ⋮ menu action. */
 private fun SearchCallbacks.closingKeyboardOnOpen(closeKeyboard: () -> Unit): SearchCallbacks {
     fun <T> closing(open: (T) -> Unit): (T) -> Unit = {
         closeKeyboard()
         open(it)
+    }
+    fun <T> closingMenu(act: (T, MediaAction) -> Unit): (T, MediaAction) -> Unit = { item, action ->
+        closeKeyboard()
+        act(item, action)
     }
     return copy(
         onAlbumClick = closing(onAlbumClick),
@@ -331,6 +335,9 @@ private fun SearchCallbacks.closingKeyboardOnOpen(closeKeyboard: () -> Unit): Se
         onPlaylistClick = closing(onPlaylistClick),
         onSongClick = closing(onSongClick),
         onGenreClick = closing(onGenreClick),
+        onSongAction = closingMenu(onSongAction),
+        onAlbumAction = closingMenu(onAlbumAction),
+        onArtistAction = closingMenu(onArtistAction),
     )
 }
 

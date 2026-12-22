@@ -420,6 +420,18 @@ class SearchContentTest {
     }
 
     @Test
+    fun aMenuActionClosesTheKeyboard() {
+        setResults(SearchFilter.Albums)
+        field().performClick().assertIsFocused()
+        compose.onNodeWithContentDescription("More options").performClick()
+
+        compose.onNodeWithText("Play next").performClick()
+
+        field().assertIsNotFocused()
+        assertThat(albumActions).containsExactly("al1" to MediaAction.PlayNext)
+    }
+
+    @Test
     fun openingAGenreClosesTheKeyboard() {
         setContent(uiState = SearchUiState(genres = PreviewSearch.genres), focusOnArrival = true)
         val genre = PreviewSearch.genres.first().name
