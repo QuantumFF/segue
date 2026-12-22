@@ -40,7 +40,7 @@ class StopAndClear(
      * gone: the window ended.
      */
     fun undo(number: Int): Boolean {
-        if (number != editor.replacedQueue || !editor.restoreReplaced()) return false
+        if (!editor.restoreReplaced(number)) return false
         queueSync.markClearUndone(player.queueState())
         sleepTimer.set(keptTimer)
         return true

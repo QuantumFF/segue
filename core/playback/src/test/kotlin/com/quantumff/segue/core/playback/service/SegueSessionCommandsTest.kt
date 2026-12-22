@@ -90,9 +90,8 @@ class SegueSessionCommandsTest {
 
     @Test
     fun `a cleared queue's number survives the trip to the app and back`() {
-        assertThat(SegueSessionCommands.clearedQueue(SegueSessionCommands.clearedResult(3))).isEqualTo(3)
-        assertThat(SegueSessionCommands.clearedQueue(SegueSessionCommands.clearedQueueArgs(3))).isEqualTo(3)
-        assertThat(SegueSessionCommands.clearedQueue(Bundle.EMPTY)).isEqualTo(0)
+        assertThat(SegueSessionCommands.replacedQueue(SegueSessionCommands.replacedQueueArgs(3))).isEqualTo(3)
+        assertThat(SegueSessionCommands.replacedQueue(Bundle.EMPTY)).isEqualTo(0)
     }
 
     @Test

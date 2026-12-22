@@ -220,14 +220,14 @@ class PlaybackController @Inject constructor(
      */
     suspend fun stopAndClearQueue(): ClearedQueue? = withContext(mainDispatcher) {
         val answer = sendForResult(SegueSessionCommands.STOP_AND_CLEAR, Bundle.EMPTY)
-        val number = answer?.let(SegueSessionCommands::clearedQueue) ?: 0
+        val number = answer?.let(SegueSessionCommands::replacedQueue) ?: 0
         val service = connected.value
         if (number == 0 || service == null) return@withContext null
         // Only the service that kept the queue has it: once it goes, so has the queue.
         fun settle(action: String) {
             scope.launch {
                 if (connected.value !== service) return@launch
-                val args = SegueSessionCommands.clearedQueueArgs(number)
+                val args = SegueSessionCommands.replacedQueueArgs(number)
                 service.sendCustomCommand(SegueSessionCommands.command(action), args)
             }
         }
@@ -439,7 +439,10 @@ class PlaybackController @Inject constructor(
      * position, paused. Nothing if the queue changed since.
      */
     fun undoInstantMix() = command { controller ->
-        controller.sendCustomCommand(SegueSessionCommands.command(SegueSessionCommands.UNDO_INSTANT_MIX), Bundle.EMPTY)
+        controller.sendCustomCommand(
+            SegueSessionCommands.command(SegueSessionCommands.UNDO_INSTANT_MIX),
+            SegueSessionCommands.replacedQueueArgs(replacedQueue.value),
+        )
     }
 
     // --- Connection ----------------------------------------------------------------------------------

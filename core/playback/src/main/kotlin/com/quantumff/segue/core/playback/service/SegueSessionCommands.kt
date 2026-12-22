@@ -59,7 +59,10 @@ internal object SegueSessionCommands {
      */
     const val UNDO_REMOVE = PREFIX + "UNDO_REMOVE"
 
-    /** Brings back the queue the last Instant mix replaced, paused (QueueEditor.restoreReplaced). */
+    /**
+     * Brings back the queue [replacedQueueArgs] names, which an Instant mix replaced, paused
+     * (QueueEditor.restoreReplaced).
+     */
     const val UNDO_INSTANT_MIX = PREFIX + "UNDO_INSTANT_MIX"
 
     /**
@@ -68,10 +71,10 @@ internal object SegueSessionCommands {
      */
     const val STOP_AND_CLEAR = PREFIX + "STOP_AND_CLEAR"
 
-    /** Brings back the cleared queue [clearedQueueArgs] names, paused (StopAndClear.undo). */
+    /** Brings back the cleared queue [replacedQueueArgs] names, paused (StopAndClear.undo). */
     const val UNDO_STOP_AND_CLEAR = PREFIX + "UNDO_STOP_AND_CLEAR"
 
-    /** The Undo of the cleared queue [clearedQueueArgs] names is no longer offered (StopAndClear.keepCleared). */
+    /** The Undo of the cleared queue [replacedQueueArgs] names is no longer offered (StopAndClear.keepCleared). */
     const val KEEP_CLEARED = PREFIX + "KEEP_CLEARED"
 
     const val ARG_SLEEP_KIND = "sleepKind"
@@ -350,13 +353,14 @@ internal object SegueSessionCommands {
         putInt(ARG_REPLACED_QUEUE, replacedQueue)
     }
 
-    /** The answer to [STOP_AND_CLEAR]: the cleared queue's number, 0 if the queue was already empty. */
-    fun clearedResult(number: Int) = clearedQueueArgs(number)
+    /**
+     * The number of a replaced or cleared queue (QueueEditor.replacedQueue): the answer to
+     * [STOP_AND_CLEAR], 0 if the queue was already empty, and the args of [UNDO_INSTANT_MIX],
+     * [UNDO_STOP_AND_CLEAR] and [KEEP_CLEARED]. [replacedQueue] reads it back.
+     */
+    fun replacedQueueArgs(number: Int) = Bundle().apply { putInt(ARG_REPLACED_QUEUE, number) }
 
-    /** [UNDO_STOP_AND_CLEAR]'s and [KEEP_CLEARED]'s args. [clearedQueue] reads them back. */
-    fun clearedQueueArgs(number: Int) = Bundle().apply { putInt(ARG_REPLACED_QUEUE, number) }
-
-    fun clearedQueue(bundle: Bundle): Int = bundle.getInt(ARG_REPLACED_QUEUE)
+    fun replacedQueue(bundle: Bundle): Int = bundle.getInt(ARG_REPLACED_QUEUE)
 
     private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
         enumValues<E>().firstOrNull { it.name == name }

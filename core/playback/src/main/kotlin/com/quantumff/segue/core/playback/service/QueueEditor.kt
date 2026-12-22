@@ -76,7 +76,8 @@ class QueueEditor(
 
     /**
      * The kept queues numbered up to this one can no longer be brought back: the queue changed
-     * since, they were brought back, or they were dropped. So an Undo for queue n has nothing left to do once this reaches n.
+     * since, they were brought back, or they were dropped. So an Undo for queue n has nothing left
+     * to do once this reaches n.
      */
     val replacedQueuesGone: StateFlow<Int> = gone.asStateFlow()
 
@@ -128,13 +129,13 @@ class QueueEditor(
     }
 
     /**
-     * Undo of an Instant mix or [stopAndClear]: brings back the queue it replaced or cleared, at the
-     * same song and position, with its repeat mode and source, paused. Not a play intent: it was the
-     * user's own queue, so it is not narrowed offline. False if no queue is kept: none was replaced
-     * or cleared, or the queue changed since.
+     * Undo of an Instant mix or [stopAndClear]: brings back the queue it replaced or cleared, which
+     * is numbered [number] ([replacedQueue]), at the same song and position, with its repeat mode and
+     * source, paused. Not a play intent: it was the user's own queue, so it is not narrowed offline.
+     * False if that queue is no longer kept ([replacedQueuesGone]).
      */
-    fun restoreReplaced(): Boolean {
-        val queue = replaced ?: return false
+    fun restoreReplaced(number: Int): Boolean {
+        val queue = replaced?.takeIf { number == replacedQueue } ?: return false
         replaced = null
         player.pause()
         player.setQueueSource(queue.source)

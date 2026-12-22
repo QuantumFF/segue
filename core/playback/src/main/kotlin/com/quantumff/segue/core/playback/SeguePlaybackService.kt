@@ -337,16 +337,18 @@ class SeguePlaybackService : MediaLibraryService() {
                     queueEditor.putBack(removed.item, removed.index)
                 }
 
-                SegueSessionCommands.UNDO_INSTANT_MIX -> queueEditor.restoreReplaced()
+                SegueSessionCommands.UNDO_INSTANT_MIX -> queueEditor.restoreReplaced(
+                    SegueSessionCommands.replacedQueue(args),
+                )
 
                 SegueSessionCommands.STOP_AND_CLEAR -> {
-                    val answer = SegueSessionCommands.clearedResult(stopAndClear.clear())
+                    val answer = SegueSessionCommands.replacedQueueArgs(stopAndClear.clear())
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, answer))
                 }
 
-                SegueSessionCommands.UNDO_STOP_AND_CLEAR -> stopAndClear.undo(SegueSessionCommands.clearedQueue(args))
+                SegueSessionCommands.UNDO_STOP_AND_CLEAR -> stopAndClear.undo(SegueSessionCommands.replacedQueue(args))
 
-                SegueSessionCommands.KEEP_CLEARED -> stopAndClear.keepCleared(SegueSessionCommands.clearedQueue(args))
+                SegueSessionCommands.KEEP_CLEARED -> stopAndClear.keepCleared(SegueSessionCommands.replacedQueue(args))
 
                 SegueSessionCommands.QUEUE_SONGS -> {
                     val songs = SegueSessionCommands.queueSongs(args)
