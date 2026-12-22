@@ -121,17 +121,19 @@ fun SegueNavHost(
                 onGenreClick = onGenreClick,
                 onDownloadsClick = onDownloadsClick,
                 onAddToPlaylist = onAddToPlaylist,
-                downloadsTab = { DownloadsTab(onOpen = onPinnedClick) },
-                playlistsTab = { creating, onCreatingChange ->
+                downloadsTab = { reselections -> DownloadsTab(onOpen = onPinnedClick, reselections = reselections) },
+                playlistsTab = { creating, onCreatingChange, reselections ->
                     PlaylistsTab(
                         onPlaylistClick = onPlaylistClick,
                         creating = creating,
                         onCreatingChange = onCreatingChange,
                         onAddToPlaylist = onAddToPlaylist,
+                        reselections = reselections,
                     )
                 },
                 requestedTab = { appState.requestedLibraryTab },
                 onRequestedTabShow = appState::clearLibraryTabRequest,
+                reselections = appState.reselections(TopLevelDestination.Library),
             )
         }
         navigation<PlaylistsGraph>(startDestination = PlaylistsRoute) {
@@ -140,6 +142,7 @@ fun SegueNavHost(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistClick = onPlaylistClick,
                 onAddToPlaylist = onAddToPlaylist,
+                reselections = appState.reselections(TopLevelDestination.Playlists),
             )
         }
         navigation<SearchGraph>(startDestination = SearchRoute) {

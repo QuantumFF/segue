@@ -1,15 +1,17 @@
 package com.quantumff.segue.feature.library.navigation
 
-import androidx.compose.runtime.Composable
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
 import androidx.navigation.compose.composable
 import com.quantumff.segue.core.designsystem.component.ScreenBackground
 import com.quantumff.segue.core.model.LibraryTab
+import com.quantumff.segue.feature.library.DownloadsTabSlot
 import com.quantumff.segue.feature.library.GenreScreen
 import com.quantumff.segue.feature.library.LibraryScreen
 import com.quantumff.segue.feature.library.PlaylistsTabSlot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -34,10 +36,11 @@ fun NavGraphBuilder.libraryScreen(
     onGenreClick: (String) -> Unit,
     onDownloadsClick: () -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
-    downloadsTab: (@Composable () -> Unit)? = null,
+    downloadsTab: DownloadsTabSlot? = null,
     playlistsTab: PlaylistsTabSlot? = null,
     requestedTab: () -> LibraryTab? = { null },
     onRequestedTabShow: () -> Unit = {},
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
     composable<LibraryRoute> {
         ScreenBackground {
@@ -52,6 +55,7 @@ fun NavGraphBuilder.libraryScreen(
                 playlistsTab = playlistsTab,
                 requestedTab = requestedTab(),
                 onRequestedTabShow = onRequestedTabShow,
+                reselections = reselections,
             )
         }
     }

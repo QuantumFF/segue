@@ -7,6 +7,8 @@ import androidx.navigation.compose.composable
 import com.quantumff.segue.core.designsystem.component.ScreenBackground
 import com.quantumff.segue.feature.playlist.PlaylistScreen
 import com.quantumff.segue.feature.playlist.PlaylistsScreen
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 
 /** The Playlists tab root. */
@@ -25,6 +27,7 @@ fun NavGraphBuilder.playlistsScreen(
     onOfflineModeSettingClick: () -> Unit,
     onPlaylistClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
     composable<PlaylistsRoute> {
         ScreenBackground {
@@ -33,6 +36,7 @@ fun NavGraphBuilder.playlistsScreen(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistClick = onPlaylistClick,
                 onAddToPlaylist = onAddToPlaylist,
+                reselections = reselections,
             )
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.model.LibraryTab
 
 /**
@@ -27,6 +28,11 @@ internal class LibraryScrollStates private constructor(
 
     /** The [tab]'s place when it shows a grid. */
     fun grid(tab: LibraryTab): LazyGridState = grids.getValue(tab)
+
+    /** Scrolls the [tab]'s grid ([showsGrid]) or list to the top; the other tabs stay where they are. */
+    suspend fun scrollToTop(tab: LibraryTab, showsGrid: Boolean, reduceMotion: Boolean) {
+        if (showsGrid) grid(tab).scrollToTop(reduceMotion) else list(tab).scrollToTop(reduceMotion)
+    }
 
     companion object {
         /** Saves each tab's first visible item and its offset, list then grid, in tab order. */
