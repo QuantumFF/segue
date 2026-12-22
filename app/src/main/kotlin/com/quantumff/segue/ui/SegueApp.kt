@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,6 +41,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -63,6 +69,7 @@ import com.quantumff.segue.core.designsystem.component.PlayerBarActions
 import com.quantumff.segue.core.designsystem.component.PlayerBarState
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.ShellSnackbarLift
+import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -462,7 +469,7 @@ private fun MediumShell(
                     .then(
                         if (docked) {
                             Modifier
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .navigationBarsBackground(MaterialTheme.colorScheme.surfaceContainer)
                                 .navigationBarsPadding()
                         } else {
                             Modifier
@@ -521,7 +528,9 @@ private fun ExpandedShell(
 @Composable
 private fun ShellMiniPlayer(player: ShellPlayer, modifier: Modifier = Modifier) {
     val state = player.state
-    val track = state.current ?: return
+    // The queue was just cleared: only the mini player's space is left to close (ChromeVisibility).
+    // The next queue gets a new mini player, at rest wherever a swipe left this one.
+    val track = state.current ?: return Spacer(modifier.height(SegueSizes.miniPlayer))
     val actions = player.actions
     val position = player.positionMillis.collectAsStateWithLifecycle()
     MiniPlayer(
@@ -597,15 +606,39 @@ private fun ShellContent(navHost: @Composable (Modifier) -> Unit, bottomChrome: 
     }
 }
 
-/** Mini player (and nav bar) slide and fade with `medium` when the IME or a full-screen route hides them. */
+/**
+ * Mini player (and nav bar) slide and fade with `medium` when the IME or a full-screen route hides
+ * them. With reduce motion they only fade.
+ */
 @Composable
 private fun ChromeVisibility(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val reduceMotion = LocalReduceMotion.current
+    val fadeIn = fadeIn(SegueMotion.medium())
+    val fadeOut = fadeOut(SegueMotion.medium())
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(SegueMotion.medium()) + fadeIn(SegueMotion.medium()),
-        exit = shrinkVertically(SegueMotion.medium()) + fadeOut(SegueMotion.medium()),
+        enter = if (reduceMotion) fadeIn else expandVertically(SegueMotion.medium()) + fadeIn,
+        exit = if (reduceMotion) fadeOut else shrinkVertically(SegueMotion.medium()) + fadeOut,
         modifier = modifier.fillMaxWidth(),
     ) { content() }
+}
+
+/**
+ * Fills only the system navigation bars' insets, over the content: a mini player swiped down slides
+ * under them, as under the phone's bar, and the screen shows where it was.
+ */
+@Composable
+private fun Modifier.navigationBarsBackground(color: Color): Modifier {
+    val insets = WindowInsets.navigationBars
+    return drawWithContent {
+        drawContent()
+        clipRect(
+            left = insets.getLeft(this, layoutDirection).toFloat(),
+            right = size.width - insets.getRight(this, layoutDirection),
+            bottom = size.height - insets.getBottom(this),
+            clipOp = ClipOp.Difference,
+        ) { drawRect(color) }
+    }
 }
 
 private fun bottomChromeHeight(systemBottom: Dp, miniPlayer: Boolean, navBar: Boolean, continueBar: Boolean): Dp =

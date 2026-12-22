@@ -489,6 +489,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Layout: 16 start padding, 48 art (radius `sm`), 12 gap, title `titleSmall` / artist `bodySmall` muted, play/pause (48), next (48).
   - Tap: expand. Drag up: interactive expand, where progress 0..1 drives the morph.
   - Horizontal swipe on the text area: next/previous. The text pages like a pager to reveal the adjacent track. Threshold 30% or 1000dp/s, with a haptic.
+  - Swipe down: stop and clear the queue, with an Undo snackbar; direction locks at touch slop. It works from anywhere on the mini player, buttons included. The mini player follows the finger and fades. Threshold half its height or 1000dp/s, with a haptic: past it, it slides out (`medium`), or with reduce motion fades out in place; before it, it springs back (`player`).
   - Long-press: track context sheet.
   - Screen readers get a "Stop and clear queue" action: it stops playback and clears the queue, with an Undo snackbar (§5.7).
 - **Player bar:** 80 tall, `surfaceContainer`, top border `outlineVariant`. Grid 1fr : 2fr : 1fr (Feishin).
