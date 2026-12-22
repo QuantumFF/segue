@@ -54,7 +54,7 @@ class QueueEditor(
     private val gone = MutableStateFlow(0)
 
     private class Replaced(
-        val items: List<MediaItem>,
+        var items: List<MediaItem>,
         val index: Int,
         val positionMs: Long,
         @Player.RepeatMode val repeatMode: Int,
@@ -121,6 +121,12 @@ class QueueEditor(
     private fun keep(queue: Replaced?) {
         if (queue != null) replacedCount++
         replaced = queue
+    }
+
+    /** Changes [songId]'s items in the kept queue, if there is one, so [restoreReplaced] brings them back changed. */
+    fun updateReplaced(songId: String, update: (MediaItem) -> MediaItem) {
+        val queue = replaced ?: return
+        queue.items = queue.items.map { if (it.mediaId == songId) update(it) else it }
     }
 
     /** The kept queue stays gone: [restoreReplaced] no longer brings it back. */

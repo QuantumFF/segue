@@ -175,6 +175,40 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `a favorite that gets an HTTP error keeps waiting without holding up the rest`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s2", starred = true)
+        server.nextWriteError = SubsonicException.Http(403)
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        // Still reported, so the job tries it again later.
+        assertThat((error as RemoteException.Unreachable).httpCode).isEqualTo(403)
+        assertThat(server.starCalls).containsExactly("star songs=[al-s2] albums=[] artists=[]")
+        assertThat(song().starredAt).isEqualTo(5_000)
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls.last()).isEqualTo("star songs=[al-s1] albums=[] artists=[]")
+        assertThat(server.starCalls).hasSize(2)
+    }
+
+    @Test
+    fun `a flush stops at the first change when there is no connection`() = runTest {
+        val repository = repository()
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s1", starred = true)
+        goOffline()
+        repository.setStarred(MediaKind.Song, "al-s2", starred = true)
+        goOffline()
+
+        runCatching { pendingStars.flush(SERVER_ID) }
+
+        assertThat(server.starCalls).isEmpty()
+    }
+
+    @Test
     fun `waiting favorites are kept when the login is rejected, and sent after signing in again`() = runTest {
         val repository = repository()
         goOffline()

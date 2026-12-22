@@ -9,6 +9,7 @@ import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.MediaKind
+import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.playback.R
 import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.toMediaItem
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 class FavoriteToggleTest {
     private val exo = ExoPlayer.Builder(ApplicationProvider.getApplicationContext<Context>()).build()
     private val player = SeguePlayer(exo)
+    private val editor = QueueEditor(player, offline = { null })
     private val starRatings = FakeStarRatingRepository()
     private var changes = 0
 
@@ -37,7 +39,7 @@ class FavoriteToggleTest {
     private val snackbars = Snackbars()
 
     private fun TestScope.toggle(starRatings: StarRatingRepository = this@FavoriteToggleTest.starRatings) =
-        FavoriteToggle(player, starRatings, snackbars, callScope = backgroundScope, playerScope = backgroundScope) {
+        FavoriteToggle(player, editor, starRatings, snackbars, callScope = backgroundScope, playerScope = backgroundScope) {
             changes++
         }
 
@@ -247,6 +249,45 @@ class FavoriteToggleTest {
         assertThat(message.text).isEqualTo(couldNotSave)
         snackbars.onDismiss(message)
         assertThat(snackbars.current.value).isNull()
+    }
+
+    @Test
+    fun `a favorite refused while the queue is cleared is gone when Undo brings the queue back`() = runTest {
+        queue()
+        starRatings.error = RemoteException.ServerError("nope", IOException())
+        toggle().favorite("a")
+
+        val number = editor.stopAndClear()
+        runCurrent()
+
+        assertThat(editor.restoreReplaced(number)).isTrue()
+        assertThat(hearts()).containsExactly(false, false, false)
+    }
+
+    @Test
+    fun `a favorite saved while the queue is cleared is there when Undo brings the queue back`() = runTest {
+        queue()
+        toggle().favorite("a")
+
+        val number = editor.stopAndClear()
+        runCurrent()
+
+        assertThat(editor.restoreReplaced(number)).isTrue()
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+    }
+
+    @Test
+    fun `a favorite refused after an Instant mix is gone when Undo brings the old queue back`() = runTest {
+        queue()
+        starRatings.error = RemoteException.ServerError("nope", IOException())
+        toggle().favorite("a")
+
+        editor.queue(listOf(TestData.song("x").toMediaItem()), QueuePlacement.Replace, keepReplaced = true)
+        val number = editor.replacedQueue
+        runCurrent()
+
+        assertThat(editor.restoreReplaced(number)).isTrue()
+        assertThat(hearts()).containsExactly(false, false, false)
     }
 
     @Test

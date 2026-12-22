@@ -43,11 +43,44 @@ jobs:
             - uses: ./.github/actions/setup-build
               with:
                   cache-read-only: ${{ github.event_name == 'pull_request' }}
+            # Robolectric downloads its Android jars (about 460 MB) from Maven Central while tests run,
+            # outside Gradle and without retrying, so one refused download fails the job.
+            # The key names no jars, so it never matches: restore-keys picks the newest cache.
+            - name: Restore Robolectric's Android jars
+              id: robolectric
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.m2/repository/org/robolectric
+                  key: robolectric-jars-
+                  restore-keys: robolectric-jars-
+            # No cache yet, or it expired. :feature:settings' tests use every SDK the project tests on.
+            # Only the downloads matter here: the next step reports any failing test.
+            - name: Download Robolectric's Android jars
+              if: steps.robolectric.outputs.cache-matched-key == ''
+              run: |
+                  for delay in 30 60 0; do
+                      ./gradlew :feature:settings:testDebugUnitTest && break
+                      sleep "$delay"
+                  done
             # `test` covers both kinds of module: JVM modules run `test`, and Android modules run only
             # testDebugUnitTest (AGP 9 creates unit tests for the tested build type only).
             - run: ./gradlew test --continue
             # build-logic is a separate build, so the root `test` does not reach its tests.
             - run: ./gradlew -p build-logic convention:test --continue
+            - name: Name the Robolectric jars
+              id: robolectric-jars
+              run: |
+                  jars="$(ls ~/.m2/repository/org/robolectric/android-all-instrumented | sha256sum | cut -c1-16)"
+                  echo "key=robolectric-jars-$jars" >> "$GITHUB_OUTPUT"
+            # Only when the tests passed, so every jar is there. Like the Gradle cache, PRs only read it.
+            - name: Save Robolectric's Android jars
+              if: >-
+                  github.event_name != 'pull_request' &&
+                  steps.robolectric-jars.outputs.key != steps.robolectric.outputs.cache-matched-key
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.m2/repository/org/robolectric
+                  key: ${{ steps.robolectric-jars.outputs.key }}
             - name: Publish test results
               if: ${{ !cancelled() }}
               uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1

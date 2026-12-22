@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
  */
 class FavoriteToggle(
     private val player: Player,
+    /** Holds a replaced or cleared queue while Undo can bring it back; its hearts change too. */
+    private val editor: QueueEditor,
     private val starRatings: StarRatingRepository,
     /** Says when a change could not be saved, whichever control made it. */
     private val snackbars: Snackbars,
@@ -110,8 +112,12 @@ class FavoriteToggle(
         if (changes.accepted != starred) snackbars.post(SnackbarText.of(R.string.playback_favorite_failed))
     }
 
-    /** Shows [songId] as [starred] on every queue item of it. True if any item changed. */
+    /**
+     * Shows [songId] as [starred] on every queue item of it, and in the queue kept for Undo. True if
+     * any item in the player changed.
+     */
     private fun show(songId: String, starred: Boolean): Boolean {
+        editor.updateReplaced(songId) { it.withStarred(starred) }
         var changed = false
         for (index in 0 until player.mediaItemCount) {
             val item = player.getMediaItemAt(index)

@@ -68,27 +68,37 @@ internal class PendingStars @Inject constructor(
     }
 
     /**
-     * Sends the server's waiting changes, oldest first, until none are left. Refused ones are
-     * dropped. Throws RemoteException when unreachable, signed out or the login is rejected: none of
-     * those is an answer to the change, so it and the rest keep waiting.
+     * Sends the server's waiting changes, oldest first, until each has been tried. Refused ones are
+     * dropped. One that gets an HTTP error keeps waiting, and the rest are still sent: the error may
+     * be about that item alone. Then throws RemoteException, so the caller tries again later. Also
+     * throws it, at once, without a connection, signed out or when the login is rejected: that would
+     * stop the rest too, so they all keep waiting.
      */
     suspend fun flush(serverId: String) {
         clients.client(serverId)
+        val failed = LinkedHashMap<Long, RemoteException.Unreachable>()
         while (true) {
-            val changes = dao.getAll(serverId)
-            if (changes.isEmpty()) return
+            val changes = dao.getAll(serverId).filter { it.id !in failed }
+            if (changes.isEmpty()) break
             changes.forEach { change ->
                 sending.withLock {
                     val latest = waiting(change) ?: return@withLock
                     try {
                         deliver(latest, keepWhenSignedOut = true)
                     } catch (e: RemoteException) {
-                        if (e is RemoteException.Unreachable || e.needsSignIn) throw e
-                        // Refused, and already dropped: nobody is waiting for the answer.
+                        when {
+                            e is RemoteException.Unreachable && e.httpCode != null -> failed[latest.id] = e
+
+                            e is RemoteException.Unreachable || e.needsSignIn -> throw e
+
+                            // Refused, and already dropped: nobody is waiting for the answer.
+                            else -> Unit
+                        }
                     }
                 }
             }
         }
+        failed.values.firstOrNull()?.let { throw it }
     }
 
     /** What is waiting for the item of [change]: the change itself, a later one, or nothing. */
