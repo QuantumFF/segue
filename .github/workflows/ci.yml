@@ -73,11 +73,6 @@ jobs:
                       sleep "$delay"
                   done
                   exit 1
-            # `test` covers both kinds of module: JVM modules run `test`, and Android modules run only
-            # testDebugUnitTest (AGP 9 creates unit tests for the tested build type only).
-            - run: ./gradlew test --continue
-            # build-logic is a separate build, so the root `test` does not reach its tests.
-            - run: ./gradlew -p build-logic convention:test --continue
             # Like the Gradle cache, PRs only read it. Skipped after a cache hit, which downloads nothing.
             - name: Save Robolectric's Android jars
               if: github.event_name != 'pull_request' && steps.download-robolectric.outcome == 'success'
@@ -85,6 +80,11 @@ jobs:
               with:
                   path: ~/.m2/repository/org/robolectric
                   key: ${{ steps.robolectric-jars.outputs.key }}
+            # `test` covers both kinds of module: JVM modules run `test`, and Android modules run only
+            # testDebugUnitTest (AGP 9 creates unit tests for the tested build type only).
+            - run: ./gradlew test --continue
+            # build-logic is a separate build, so the root `test` does not reach its tests.
+            - run: ./gradlew -p build-logic convention:test --continue
             - name: Publish test results
               if: ${{ !cancelled() }}
               uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1

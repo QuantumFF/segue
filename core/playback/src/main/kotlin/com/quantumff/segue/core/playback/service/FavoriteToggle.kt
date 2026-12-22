@@ -8,7 +8,6 @@ import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.playback.R
 import com.quantumff.segue.core.playback.media.isStarred
-import com.quantumff.segue.core.playback.media.withStarred
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -25,7 +24,7 @@ import kotlinx.coroutines.launch
  */
 class FavoriteToggle(
     private val player: Player,
-    /** Holds a replaced or cleared queue while Undo can bring it back; its hearts change too. */
+    /** Shows the hearts, also on a queue kept for Undo. */
     private val editor: QueueEditor,
     private val starRatings: StarRatingRepository,
     /** Says when a change could not be saved, whichever control made it. */
@@ -76,7 +75,7 @@ class FavoriteToggle(
         val changes = waiting.getOrPut(id) { Changes(accepted = !starred) }
         changes.latest = change
         changes.starred = starred
-        show(id, starred)
+        editor.showStarred(id, starred)
         onChanged()
         // One call at a time per song, so the server ends with the last change.
         val previous = changes.call
@@ -108,24 +107,7 @@ class FavoriteToggle(
         if (succeeded) changes.accepted = starred
         if (change != changes.latest) return // A later change is on its way; its answer settles the hearts.
         waiting.remove(songId)
-        if (show(songId, changes.accepted)) onChanged()
+        if (editor.showStarred(songId, changes.accepted)) onChanged()
         if (changes.accepted != starred) snackbars.post(SnackbarText.of(R.string.playback_favorite_failed))
-    }
-
-    /**
-     * Shows [songId] as [starred] on every queue item of it, and in the queue kept for Undo. True if
-     * any item in the player changed.
-     */
-    private fun show(songId: String, starred: Boolean): Boolean {
-        editor.updateReplaced(songId) { it.withStarred(starred) }
-        var changed = false
-        for (index in 0 until player.mediaItemCount) {
-            val item = player.getMediaItemAt(index)
-            if (item.mediaId != songId || item.isStarred == starred) continue
-            // Updates metadata in place; playback is not interrupted.
-            player.replaceMediaItem(index, item.withStarred(starred))
-            changed = true
-        }
-        return changed
     }
 }

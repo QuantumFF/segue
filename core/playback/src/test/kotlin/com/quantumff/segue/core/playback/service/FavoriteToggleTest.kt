@@ -10,6 +10,7 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueuePlacement
+import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.playback.R
 import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.toMediaItem
@@ -284,17 +285,39 @@ class FavoriteToggleTest {
     }
 
     @Test
-    fun `a favorite refused after an Instant mix is gone when Undo brings the old queue back`() = runTest {
-        queue()
-        starRatings.error = RemoteException.ServerError("nope", IOException())
-        toggle().favorite("a")
+    fun `a favorite refused after an Instant mix with the song is gone when Undo brings the old queue back`() =
+        runTest {
+            queue()
+            starRatings.error = RemoteException.ServerError("nope", IOException())
+            toggle().favorite("a")
 
-        editor.queue(listOf(TestData.song("x").toMediaItem()), QueuePlacement.Replace, keepReplaced = true)
-        val number = editor.replacedQueue
+            // Built before the answer, so it shows the favorite.
+            val number = startMix(TestData.song("a", starredAt = 1_000), TestData.song("x"))
+            runCurrent()
+
+            assertThat(hearts()).containsExactly(false, false)
+            assertThat(editor.restoreReplaced(number)).isTrue()
+            assertThat(hearts()).containsExactly(false, false, false)
+        }
+
+    @Test
+    fun `favoriting a song of an Instant mix keeps the mix's Undo, and the heart after it`() = runTest {
+        queue()
+        val number = startMix(TestData.song("a"), TestData.song("x"))
+
+        toggle().toggle()
         runCurrent()
 
+        assertThat(hearts()).containsExactly(true, false).inOrder()
+        assertThat(editor.replacedQueuesGone.value).isLessThan(number)
         assertThat(editor.restoreReplaced(number)).isTrue()
-        assertThat(hearts()).containsExactly(false, false, false)
+        assertThat(hearts()).containsExactly(true, false, true).inOrder()
+    }
+
+    /** An Instant mix of [songs] replaces the queue. Returns the replaced queue's number, for Undo. */
+    private suspend fun startMix(vararg songs: Song): Int {
+        editor.queue(songs.map { it.toMediaItem() }, QueuePlacement.Replace, keepReplaced = true)
+        return editor.replacedQueue
     }
 
     @Test

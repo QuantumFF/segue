@@ -8,7 +8,9 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
+import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.withPlayableUri
+import com.quantumff.segue.core.playback.media.withStarred
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +55,9 @@ class QueueEditor(
         }
     private val gone = MutableStateFlow(0)
 
+    /** While [showStarred] changes items, which the player reports as a playlist change. */
+    private var changingHearts = false
+
     private class Replaced(
         var items: List<MediaItem>,
         val index: Int,
@@ -65,7 +70,7 @@ class QueueEditor(
         player.addListener(
             object : Player.Listener {
                 override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                    if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) replaced = null
+                    if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !changingHearts) replaced = null
                 }
             },
         )
@@ -123,10 +128,26 @@ class QueueEditor(
         replaced = queue
     }
 
-    /** Changes [songId]'s items in the kept queue, if there is one, so [restoreReplaced] brings them back changed. */
-    fun updateReplaced(songId: String, update: (MediaItem) -> MediaItem) {
-        val queue = replaced ?: return
-        queue.items = queue.items.map { if (it.mediaId == songId) update(it) else it }
+    /**
+     * Shows [songId] as [starred] on every queue item of it, here and in the kept queue. A heart is no
+     * queue change, so [restoreReplaced] still brings the kept queue back. True if an item in the
+     * player changed.
+     */
+    fun showStarred(songId: String, starred: Boolean): Boolean {
+        replaced?.let { kept ->
+            kept.items = kept.items.map { if (it.mediaId == songId) it.withStarred(starred) else it }
+        }
+        var changed = false
+        changingHearts = true
+        for (index in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(index)
+            if (item.mediaId != songId || item.isStarred == starred) continue
+            // Updates metadata in place; playback is not interrupted.
+            player.replaceMediaItem(index, item.withStarred(starred))
+            changed = true
+        }
+        changingHearts = false
+        return changed
     }
 
     /** The kept queue stays gone: [restoreReplaced] no longer brings it back. */
