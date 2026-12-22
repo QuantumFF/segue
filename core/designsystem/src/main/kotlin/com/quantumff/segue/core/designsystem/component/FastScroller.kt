@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,8 +34,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
@@ -43,6 +45,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.SectionIndex
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -113,6 +116,7 @@ fun FastScroller(
                     )
                 },
             )
+            ThumbGestureExclusion(state, adapter, track::value)
             state.initial?.let { initial ->
                 InitialBubble(
                     initial = initial,
@@ -140,7 +144,7 @@ private fun InitialBubble(initial: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(SegueSizes.fastScrollBubble)
             .background(MaterialTheme.colorScheme.primary, SegueShapes.full)
-            .semantics { hideFromAccessibility() },
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -150,6 +154,32 @@ private fun InitialBubble(initial: String, modifier: Modifier = Modifier) {
             maxLines = 1,
         )
     }
+}
+
+/**
+ * Keeps the system's back gesture off the thumb's touch area, so a sideways move there is the
+ * thumb's too. Only while the list is still: each move of the area is a call to the window manager,
+ * too much for every scrolled frame.
+ */
+@Composable
+private fun ThumbGestureExclusion(state: FastScrollerState, adapter: FastScrollAdapter, track: () -> Track) {
+    val still by remember(state, adapter) {
+        derivedStateOf { state.alpha.value > 0f && !adapter.isScrollInProgress }
+    }
+    if (!still) return
+    Spacer(
+        Modifier
+            .layout { measurable, constraints ->
+                val top = track().thumbTop(this, constraints.maxHeight.toFloat(), state, adapter)
+                // Empty, so nothing is excluded, for a list without a thumb.
+                val size = if (top == null) 0 else SegueSizes.touchTarget.roundToPx()
+                val area = measurable.measure(Constraints.fixed(size, size))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    area.place(constraints.maxWidth - size, top?.roundToInt() ?: 0)
+                }
+            }
+            .systemGestureExclusion(),
+    )
 }
 
 /** Fades the thumb in while the list scrolls or a finger holds the thumb, and out a while after. */

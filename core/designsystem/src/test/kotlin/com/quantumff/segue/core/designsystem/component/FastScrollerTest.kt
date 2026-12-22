@@ -1,5 +1,7 @@
 package com.quantumff.segue.core.designsystem.component
 
+import android.graphics.Rect
+import android.view.View
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,13 +25,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -58,6 +57,7 @@ class FastScrollerTest {
     private val state = FastScrollerState()
     private val ticks = mutableListOf<HapticFeedbackType>()
     private val events = mutableListOf<String>()
+    private lateinit var view: View
     private var itemCount by mutableIntStateOf(ITEMS)
 
     /** 200 each of A to E. */
@@ -296,9 +296,37 @@ class FastScrollerTest {
         scroller().performTouchInput { dragThumbTo(0.5f) }
         compose.waitForIdle()
 
-        val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
-        compose.onNode(hasText("C") and hasAnyAncestor(hidden), useUnmergedTree = true).assertIsDisplayed()
+        // The bubble is up; its cleared letter is left only in the test framework's unmerged tree.
+        bubble("C").assertIsDisplayed()
+        compose.onNodeWithText("C").assertDoesNotExist()
         scroller().performTouchInput { up() }
+    }
+
+    @Test
+    fun `the thumb's area is kept from the back gesture while it shows and the list is still`() {
+        showList()
+        assertThat(view.systemGestureExclusionRects).isEmpty()
+
+        scroller().performTouchInput { scrollDown() }
+        compose.waitForIdle()
+        assertThat(state.alpha.value).isEqualTo(1f)
+        assertThat(view.systemGestureExclusionRects).isEmpty()
+
+        scroller().performTouchInput { up() }
+        compose.waitForIdle()
+        assertThat(view.systemGestureExclusionRects).containsExactly(Rect(352, 0, 400, 48))
+
+        scroller().performTouchInput {
+            dragThumbTo(0.5f)
+            up()
+        }
+        compose.waitForIdle()
+        assertThat(view.systemGestureExclusionRects).containsExactly(Rect(352, 376, 400, 424))
+
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertThat(state.alpha.value).isEqualTo(0f)
+        assertThat(view.systemGestureExclusionRects).isEmpty()
     }
 
     private fun scroller() = compose.onNodeWithTag(SCROLLER)
@@ -371,6 +399,7 @@ class FastScrollerTest {
             }
         }
         compose.setContent {
+            view = LocalView.current
             SegueTheme {
                 CompositionLocalProvider(
                     LocalHapticFeedback provides haptics,
