@@ -13,6 +13,6 @@
     <string name="ds_certificate_fingerprint">SHA-256 fingerprint</string>
     <string name="ds_certificate_trust">Trust this certificate</string>
     <string name="ds_certificate_cancel">Cancel</string>
-    <string name="ds_certificate_trusted">Trusted certificate</string>
+    <string name="ds_certificate_trusted">Pinned certificate</string>
     <string name="ds_certificate_stop_trusting">Stop trusting this certificate</string>
 </resources>

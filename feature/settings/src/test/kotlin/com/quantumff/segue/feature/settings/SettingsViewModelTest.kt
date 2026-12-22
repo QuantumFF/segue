@@ -165,6 +165,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun turningTrustSelfSignedOffAndSavingDropsThePin() = runTest {
+        openHome(AdvancedOptions(pinnedCertificate = pin))
+
+        viewModel.setTrustSelfSigned(false)
+        viewModel.saveAdvanced()
+
+        assertThat(servers.optionsById["home"]).isEqualTo(AdvancedOptions())
+    }
+
+    @Test
     fun anUnpinnedServersCertificateWaitsForReviewToBeAskedFor() = runTest {
         openHome()
         servers.updateError = { certificateRefused(pin, changed = false) }
