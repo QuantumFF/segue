@@ -19,7 +19,8 @@ import kotlinx.collections.immutable.toImmutableList
  * [serverAddress] is the address as typed, which the warnings depend on.
  *
  * [trustSelfSigned] belongs to the screen, not to the account: it says to open the
- * [CertificateReviewSheet] by itself when a certificate is refused.
+ * [CertificateReviewSheet] by itself when a certificate is refused. When it turns off, the screen
+ * must also drop [AdvancedOptions.pinnedCertificate].
  */
 @Composable
 fun AdvancedOptionsEditor(

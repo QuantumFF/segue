@@ -74,7 +74,7 @@ data class LoginUiState(
     val failedAttempts: Int = 0,
     /** What the Advanced section is set to. */
     val advanced: AdvancedOptions = AdvancedOptions(),
-    /** The "Trust self-signed certificate" switch: the review opens by itself. */
+    /** The "Trust self-signed certificate" switch. On, the review opens by itself. Off, the pin is dropped. */
     val trustSelfSigned: Boolean = false,
     /** The certificate the last attempt refused, if that is why it failed. */
     val certificate: PinnedCertificate? = null,

@@ -86,7 +86,7 @@ sealed interface UpdateCheck {
 data class AdvancedEditor(
     val server: Server,
     val options: AdvancedOptions,
-    /** The "Trust self-signed certificate" switch: the review opens by itself. */
+    /** The "Trust self-signed certificate" switch. On, the review opens by itself. Off, the pin is dropped. */
     val trustSelfSigned: Boolean,
     /** The connection check before saving is running. */
     val checking: Boolean = false,

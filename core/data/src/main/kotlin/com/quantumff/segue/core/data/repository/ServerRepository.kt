@@ -187,9 +187,9 @@ internal class AccountServerRepository @Inject constructor(
 
     private suspend fun reportCertificateChange(serverId: String, certificate: PinnedCertificate) {
         val server = accounts.accounts.first().firstOrNull { it.id == serverId } ?: return
-        // New options may have pinned it while the start check ran.
-        val pinned = advancedOptions(serverId)?.pinnedCertificate
-        if (pinned?.publicKeySha256 == certificate.publicKeySha256) return
+        // New options may have pinned it, or dropped the pin, while the start check ran.
+        val pinned = advancedOptions(serverId)?.pinnedCertificate ?: return
+        if (pinned.publicKeySha256 == certificate.publicKeySha256) return
         changed.value = CertificateChange(serverId, server.name, certificate)
     }
 }

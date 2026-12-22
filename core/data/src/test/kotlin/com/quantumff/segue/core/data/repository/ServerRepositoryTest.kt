@@ -230,7 +230,8 @@ class ServerRepositoryTest {
     @Test
     fun `a changed certificate on the active server is reported at app start`() = runTest {
         val env = env()
-        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame")
+        val oldPin = AdvancedOptions(pinnedCertificate = CERTIFICATE.copy(publicKeySha256 = "old"))
+        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame", advanced = oldPin)
         env.clients.activeServerId.value = signedIn.id
         server.pingError = SubsonicException.UntrustedCertificate(CERTIFICATE, true, java.io.IOException("tls"))
 
@@ -252,6 +253,19 @@ class ServerRepositoryTest {
         val env = env()
         val pinned = AdvancedOptions(pinnedCertificate = CERTIFICATE)
         val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame", advanced = pinned)
+        env.clients.activeServerId.value = signedIn.id
+        // What the start check's older client still says.
+        server.pingError = SubsonicException.UntrustedCertificate(CERTIFICATE, true, java.io.IOException("tls"))
+
+        env.repository.refreshActiveServer()
+
+        assertThat(env.repository.certificateChange.value).isNull()
+    }
+
+    @Test
+    fun `a pin dropped while the start check ran is not reported as changed`() = runTest {
+        val env = env()
+        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame")
         env.clients.activeServerId.value = signedIn.id
         // What the start check's older client still says.
         server.pingError = SubsonicException.UntrustedCertificate(CERTIFICATE, true, java.io.IOException("tls"))
