@@ -45,15 +45,17 @@ fun rememberSegueAppState(
     val currentTab = rememberSaveable { mutableStateOf(TopLevelDestination.Home) }
     val nowPlayingOpen = rememberSaveable { mutableStateOf(false) }
     val nowPlayingOpening = rememberSaveable { mutableIntStateOf(0) }
+    val arrivedAtSearch = rememberSaveable { mutableStateOf(false) }
     // Outlives a layout change, so a root screen collecting it keeps hearing its tab.
     val reselectedTabs = remember { reselectedTabsFlow() }
-    return remember(navController, shellLayout, currentTab, nowPlayingOpen, nowPlayingOpening) {
+    return remember(navController, shellLayout, currentTab, nowPlayingOpen, nowPlayingOpening, arrivedAtSearch) {
         SegueAppState(
             navController = navController,
             shellLayout = shellLayout,
             currentTabState = currentTab,
             nowPlayingOpenState = nowPlayingOpen,
             nowPlayingOpeningState = nowPlayingOpening,
+            arrivedAtSearchState = arrivedAtSearch,
             reselectedTabs = reselectedTabs,
         )
     }
@@ -83,6 +85,7 @@ class SegueAppState(
     private val currentTabState: MutableState<TopLevelDestination>,
     private val nowPlayingOpenState: MutableState<Boolean>,
     private val nowPlayingOpeningState: MutableIntState,
+    private val arrivedAtSearchState: MutableState<Boolean>,
     private val reselectedTabs: MutableSharedFlow<TopLevelDestination> = reselectedTabsFlow(),
 ) {
     val currentTab: TopLevelDestination by currentTabState
@@ -166,6 +169,20 @@ class SegueAppState(
             launchSingleTop = true
             restoreState = true
         }
+        // The restored stack may show a screen above the root; coming back from that is no arrival.
+        arrivedAtSearchState.value = tab == TopLevelDestination.Search && isAtTabRoot(navController.currentDestination)
+    }
+
+    /**
+     * The user has just switched to the Search tab and landed on its root: Search focuses its field
+     * if the query is empty, then calls [clearSearchArrival]. Coming back to Search from a screen
+     * opened in it is not an arrival, nor is re-selecting the tab.
+     */
+    val arrivedAtSearch: Boolean by arrivedAtSearchState
+
+    /** Drops [arrivedAtSearch] once Search has acted on it. */
+    fun clearSearchArrival() {
+        arrivedAtSearchState.value = false
     }
 
     /** Switches to [tab] at its root, whatever its stack last showed: Home's "See all" on Playlists. */

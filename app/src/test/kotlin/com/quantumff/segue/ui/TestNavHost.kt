@@ -19,6 +19,9 @@ import com.quantumff.segue.feature.library.navigation.LibraryRoute
 import com.quantumff.segue.feature.playlist.navigation.PlaylistRoute
 import com.quantumff.segue.feature.playlist.navigation.PlaylistsRoute
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
+import com.quantumff.segue.feature.search.SearchCallbacks
+import com.quantumff.segue.feature.search.SearchContent
+import com.quantumff.segue.feature.search.SearchUiState
 import com.quantumff.segue.feature.search.navigation.SearchRoute
 import com.quantumff.segue.navigation.HomeGraph
 import com.quantumff.segue.navigation.LibraryGraph
@@ -62,7 +65,21 @@ fun TestNavHost(appState: SegueAppState, modifier: Modifier = Modifier) {
             }
         }
         navigation<SearchGraph>(startDestination = SearchRoute) {
-            composable<SearchRoute> { Text("Search root") }
+            composable<SearchRoute> {
+                Column {
+                    Screen("Search root", "Open a sample album from Search") {
+                        appState.navigate { navigateToAlbum("sample-album") }
+                    }
+                    // The real screen: whether its field takes focus depends on the navigation around it.
+                    SearchContent(
+                        query = "",
+                        uiState = SearchUiState(),
+                        callbacks = SearchCallbacks.None,
+                        focusOnArrival = appState.arrivedAtSearch,
+                        onArrivalHandle = appState::clearSearchArrival,
+                    )
+                }
+            }
         }
         composable<AlbumRoute> { Text("Album ${it.toRoute<AlbumRoute>().albumId}") }
         composable<ArtistRoute> { Text("Artist ${it.toRoute<ArtistRoute>().artistId}") }
