@@ -9,6 +9,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
+- **Attach images or video** (`gh` 2.99+): `gh issue` and `gh pr` `create`/`edit`/`comment` take a repeatable `--attach './shot.png#Alt text'` that uploads the file to GitHub. A body reference like `![Alt text](./shot.png)` is rewritten to the uploaded URL, and unreferenced files are appended. Paths inside a `--body-file` resolve from that file's directory. Use this for PR screenshots. If some uploads fail, the command exits non-zero but still creates the issue or PR and prints its URL, so edit that one instead of re-running.
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
