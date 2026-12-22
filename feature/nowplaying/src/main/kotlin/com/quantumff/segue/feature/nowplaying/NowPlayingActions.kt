@@ -16,6 +16,8 @@ class NowPlayingActions(
     val onSeek: (Long) -> Unit,
     val onCycleRepeat: () -> Unit,
     val onToggleFavorite: () -> Unit,
+    /** Favorites the current song, never unfavorites it (a double-tap on the art). */
+    val onFavorite: () -> Unit,
     val onStartSleepTimer: (SleepTimerChoice) -> Unit,
     val onCancelSleepTimer: () -> Unit,
     /** Plays at a preset speed, from the ⋮ menu's Speed sheet. */
@@ -48,6 +50,7 @@ class NowPlayingActions(
             onSeek = {},
             onCycleRepeat = {},
             onToggleFavorite = {},
+            onFavorite = {},
             onStartSleepTimer = {},
             onCancelSleepTimer = {},
             onSetSpeed = {},

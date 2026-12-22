@@ -23,6 +23,9 @@ internal object SegueSessionCommands {
 
     /** Stars or unstars a queued song: the one [favoriteArgs] names, or the current song. */
     const val TOGGLE_FAVORITE = PREFIX + "TOGGLE_FAVORITE"
+
+    /** Stars the queued song [favoriteArgs] names; a favorite stays one. */
+    const val FAVORITE = PREFIX + "FAVORITE"
     const val SET_SLEEP_TIMER = PREFIX + "SET_SLEEP_TIMER"
 
     /**
@@ -105,6 +108,7 @@ internal object SegueSessionCommands {
     val all: List<SessionCommand> =
         listOf(
             TOGGLE_FAVORITE,
+            FAVORITE,
             SET_SLEEP_TIMER,
             ADOPT_QUEUE,
             RESTORE_SAVED_QUEUE,
@@ -124,7 +128,7 @@ internal object SegueSessionCommands {
 
     fun adoptPlays(args: Bundle): Boolean = args.getBoolean(ARG_PLAY)
 
-    /** [TOGGLE_FAVORITE] for the queued song [songId], or the current song when null. */
+    /** [TOGGLE_FAVORITE] or [FAVORITE] for the queued song [songId]; null toggles the current song. */
     fun favoriteArgs(songId: String?) = Bundle().apply { songId?.let { putString(ARG_SONG_ID, it) } }
 
     /** The song of [favoriteArgs]: null for the current song. */

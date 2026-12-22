@@ -150,6 +150,7 @@ fun NowPlayingScreen(
             onSeek = viewModel::seekTo,
             onCycleRepeat = viewModel::cycleRepeatMode,
             onToggleFavorite = viewModel::toggleFavorite,
+            onFavorite = viewModel::favoriteCurrent,
             onStartSleepTimer = viewModel::setSleepTimer,
             onCancelSleepTimer = viewModel::cancelSleepTimer,
             onSetSpeed = viewModel::setPlaybackSpeed,
@@ -766,7 +767,7 @@ private fun TwoPaneLayout(parts: NowPlayingParts) {
     }
 }
 
-/** The art pager: swipe to skip, tap to open Lyrics, long-press for the menu. */
+/** The art pager: swipe to skip, tap to open Lyrics, double-tap to favorite, long-press for the menu. */
 @Composable
 private fun NowPlayingParts.Art(modifier: Modifier = Modifier) {
     ArtPager(
@@ -776,6 +777,7 @@ private fun NowPlayingParts.Art(modifier: Modifier = Modifier) {
         onSkipTo = actions.onSkipTo,
         onClick = { onOpenPanelChange(NowPlayingPanel.Lyrics) },
         onLongClick = onMenuClick,
+        onFavorite = actions.onFavorite,
         modifier = modifier,
     )
 }

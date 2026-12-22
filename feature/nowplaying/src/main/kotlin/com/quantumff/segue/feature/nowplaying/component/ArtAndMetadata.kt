@@ -19,13 +19,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -83,7 +91,8 @@ internal fun NowPlayingBackground(coverArtId: String?, modifier: Modifier = Modi
 /**
  * The square art, as large as fits (at most [SegueSizes.nowPlayingArtMax]), radius `lg` with the
  * Now Playing shadow. Swiping it pages to the previous or next track like the mini player; tap
- * opens lyrics, long-press opens the track menu.
+ * opens lyrics, long-press opens the track menu. A double-tap favorites the current track and pops
+ * a heart over its art; so does the art's "Favorite" accessibility action.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -94,11 +103,21 @@ internal fun ArtPager(
     onSkipTo: (Int) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = min(min(maxWidth - SegueSpacing.xl * 2, maxHeight - SegueSpacing.xl), SegueSizes.nowPlayingArtMax)
         val current = AdjacentArt(track.coverArtId, track.timelineIndex)
+        // Per track, so a heart still fading does not stay over the next track's art.
+        var heartPops by remember(current) { mutableIntStateOf(0) }
+        val haptics = LocalHapticFeedback.current
+        val favoriteLabel = stringResource(R.string.feature_nowplaying_favorite)
+        val favorite = {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            heartPops++
+            onFavorite()
+        }
         TrackSwipePager(
             current = current,
             currentKey = track.timelineIndex,
@@ -108,6 +127,7 @@ internal fun ArtPager(
             onSwipeToNext = { next?.let { onSkipTo(it.timelineIndex) } },
             modifier = Modifier.fillMaxSize(),
         ) { art, pageModifier ->
+            val isCurrent = art == current
             Box(pageModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val shadowColor = SegueTheme.colors.shadow.copy(alpha = SegueShadows.NOW_PLAYING_ART_ALPHA)
                 CoverArt(
@@ -123,13 +143,30 @@ internal fun ArtPager(
                             ambientColor = shadowColor,
                             spotColor = shadowColor,
                         )
-                        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                        .then(if (art == current) Modifier.testTag(NOW_PLAYING_ART_TAG) else Modifier),
+                        .combinedClickable(
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                            // Just after a swipe the neighbor shows before it is the current track.
+                            onDoubleClick = { if (isCurrent) favorite() },
+                        )
+                        .then(if (isCurrent) Modifier.currentArt(favoriteLabel, favorite) else Modifier),
                 )
+                if (isCurrent) FavoriteHeart(pops = heartPops)
             }
         }
     }
 }
+
+/** The playing track's art: its test tag, and a double-tap's favorite as an accessibility action. */
+private fun Modifier.currentArt(favoriteLabel: String, onFavorite: () -> Unit): Modifier =
+    testTag(NOW_PLAYING_ART_TAG).semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(favoriteLabel) {
+                onFavorite()
+                true
+            },
+        )
+    }
 
 /** Tags the playing track's art, for tests that measure it. */
 internal const val NOW_PLAYING_ART_TAG = "nowPlayingArt"
