@@ -329,6 +329,16 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun turningTrustSelfSignedOffDropsThePin() = runTest {
+        val viewModel = viewModelThatTrusted("music.example.com")
+        assertThat(viewModel.uiState.value.trustSelfSigned).isTrue()
+
+        viewModel.setTrustSelfSigned(false)
+
+        assertThat(viewModel.uiState.value.advanced.pinnedCertificate).isNull()
+    }
+
+    @Test
     fun aChangedCertificateHasItsOwnError() = assertErrorFor(
         untrusted(changed = true),
         LoginError.CertificateChanged,

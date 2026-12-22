@@ -220,8 +220,9 @@ class ServerRepositoryTest {
         val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame")
         server.onPing = { env.repository.remove(signedIn.id) }
 
-        env.repository.updateAdvancedOptions(signedIn.id, LEGACY)
+        val error = runCatching { env.repository.updateAdvancedOptions(signedIn.id, LEGACY) }.exceptionOrNull()
 
+        assertThat(error).isInstanceOf(RemoteException.NotSignedIn::class.java)
         assertThat(env.repository.servers.first()).isEmpty()
         assertThat(db.serverCapabilitiesDao().get(signedIn.id)).isNull()
     }
@@ -242,6 +243,20 @@ class ServerRepositoryTest {
 
         server.pingError = null
         env.repository.updateAdvancedOptions(signedIn.id, AdvancedOptions(pinnedCertificate = CERTIFICATE))
+
+        assertThat(env.repository.certificateChange.value).isNull()
+    }
+
+    @Test
+    fun `a certificate pinned while the start check ran is not reported as changed`() = runTest {
+        val env = env()
+        val pinned = AdvancedOptions(pinnedCertificate = CERTIFICATE)
+        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame", advanced = pinned)
+        env.clients.activeServerId.value = signedIn.id
+        // What the start check's older client still says.
+        server.pingError = SubsonicException.UntrustedCertificate(CERTIFICATE, true, java.io.IOException("tls"))
+
+        env.repository.refreshActiveServer()
 
         assertThat(env.repository.certificateChange.value).isNull()
     }

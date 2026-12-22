@@ -93,13 +93,13 @@ class AdvancedOptionsEditorTest {
         options = AdvancedOptions(pinnedCertificate = pin, legacyAuth = true)
         setEditor()
 
-        compose.onNode(hasText("Trusted certificate")).assertExists()
+        compose.onNode(hasText("Pinned certificate")).assertExists()
         compose.onNode(hasText("CN=music.home"), useUnmergedTree = true).assertExists()
         compose.onNode(hasText("A1:B2"), useUnmergedTree = true).assertExists()
         compose.onNode(hasText("Stop trusting this certificate")).performClick()
 
         assertThat(options).isEqualTo(AdvancedOptions(legacyAuth = true))
-        compose.onNode(hasText("Trusted certificate")).assertDoesNotExist()
+        compose.onNode(hasText("Pinned certificate")).assertDoesNotExist()
     }
 
     private fun setEditor() {

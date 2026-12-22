@@ -1,7 +1,11 @@
 package com.quantumff.segue.core.playback.cache
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
@@ -47,6 +51,23 @@ object StreamCacheModule {
     fun cacheDataSourceFactory(@StreamCache cache: Cache, calls: ServerCallFactory): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(calls))
+            .setUpstreamDataSourceFactory(reportingRequestedUri(OkHttpDataSource.Factory(calls)))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+}
+
+/**
+ * [upstream], reporting the URI it was asked for instead of where a redirect led. [CacheDataSource]
+ * writes a URI that differs into the cache's database, in plain text, and a redirected stream URL
+ * still carries the credentials.
+ */
+private fun reportingRequestedUri(upstream: DataSource.Factory) = DataSource.Factory {
+    var requested: Uri? = null
+    ResolvingDataSource(
+        upstream.createDataSource(),
+        object : ResolvingDataSource.Resolver {
+            override fun resolveDataSpec(dataSpec: DataSpec) = dataSpec.also { requested = it.uri }
+
+            override fun resolveReportedUri(uri: Uri) = requested ?: uri
+        },
+    )
 }

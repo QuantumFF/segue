@@ -241,7 +241,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setTrustSelfSigned(trust: Boolean) = edit {
-        it.copy(trustSelfSigned = trust, reviewingCertificate = trust && it.certificate != null)
+        it.copy(
+            trustSelfSigned = trust,
+            reviewingCertificate = trust && it.certificate != null,
+            // Off stops trusting what was pinned.
+            options = if (trust) it.options else it.options.copy(pinnedCertificate = null),
+        )
     }
 
     /** Opens the review sheet for the refused certificate. */
@@ -252,7 +257,8 @@ class SettingsViewModel @Inject constructor(
     /** Pins the reviewed certificate in place of any other, and saves. */
     fun trustCertificate() {
         val certificate = mutableEditor.value?.certificate ?: return
-        edit { it.copy(options = it.options.copy(pinnedCertificate = certificate)) }
+        // A pinned certificate keeps the switch on: turning it off is how to drop it.
+        edit { it.copy(trustSelfSigned = true, options = it.options.copy(pinnedCertificate = certificate)) }
         saveAdvanced()
     }
 

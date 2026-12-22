@@ -57,8 +57,9 @@ interface ServerRepository {
 
     /**
      * Checks the connection with [options], then saves them for the account and re-detects its
-     * capabilities. The password and the active server stay as they are. Nothing is saved when the
-     * check fails with a [RemoteException], or when the account is removed while it runs.
+     * capabilities. The password and the active server stay as they are. Nothing is saved when this
+     * throws [RemoteException]: the check failed, or the account is gone, even if it was removed
+     * while the check ran ([RemoteException.NotSignedIn]).
      */
     suspend fun updateAdvancedOptions(serverId: String, options: AdvancedOptions)
 
@@ -121,11 +122,10 @@ internal class AccountServerRepository @Inject constructor(
         val config = SubsonicServerConfig(server.baseUrl, server.username, password, options)
         val detected = remote { clientCreator.create(config).detectCapabilities() }
         // False when it was removed during the check: saving must not bring it back.
-        if (accounts.setAdvancedOptions(serverId, options)) {
-            capabilities.store(serverId, detected)
-            forgetCertificateChange(serverId)
-            syncScheduler.requestSync(serverId, fullRefresh = false)
-        }
+        if (!accounts.setAdvancedOptions(serverId, options)) throw RemoteException.NotSignedIn()
+        capabilities.store(serverId, detected)
+        forgetCertificateChange(serverId)
+        syncScheduler.requestSync(serverId, fullRefresh = false)
     }
 
     private fun forgetCertificateChange(serverId: String) {
@@ -187,6 +187,9 @@ internal class AccountServerRepository @Inject constructor(
 
     private suspend fun reportCertificateChange(serverId: String, certificate: PinnedCertificate) {
         val server = accounts.accounts.first().firstOrNull { it.id == serverId } ?: return
+        // New options may have pinned it while the start check ran.
+        val pinned = advancedOptions(serverId)?.pinnedCertificate
+        if (pinned?.publicKeySha256 == certificate.publicKeySha256) return
         changed.value = CertificateChange(serverId, server.name, certificate)
     }
 }

@@ -154,7 +154,12 @@ class LoginViewModel @Inject constructor(
     fun setTrustSelfSigned(trust: Boolean) {
         savedStateHandle[KEY_TRUST_SELF_SIGNED] = trust
         form.update {
-            it.copy(trustSelfSigned = trust, reviewingCertificate = trust && it.certificate != null)
+            it.copy(
+                trustSelfSigned = trust,
+                reviewingCertificate = trust && it.certificate != null,
+                // Off stops trusting what was pinned.
+                advanced = if (trust) it.advanced else it.advanced.copy(pinnedCertificate = null),
+            )
         }
     }
 
@@ -172,6 +177,8 @@ class LoginViewModel @Inject constructor(
         val certificate = form.value.certificate ?: return
         val attempt = lastAttempt ?: return
         pinnedHost = hostOf(attempt.serverUrl)
+        // A pinned certificate keeps the switch on: turning it off is how to drop it.
+        setTrustSelfSigned(true)
         form.update { it.copy(advanced = it.advanced.copy(pinnedCertificate = certificate)) }
         connect(attempt.serverUrl, attempt.username, attempt.password)
     }
