@@ -229,10 +229,11 @@ class QueueEditorTest {
 
         val mix = QueueSource.InstantMix("Airbag")
         editor.queue(items("m1", "m2"), QueuePlacement.Replace, source = mix, keepReplaced = true)
-        assertThat(editor.replacedQueue).isGreaterThan(0)
+        val replaced = editor.replacedQueue
+        assertThat(replaced).isGreaterThan(0)
         player.repeatMode = Player.REPEAT_MODE_ONE
 
-        assertThat(editor.restoreReplaced()).isTrue()
+        assertThat(editor.restoreReplaced(replaced)).isTrue()
 
         assertThat(queueIds()).containsExactly("a", "b", "c").inOrder()
         assertThat(exo.currentMediaItemIndex).isEqualTo(1)
@@ -243,7 +244,7 @@ class QueueEditorTest {
         assertThat(exo.getMediaItemAt(0).localConfiguration).isNotNull()
         // Once only.
         assertThat(editor.replacedQueue).isEqualTo(0)
-        assertThat(editor.restoreReplaced()).isFalse()
+        assertThat(editor.restoreReplaced(replaced)).isFalse()
     }
 
     @Test
@@ -251,7 +252,7 @@ class QueueEditorTest {
         editor.queue(items("m1", "m2"), QueuePlacement.Replace, keepReplaced = true)
 
         assertThat(editor.replacedQueue).isEqualTo(0)
-        assertThat(editor.restoreReplaced()).isFalse()
+        assertThat(editor.restoreReplaced(0)).isFalse()
         assertThat(queueIds()).containsExactly("m1", "m2").inOrder()
     }
 
@@ -273,7 +274,7 @@ class QueueEditorTest {
             change()
 
             assertThat(editor.replacedQueuesGone.value).isEqualTo(replaced)
-            assertThat(editor.restoreReplaced()).isFalse()
+            assertThat(editor.restoreReplaced(replaced)).isFalse()
         }
     }
 
@@ -289,7 +290,9 @@ class QueueEditorTest {
         assertThat(second).isGreaterThan(first)
         assertThat(editor.replacedQueuesGone.value).isEqualTo(first)
 
-        editor.restoreReplaced()
+        // The first queue's Undo, arriving late, leaves the second alone.
+        assertThat(editor.restoreReplaced(first)).isFalse()
+        assertThat(editor.restoreReplaced(second)).isTrue()
         assertThat(editor.replacedQueuesGone.value).isEqualTo(second)
     }
 
@@ -301,7 +304,7 @@ class QueueEditorTest {
         player.seekToNextMediaItem()
         player.repeatMode = Player.REPEAT_MODE_ONE
 
-        assertThat(editor.restoreReplaced()).isTrue()
+        assertThat(editor.restoreReplaced(editor.replacedQueue)).isTrue()
         assertThat(queueIds()).containsExactly("a", "b").inOrder()
     }
 }

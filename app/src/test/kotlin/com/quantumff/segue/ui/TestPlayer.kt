@@ -19,7 +19,7 @@ internal val testPlayer = ShellPlayerState(
 )
 
 /**
- * The shell with a fixed player state, no-op player commands, [snackbars], and [nowPlaying], by
+ * The shell with a fixed player state, [playerActions] (by default no-op), [snackbars], and [nowPlaying], by
  * default a stand-in that only says "Now playing". The media volume stays at [volume] and slider
  * changes go to [onVolumeChange].
  */
@@ -31,13 +31,14 @@ internal fun TestShell(
     nowPlaying: @Composable () -> Unit = { if (appState.isNowPlayingOpen) Text("Now playing") },
     volume: MediaVolume = MediaVolume.Full,
     onVolumeChange: (Float) -> Unit = {},
+    playerActions: ShellPlayerActions = ShellPlayerActions.None,
 ) {
     SegueApp(
         appState = appState,
         player = player,
         snackbars = snackbars,
         positionMillis = remember { MutableStateFlow(50_000L) },
-        playerActions = ShellPlayerActions.None,
+        playerActions = playerActions,
         volume = remember(volume, onVolumeChange) { ShellVolume(MutableStateFlow(volume), onVolumeChange) },
         nowPlaying = nowPlaying,
     ) { TestNavHost(appState, it) }

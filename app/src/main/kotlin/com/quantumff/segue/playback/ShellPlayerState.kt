@@ -52,10 +52,12 @@ class ShellPlayerActions(
     val onRetryPlayback: () -> Unit,
     /** Seeks the current song, in milliseconds: the player bar's seek line. */
     val onSeek: (Long) -> Unit,
+    /** Stops playback and clears the queue, with an Undo snackbar: the mini player only. */
+    val onStopAndClear: () -> Unit,
 ) {
     companion object {
         /** Ignores every command. For previews and tests. */
-        val None = ShellPlayerActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = ShellPlayerActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
