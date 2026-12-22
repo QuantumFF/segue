@@ -154,6 +154,7 @@ fun SegueNavHost(
                 onPlaylistClick = onPlaylistClick,
                 focusOnArrival = { appState.arrivedAtSearch },
                 onArrivalHandle = appState::clearSearchArrival,
+                reselections = appState.reselections(TopLevelDestination.Search),
             )
         }
 

@@ -80,6 +80,20 @@ class ScreenReaderFocus internal constructor(private val accessibilityManager: A
         requester.requestFocus()
         hidesFocus = false
     }
+
+    /**
+     * As [request], for an element marked with [Modifier.screenReaderReport] that has just been given
+     * input focus: brings the screen reader to it even if it had that focus before.
+     */
+    internal suspend fun reportAgain() {
+        if (accessibilityManager?.isTouchExplorationEnabled != true) return
+        hidesFocus = true
+        try {
+            delay(FOCUS_REPORT_MILLIS)
+        } finally {
+            hidesFocus = false
+        }
+    }
 }
 
 @Composable
@@ -93,11 +107,14 @@ fun rememberScreenReaderFocus(): ScreenReaderFocus {
  * as a title or a row, and before `clickable`. Compose has no direct way to move a screen reader,
  * but it follows input focus.
  */
-fun Modifier.screenReaderFocus(focus: ScreenReaderFocus): Modifier =
+fun Modifier.screenReaderFocus(focus: ScreenReaderFocus): Modifier = screenReaderReport(focus)
+    .focusRequester(focus.requester)
+    .focusable(enabled = focus.isFocusable)
+
+/** Lets [focus] report the focus of an element that takes input focus by itself, such as a text field. */
+internal fun Modifier.screenReaderReport(focus: ScreenReaderFocus): Modifier =
     // Outermost, so its `focused` replaces the ones after it.
     then(if (focus.hidesFocus) Modifier.semantics { focused = false } else Modifier)
-        .focusRequester(focus.requester)
-        .focusable(enabled = focus.isFocusable)
 
 /** The last items of a scroll to the top, which it animates. */
 private const val ANIMATED_ITEMS = 10

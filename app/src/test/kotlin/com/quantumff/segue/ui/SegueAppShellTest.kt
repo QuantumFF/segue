@@ -312,7 +312,7 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `reselecting Search from a screen opened in it leaves the field unfocused`() {
+    fun `reselecting Search from a screen opened in it leaves the field unfocused, and a second tap focuses it`() {
         setShell(ShellLayout.Compact)
         tab("Search").performClick()
         compose.onNodeWithText("Open a sample album from Search").performClick()
@@ -320,6 +320,10 @@ class SegueAppShellTest {
         tab("Search").performClick()
 
         searchField().assertIsNotFocused()
+
+        tab("Search").performClick()
+
+        searchField().assertIsFocused()
     }
 
     @Test

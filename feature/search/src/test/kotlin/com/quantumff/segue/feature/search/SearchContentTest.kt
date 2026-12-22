@@ -1,15 +1,25 @@
 package com.quantumff.segue.feature.search
 
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -26,22 +36,28 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.designsystem.theme.SegueThemeConfig
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.SearchResult
 import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +77,10 @@ class SearchContentTest {
     private val albumActions = mutableListOf<Pair<String, MediaAction>>()
     private val artistActions = mutableListOf<Pair<String, MediaAction>>()
 
+    private var query by mutableStateOf("")
+    private var uiState by mutableStateOf(SearchUiState())
+    private val reselections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     private var arriving by mutableStateOf(false)
     private var onScreen by mutableStateOf(true)
 
@@ -75,18 +95,41 @@ class SearchContentTest {
             .build()
     }
 
+    /** Counts the requests to show the keyboard, and hides or shows it in the insets. */
+    private var keyboardRequests = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() {
+            keyboardRequests++
+            keyboardShown = true
+        }
+
+        override fun hide() {
+            keyboardShown = false
+        }
+    }
+
+    @Composable
+    private fun WithKeyboard(content: @Composable () -> Unit) {
+        DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(keyboardInsets())) {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard, content = content)
+        }
+    }
+
     private fun field() = compose.onNode(hasSetTextAction())
 
     private fun setContent(
         query: String = "",
         uiState: SearchUiState = SearchUiState(recentSearches = persistentListOf("abba", "blur")),
         focusOnArrival: Boolean = false,
+        reduceMotion: Boolean = false,
     ) {
+        this.query = query
+        this.uiState = uiState
         val callbacks = SearchCallbacks(
-            onQueryChange = {},
+            onQueryChange = { this.query = it },
             onSubmit = { submitted++ },
             onFilterChange = {},
-            onRecentSearchClick = {},
+            onRecentSearchClick = { this.query = it },
             onRemoveRecentSearch = { removed += it },
             onClearRecentSearches = { cleared++ },
             onGenreClick = { openedGenres += it },
@@ -102,15 +145,16 @@ class SearchContentTest {
         )
         arriving = focusOnArrival
         compose.setContent {
-            SegueTheme {
-                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(keyboardInsets())) {
+            SegueTheme(SegueThemeConfig(reduceMotion = reduceMotion)) {
+                WithKeyboard {
                     if (onScreen) {
                         SearchContent(
-                            query = query,
-                            uiState = uiState,
+                            query = this.query,
+                            uiState = this.uiState,
                             callbacks = callbacks,
                             focusOnArrival = arriving,
                             onArrivalHandle = { arriving = false },
+                            reselections = reselections,
                         )
                     }
                 }
@@ -265,19 +309,40 @@ class SearchContentTest {
         field().assertIsNotFocused()
     }
 
-    /** Results for "rad", one of each kind before a list long enough to scroll, with the field focused. */
+    /** Results for "rad", one of each kind before a list long enough to scroll. */
+    private val longResults = SearchUiState(
+        results = SearchResults.Ready(
+            SearchResult.Empty.copy(
+                artists = persistentListOf(TestData.artist("a1", name = "Radiohead")),
+                albums = persistentListOf(TestData.album("al1", name = "Radio Album")),
+                playlists = persistentListOf(TestData.playlist("p1", name = "Rainy Mix")),
+                songs = List(20) { TestData.song("s$it", title = "Song $it") }.toImmutableList(),
+            ),
+            serverPending = false,
+            offline = false,
+        ),
+    )
+
+    private fun setLongResults(reduceMotion: Boolean = false) =
+        setContent(query = "rad", uiState = longResults, reduceMotion = reduceMotion)
+
     private fun setFocusedResults() {
-        val result = SearchResult.Empty.copy(
-            artists = persistentListOf(TestData.artist("a1", name = "Radiohead")),
-            albums = persistentListOf(TestData.album("al1", name = "Radio Album")),
-            playlists = persistentListOf(TestData.playlist("p1", name = "Rainy Mix")),
-            songs = List(20) { TestData.song("s$it", title = "Song $it") }.toImmutableList(),
-        )
-        setContent(
-            query = "rad",
-            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = false, offline = false)),
-        )
+        setLongResults()
         field().performClick().assertIsFocused()
+    }
+
+    private fun reselect() {
+        compose.runOnIdle { assertThat(reselections.tryEmit(Unit)).isTrue() }
+        compose.waitForIdle()
+    }
+
+    private fun assertSelection(selection: TextRange) {
+        field().assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, selection))
+    }
+
+    private fun assertQueryIs(text: String) {
+        field().assertTextEquals(text)
+        compose.runOnIdle { assertThat(query).isEqualTo(text) }
     }
 
     private fun resultsList() = compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Playlists")))
@@ -374,5 +439,152 @@ class SearchContentTest {
 
         keyboardShown = false
         field().assertIsNotFocused()
+    }
+
+    @Test
+    fun tappingSearchAgainWithAnEmptyQueryFocusesTheFieldAndOpensTheKeyboard() {
+        setContent()
+
+        reselect()
+
+        field().assertIsFocused()
+        assertThat(keyboardShown).isTrue()
+    }
+
+    @Test
+    fun tappingSearchAgainSelectsTheQuerySoTypingReplacesIt() {
+        setResults(SearchFilter.All)
+
+        reselect()
+
+        field().assertIsFocused()
+        assertQueryIs("rad")
+        assertSelection(TextRange(0, 3))
+
+        field().performTextInput("blur")
+
+        assertQueryIs("blur")
+        assertSelection(TextRange(4))
+    }
+
+    @Test
+    fun tappingSearchAgainReopensTheKeyboardWhenTheFieldIsAlreadyFocused() {
+        setFocusedResults()
+        val before = keyboardRequests
+
+        reselect()
+        reselect()
+
+        assertThat(keyboardRequests - before).isAtLeast(2)
+        field().assertIsFocused()
+        assertSelection(TextRange(0, 3))
+    }
+
+    private fun assertReselectingScrollsTheResultsToTheTop() {
+        resultsList().performScrollToIndex(15)
+        compose.onNodeWithText("Radio Album").assertDoesNotExist()
+
+        reselect()
+
+        compose.onNodeWithText("Radiohead").assertIsDisplayed()
+        field().assertIsFocused()
+        assertThat(keyboardShown).isTrue()
+    }
+
+    @Test
+    fun tappingSearchAgainScrollsTheResultsToTheTopAndKeepsTheKeyboard() {
+        setLongResults()
+
+        assertReselectingScrollsTheResultsToTheTop()
+    }
+
+    @Test
+    fun tappingSearchAgainWithReduceMotionScrollsTheResultsToTheTop() {
+        setLongResults(reduceMotion = true)
+
+        assertReselectingScrollsTheResultsToTheTop()
+    }
+
+    @Test
+    fun tappingSearchAgainScrollsTheRecentSearchesToTheTop() {
+        setContent(uiState = SearchUiState(recentSearches = List(40) { "recent $it" }.toImmutableList()))
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        compose.onNodeWithText("recent 0").assertDoesNotExist()
+
+        reselect()
+
+        compose.onNodeWithText("recent 0").assertIsDisplayed()
+        field().assertIsFocused()
+    }
+
+    @Test
+    fun tappingSearchAgainWhileLoadingFocusesTheFieldAndScrollsNothingLater() {
+        setContent(query = "rad", uiState = SearchUiState(results = SearchResults.Loading))
+
+        reselect()
+        field().assertIsFocused()
+
+        uiState = longResults
+        resultsList().performScrollToIndex(15)
+        compose.mainClock.advanceTimeBy(2_000)
+
+        compose.onNodeWithText("Radio Album").assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingSearchAgainWithNoResultsFocusesTheField() {
+        val results = SearchResults.Ready(SearchResult.Empty, serverPending = false, offline = false)
+        setContent(query = "zzz", uiState = SearchUiState(results = results))
+
+        reselect()
+
+        field().assertIsFocused()
+        assertSelection(TextRange(0, 3))
+    }
+
+    @Test
+    fun tappingSearchAgainMovesAScreenReaderBackToAFieldThatStillHasFocus() {
+        turnOnScreenReader()
+        setFocusedResults()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        reselections.tryEmit(Unit)
+        val focused = List(40) {
+            compose.mainClock.advanceTimeByFrame()
+            field().fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false }
+        }
+
+        // Compose reports focus to screen readers every 100ms, and only when it changed.
+        assertThat(focused.count { !it } * 16).isAtLeast(100)
+        assertThat(focused.last()).isTrue()
+        assertThat(keyboardShown).isTrue()
+    }
+
+    private fun turnOnScreenReader() {
+        val manager = RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+    }
+
+    @Test
+    fun aPickedRecentSearchPutsTheCursorAfterIt() {
+        setContent(focusOnArrival = true)
+
+        compose.onNodeWithText("abba").performClick()
+
+        assertQueryIs("abba")
+        assertSelection(TextRange(4))
+    }
+
+    @Test
+    fun clearEmptiesTheFieldAndTypingGoesOn() {
+        setContent(query = "rad", uiState = SearchUiState())
+
+        compose.onNodeWithContentDescription("Clear").performClick()
+        assertThat(query).isEmpty()
+
+        field().performTextInput("blur")
+        assertQueryIs("blur")
     }
 }

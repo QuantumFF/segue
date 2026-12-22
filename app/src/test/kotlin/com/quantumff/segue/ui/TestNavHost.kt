@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -35,6 +36,7 @@ import com.quantumff.segue.navigation.TopLevelDestination
  */
 @Composable
 fun TestNavHost(appState: SegueAppState, modifier: Modifier = Modifier) {
+    val searchReselections = remember(appState) { appState.reselections(TopLevelDestination.Search) }
     NavHost(navController = appState.navController, startDestination = HomeGraph, modifier = modifier) {
         navigation<HomeGraph>(startDestination = HomeRoute) {
             composable<HomeRoute> {
@@ -77,6 +79,7 @@ fun TestNavHost(appState: SegueAppState, modifier: Modifier = Modifier) {
                         callbacks = SearchCallbacks.None,
                         focusOnArrival = appState.arrivedAtSearch,
                         onArrivalHandle = appState::clearSearchArrival,
+                        reselections = searchReselections,
                     )
                 }
             }

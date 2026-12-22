@@ -135,7 +135,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 | Expanded (≥ 840) | Permanent sidebar, 240 wide, Feishin-style: destinations, then a "Playlists" list | Player bar, 80 tall, full width (§5.5) |
 
 - **Destinations:** Home, Library, Playlists, Search (four tabs). Settings opens from the settings icon in the Home, Library and Playlists top bars. Downloads is a Library tab and is also linked from Settings > Storage.
-- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root; re-selecting at the root scrolls to the top. Back at the root of another tab goes to Home; back at Home's root leaves the app.
+- **Back stacks:** each tab keeps its own back stack, saved and restored on tab switches (Home included). Album, artist and playlist detail, Settings and Downloads push onto the current tab's stack. Re-selecting the current tab returns to its root; re-selecting at the root scrolls to the top, and on Search also focuses the field (§4.6). Back at the root of another tab goes to Home; back at Home's root leaves the app.
 - **Playlists tab:** the playlist list (rows as in §4.2 Playlists), with a "+" in the top bar to create a playlist. Library keeps its Playlists tab too.
 - **Secondary screens** (Settings, Downloads, Queue) use an opaque 56 top bar: back arrow, then the title in `titleMedium` (optional muted subtitle such as "Playing from <source>"), then actions.
 - Bar icons: Lucide outline when unselected, filled or bold when selected. Labels always shown. Indicator pill uses `primary` @ 16%.
@@ -274,6 +274,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 ### 4.6 Search
 - Search field pinned at the top: 48 tall, `surfaceContainerHighest`, radius `full`, leading search icon, trailing clear.
 - Keyboard: switching to the tab with an empty query focuses the field, which opens the keyboard. Switching to it with a query in place, or coming back from a screen opened in Search, doesn't. The keyboard's Search action, scrolling the results by hand, and opening or playing a result all close the keyboard. However the keyboard closes, the field loses focus, and the navigation bar and mini player return (§3). Tapping the field brings the keyboard back.
+- Re-selecting the tab at its root focuses the field with the query selected, so the user can edit it or type over it, and opens the keyboard. The results, or the recent searches and genres, scroll to the top, which doesn't close the keyboard. A screen reader moves to the field.
 - Empty query: recent searches (rows with a history icon (Lucide `rotate-ccw-clock`), swipe to delete), then "Browse genres" pills.
 - Results: `search3`, debounced 300ms. While offline, search Room FTS and show an "Offline results" chip.
   - Filter chips: All · Songs · Albums · Artists · Playlists.
