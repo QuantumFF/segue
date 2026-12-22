@@ -26,11 +26,13 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.Call
 import okhttp3.HttpUrl
 import retrofit2.HttpException
 
 @Suppress("TooManyFunctions")
 internal class RetrofitSubsonicClient(
+    override val callFactory: Call.Factory,
     private val api: SubsonicApi,
     private val json: Json,
     private val restUrl: HttpUrl,

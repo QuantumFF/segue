@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Headers
-import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -51,7 +50,6 @@ class HttpSongDownloaderTest {
     private fun TestScope.downloader() = HttpSongDownloader(
         clients = FakeClientProvider(client),
         songDao = db.songDao(),
-        okHttpClient = OkHttpClient(),
         files = files,
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )

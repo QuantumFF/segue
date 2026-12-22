@@ -9,6 +9,7 @@ import com.quantumff.segue.core.data.session.SubsonicClientCreator
 import com.quantumff.segue.core.data.sync.SyncScheduler
 import com.quantumff.segue.core.database.dao.ServerDataDao
 import com.quantumff.segue.core.datastore.AccountsDataSource
+import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.Server
 import com.quantumff.segue.core.network.SubsonicServerConfig
 import java.net.URI
@@ -29,12 +30,19 @@ interface ServerRepository {
     val activeServer: Flow<Server?>
 
     /**
-     * Checks the credentials, detects the server's capabilities, stores the account with its
-     * password encrypted, makes it active, and schedules a library sync. Signing in again to the
-     * same address and user updates that account. Throws [RemoteException] (AuthFailed for a wrong
-     * password, Unreachable when offline) or IllegalArgumentException for a malformed address.
+     * Checks the credentials with the [advanced] options, detects the server's capabilities,
+     * stores the account with its password and options encrypted, makes it active, and schedules
+     * a library sync. Signing in again to the same address and user updates that account,
+     * replacing its options. Throws [RemoteException] (AuthFailed for a wrong password,
+     * Unreachable when offline) or IllegalArgumentException for a malformed address.
      */
-    suspend fun signIn(baseUrl: String, username: String, password: String, name: String? = null): Server
+    suspend fun signIn(
+        baseUrl: String,
+        username: String,
+        password: String,
+        name: String? = null,
+        advanced: AdvancedOptions = AdvancedOptions(),
+    ): Server
 
     suspend fun switchTo(serverId: String)
 
@@ -61,26 +69,31 @@ internal class AccountServerRepository @Inject constructor(
 
     override val activeServer: Flow<Server?> = accounts.activeServer
 
-    override suspend fun signIn(baseUrl: String, username: String, password: String, name: String?): Server =
-        withContext(ioDispatcher) {
-            val url = ServerUrl.normalize(baseUrl)
-            val user = username.trim()
-            val detected =
-                remote { clientCreator.create(SubsonicServerConfig(url, user, password)).detectCapabilities() }
+    override suspend fun signIn(
+        baseUrl: String,
+        username: String,
+        password: String,
+        name: String?,
+        advanced: AdvancedOptions,
+    ): Server = withContext(ioDispatcher) {
+        val url = ServerUrl.normalize(baseUrl)
+        val user = username.trim()
+        val config = SubsonicServerConfig(url, user, password, advanced)
+        val detected = remote { clientCreator.create(config).detectCapabilities() }
 
-            val existing = accounts.accounts.first().firstOrNull { it.baseUrl == url && it.username == user }
-            val server = Server(
-                id = existing?.id ?: UUID.randomUUID().toString(),
-                name = name?.takeIf { it.isNotBlank() } ?: existing?.name ?: URI(url).host,
-                baseUrl = url,
-                username = user,
-            )
-            accounts.upsert(server, password)
-            capabilities.store(server.id, detected)
-            accounts.setActive(server.id)
-            syncScheduler.requestSync(server.id, fullRefresh = false)
-            server
-        }
+        val existing = accounts.accounts.first().firstOrNull { it.baseUrl == url && it.username == user }
+        val server = Server(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            name = name?.takeIf { it.isNotBlank() } ?: existing?.name ?: URI(url).host,
+            baseUrl = url,
+            username = user,
+        )
+        accounts.upsert(server, password, advanced)
+        capabilities.store(server.id, detected)
+        accounts.setActive(server.id)
+        syncScheduler.requestSync(server.id, fullRefresh = false)
+        server
+    }
 
     override suspend fun switchTo(serverId: String) {
         accounts.setActive(serverId)

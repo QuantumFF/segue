@@ -22,10 +22,14 @@ import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import com.quantumff.segue.core.network.model.NetworkServerInfo
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
 import kotlinx.coroutines.delay
+import okhttp3.Call
+import okhttp3.OkHttpClient
 
 /** An in-memory Subsonic server. Configure its library, then inspect the calls it recorded. */
 @Suppress("TooManyFunctions")
 class FakeSubsonicClient : SubsonicClient {
+    override var callFactory: Call.Factory = OkHttpClient()
+
     var capabilities = ServerCapabilities.Unknown
     var pingError: SubsonicException? = null
 

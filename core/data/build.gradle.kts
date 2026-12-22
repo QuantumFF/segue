@@ -14,8 +14,8 @@ dependencies {
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.work.runtime)
-    // Downloads use the app's shared OkHttpClient (provided by core:network).
-    implementation(libs.okhttp.core)
+    // ServerCallFactory is an OkHttp Call.Factory.
+    api(libs.okhttp.core)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
 
