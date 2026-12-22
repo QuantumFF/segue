@@ -12,7 +12,8 @@ The user runs Segue on their own emulator (`segue_pixel`) or phone while you wor
 their real Navidrome server, and agents in other worktrees run their own emulators. Each checkout
 gets its own copy of the `segue_agent` emulator, and this session's `ANDROID_SERIAL` already points
 at it: `adb` and Gradle's install and connected tasks target it, so leave the device unspecified.
-A hook refuses commands that name any other device. Subagents in this session share its emulator.
+A hook refuses commands that name any other device, except the Symfonium reference below. Subagents
+in this session share its emulator.
 
 ## Steps
 
@@ -29,3 +30,14 @@ A hook refuses commands that name any other device. Subagents in this session sh
 5. **Stop**: `scripts/agent-emulator stop` when you are done.
 
 Done when every on-device claim you report rests on a dump or screenshot from this emulator.
+
+## Symfonium reference
+
+`emulator-5556` (AVD `symfonium_ref`) runs Symfonium, for studying its UX. The user boots it and
+signs it in; if `adb devices` does not list it, ask them to start it.
+
+- Name it in every command: `adb -s emulator-5556 …`, or `ANDROID_SERIAL=emulator-5556
+  scripts/ui-dump`. Segue and Gradle stay on this checkout's emulator.
+- Only observe the running app: tap, swipe, screenshot, record, dump the UI. Leave its installed
+  apps, app data, Google account and Play Store as they are, and leave it running.
+- One agent at a time: two would tap over each other.
