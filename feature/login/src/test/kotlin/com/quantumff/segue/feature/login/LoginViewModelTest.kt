@@ -5,11 +5,13 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.repository.FakeServerRepository
 import java.io.IOException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -131,6 +133,44 @@ class LoginViewModelTest {
 
         assertThat(viewModel.uiState.value.error).isNull()
     }
+
+    @Test
+    fun aBadHeaderBlocksConnecting() = runTest {
+        val viewModel = viewModel()
+        viewModel.setAdvancedOptions(headers(CustomHeader("Host", "elsewhere")))
+
+        viewModel.connect("demo.navidrome.org", "demo", "demo")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.error).isEqualTo(LoginError.InvalidHeaders)
+        assertThat(state.step).isEqualTo(LoginStep.Form)
+        assertThat(state.failedAttempts).isEqualTo(1)
+        assertThat(servers.signIns).isEmpty()
+    }
+
+    @Test
+    fun validHeadersReachTheSignInWithoutEmptyRows() = runTest {
+        val viewModel = viewModel()
+        viewModel.setAdvancedOptions(headers(CustomHeader("X-Token ", "t0ken"), CustomHeader("", "")))
+
+        viewModel.connect("demo.navidrome.org", "demo", "demo")
+        advanceUntilIdle()
+
+        assertThat(servers.signInOptions.single()).isEqualTo(headers(CustomHeader("X-Token", "t0ken")))
+    }
+
+    @Test
+    fun headersAreNeverWrittenToSavedState() = runTest {
+        val savedState = SavedStateHandle()
+
+        LoginViewModel(savedState, servers).setAdvancedOptions(headers(CustomHeader("X-Token", "t0ken")))
+
+        assertThat(savedState.keys().map { savedState.get<Any>(it).toString() }.joinToString()).doesNotContain("t0ken")
+    }
+
+    private fun headers(vararg headers: CustomHeader) =
+        AdvancedOptions(customHeaders = headers.toList().toImmutableList())
 
     @Test
     fun unknownHostReadsAsServerNotFound() = assertErrorFor(

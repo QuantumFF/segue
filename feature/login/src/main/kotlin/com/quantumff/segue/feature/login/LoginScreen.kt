@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -190,7 +191,10 @@ private fun LoginForm(
     val attempt = uiState.failedAttempts
     LaunchedEffect(error, checking, attempt) {
         // The legacy authentication hint takes no focus: the keyboard would cover the switch.
-        if (error != null && error != LoginError.TokenAuthUnsupported && !checking) {
+        // Nor does a header error, which has no one field: the section opens instead.
+        if (error != null && error != LoginError.TokenAuthUnsupported && error.field != LoginField.Advanced &&
+            !checking
+        ) {
             focus.getValue(error.field).requestFocus()
         }
     }
@@ -243,6 +247,8 @@ private fun LoginForm(
             onOptionsChange = onAdvancedChange,
             serverAddress = serverUrl.text.toString(),
             enabled = !checking,
+            errorMessage = message?.takeIf { error?.field == LoginField.Advanced },
+            attempt = attempt,
         )
         Spacer(Modifier.height(SegueSpacing.xs))
         Button(
@@ -275,8 +281,14 @@ private fun AdvancedSection(
     onOptionsChange: (AdvancedOptions) -> Unit,
     serverAddress: String,
     enabled: Boolean,
+    errorMessage: String?,
+    attempt: Int,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Opens on each blocked attempt, so the error under the header's field is in view.
+    LaunchedEffect(errorMessage != null, attempt) {
+        if (errorMessage != null) expanded = true
+    }
     val state = stringResource(
         if (expanded) R.string.feature_login_advanced_expanded else R.string.feature_login_advanced_collapsed,
     )
@@ -301,6 +313,11 @@ private fun AdvancedSection(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(SegueSizes.iconSmall),
             )
+        }
+        if (errorMessage != null) {
+            ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.error)) {
+                ErrorText(errorMessage, attempt)
+            }
         }
         if (expanded) {
             AdvancedOptionsEditor(
@@ -375,6 +392,7 @@ private fun errorMessage(error: LoginError, detail: String?): String {
             LoginError.ServerError -> R.string.feature_login_error_server
             LoginError.WrongCredentials -> R.string.feature_login_error_credentials
             LoginError.TokenAuthUnsupported -> R.string.feature_login_error_token_auth
+            LoginError.InvalidHeaders -> R.string.feature_login_error_headers
         },
     )
     return if (detail != null) "$base ($detail)" else base

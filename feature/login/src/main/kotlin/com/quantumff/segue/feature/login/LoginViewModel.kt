@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.hasHeaderErrors
+import com.quantumff.segue.core.model.withoutBlankHeaders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,12 +42,16 @@ enum class LoginError(val field: LoginField) {
 
     /** The server can't check tokens. The message points at the legacy authentication switch. */
     TokenAuthUnsupported(LoginField.Password),
+
+    /** A custom header can't be sent. The editor shows which, so nothing was tried. */
+    InvalidHeaders(LoginField.Advanced),
 }
 
 enum class LoginField {
     Url,
     Username,
     Password,
+    Advanced,
 }
 
 data class LoginUiState(
@@ -81,13 +87,14 @@ class LoginViewModel @Inject constructor(
         val error = when {
             serverUrl.isBlank() -> LoginError.MissingUrl
             username.isBlank() -> LoginError.MissingUsername
+            form.value.advanced.hasHeaderErrors -> LoginError.InvalidHeaders
             else -> null
         }
         if (error != null) {
             form.update { it.copy(error = error, errorDetail = null, failedAttempts = it.failedAttempts + 1) }
             return
         }
-        val advanced = form.value.advanced
+        val advanced = form.value.advanced.withoutBlankHeaders()
         form.update { it.copy(step = LoginStep.Checking, error = null, errorDetail = null) }
         viewModelScope.launch {
             try {

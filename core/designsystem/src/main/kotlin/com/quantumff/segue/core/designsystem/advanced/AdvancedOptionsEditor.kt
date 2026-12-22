@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.AdvancedOptions
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * The settings of the Advanced section (DESIGN.md §4.11), for login and Settings › Servers. It adds
@@ -35,6 +36,10 @@ fun AdvancedOptionsEditor(
             enabled = enabled,
         )
 
-        // The custom headers list goes here, below legacy authentication.
+        CustomHeadersSetting(
+            headers = options.customHeaders,
+            onHeadersChange = { onOptionsChange(options.copy(customHeaders = it.toImmutableList())) },
+            enabled = enabled,
+        )
     }
 }

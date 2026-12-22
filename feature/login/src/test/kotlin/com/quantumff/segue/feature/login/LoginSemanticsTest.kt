@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.CustomHeader
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,6 +135,22 @@ class LoginSemanticsTest {
         compose.onNodeWithText("Use legacy authentication").assertDoesNotExist()
         // No focus, so no keyboard over the switch the message points at.
         compose.onNode(field("Password")).assertIsNotFocused()
+    }
+
+    @Test
+    fun aHeaderErrorOpensAdvancedAndSaysWhyConnectingStopped() {
+        val state = mutableStateOf(LoginUiState())
+        setLogin(state)
+
+        state.value = LoginUiState(
+            error = LoginError.InvalidHeaders,
+            failedAttempts = 1,
+            advanced = AdvancedOptions(customHeaders = persistentListOf(CustomHeader("Host", "x"))),
+        )
+
+        errorNode("Fix the custom headers to connect")
+        compose.onNodeWithText("Segue or the network sets this header, so you can't add it").assertExists()
+        compose.onNode(field("Server address")).assertIsNotFocused()
     }
 
     @Test
