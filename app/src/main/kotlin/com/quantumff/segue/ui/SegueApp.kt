@@ -535,6 +535,7 @@ private fun ShellMiniPlayer(player: ShellPlayer, modifier: Modifier = Modifier) 
         next = state.next?.track,
         onSwipeToPrevious = { state.previous?.let { actions.onSkipTo(it.timelineIndex) } },
         onSwipeToNext = { state.next?.let { actions.onSkipTo(it.timelineIndex) } },
+        onStopAndClear = actions.onStopAndClear,
         modifier = modifier,
     )
 }

@@ -209,7 +209,36 @@ class PlaybackController @Inject constructor(
 
     override fun skipTo(timelineIndex: Int) = command { it.seekTo(timelineIndex, 0) }
 
+    /** Now Playing's "Clear queue", after its confirm dialog. For one with Undo, see [stopAndClearQueue]. */
     fun clearQueue() = command { it.clearMediaItems() }
+
+    /**
+     * "Stop and clear queue": stops playback and clears the queue, which the service keeps until the
+     * returned [ClearedQueue] is settled or anything else changes the queue. Queue sync uploads
+     * nothing until then, so the caller must offer Undo and settle it either way. Null if the queue
+     * was already empty or the service could not be asked.
+     */
+    suspend fun stopAndClearQueue(): ClearedQueue? = withContext(mainDispatcher) {
+        val answer = sendForResult(SegueSessionCommands.STOP_AND_CLEAR, Bundle.EMPTY)
+        val number = answer?.let(SegueSessionCommands::clearedQueue) ?: 0
+        val service = connected.value
+        if (number == 0 || service == null) return@withContext null
+        // Only the service that kept the queue has it: once it goes, so has the queue.
+        fun settle(action: String) {
+            scope.launch {
+                if (connected.value !== service) return@launch
+                val args = SegueSessionCommands.clearedQueueArgs(number)
+                service.sendCustomCommand(SegueSessionCommands.command(action), args)
+            }
+        }
+        ClearedQueue(
+            canUndo = combine(connected, sessionExtras) { current, extras ->
+                current === service && number > SegueSessionCommands.replacedQueuesGone(extras)
+            },
+            undo = { settle(SegueSessionCommands.UNDO_STOP_AND_CLEAR) },
+            keepCleared = { settle(SegueSessionCommands.KEEP_CLEARED) },
+        )
+    }
 
     // --- Transport ---------------------------------------------------------------------------------
 

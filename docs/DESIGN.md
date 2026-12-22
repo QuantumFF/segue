@@ -490,6 +490,7 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
   - Tap: expand. Drag up: interactive expand, where progress 0..1 drives the morph.
   - Horizontal swipe on the text area: next/previous. The text pages like a pager to reveal the adjacent track. Threshold 30% or 1000dp/s, with a haptic.
   - Long-press: track context sheet.
+  - Screen readers get a "Stop and clear queue" action: it stops playback and clears the queue, with an Undo snackbar (§5.7).
 - **Player bar:** 80 tall, `surfaceContainer`, top border `outlineVariant`. Grid 1fr : 2fr : 1fr (Feishin).
   - Left: 56 art, title, artists.
   - Center: transport (prev, 40 play circle, next, repeat; no shuffle, see §4.7) above a seekbar with times.
@@ -518,9 +519,9 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - Snackbars: `inverseSurface`, radius `sm`, placed above the mini player, and over Now Playing while it is open. The app has one host for them, whatever screen raised them: they show one at a time in order, stay up for the long duration when they have an action and the short one otherwise, and screen readers announce each.
 - **Feedback:** every action started from a menu or button says what happened, and every destructive one without a confirm dialog offers Undo instead.
   - Confirm: Play next and Add to queue ("Playing next: <title>", "Added 12 songs to the queue"), Add to playlist ("Added 3 songs to Road trip", and how many were already there, with View), Download from a hero or menu ("Downloading <name>", or "Downloading 3 items" for a selection), the sleep timer ("Pausing in 30 min", with Cancel), switching servers ("Switched to <server>"), and deleting a playlist ("Deleted <name>", after its confirm dialog).
-  - Undo: removing a song from the queue (§4.8) or from a playlist, an instant mix that replaced a queue, cancelling or removing a download (one Undo for a selection's, "Removed 3 downloads"), and an automatic adoption (§4.8). The server write or the file deletion waits until the snackbar has gone.
+  - Undo: removing a song from the queue (§4.8) or from a playlist, an instant mix that replaced a queue, "Stop and clear queue" on the mini player ("Queue cleared"; Undo brings the queue back paused), cancelling or removing a download (one Undo for a selection's, "Removed 3 downloads"), and an automatic adoption (§4.8). The server write or the file deletion waits until the snackbar has gone.
   - Silent: playing now (the music starting is the feedback) and the track-row swipes (§5.2).
-  - Clear queue and Remove all downloads keep their confirm dialogs, with no Undo.
+  - Now Playing's Clear queue and Remove all downloads keep their confirm dialogs, with no Undo.
 
 ### 5.8 Empty, loading, error
 - **Empty:** centered, 48 Lucide icon muted, 16 gap, `titleMedium`, `bodyMedium` muted (max 2 lines), optional `FilledTonalButton`. Example: "No downloads yet / Pin albums or playlists to listen offline".

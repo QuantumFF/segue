@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.art.CoverArt
@@ -50,6 +53,8 @@ data class MiniPlayerState(
  *   queue position so a skip to an identical-looking track (a duplicate) still recentres.
  * @param progress playback progress in [0, 1]. Read in the draw phase, so the position ticker does
  *   not recompose the bar.
+ * @param onStopAndClear stops playback and clears the queue. Screen readers offer it as the action
+ *   "Stop and clear queue"; null leaves that out.
  */
 @Composable
 fun MiniPlayer(
@@ -65,12 +70,14 @@ fun MiniPlayer(
     next: MiniPlayerState? = null,
     onSwipeToPrevious: () -> Unit = {},
     onSwipeToNext: () -> Unit = {},
+    onStopAndClear: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(SegueSizes.miniPlayer)
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .stopAndClearAction(onStopAndClear)
             .rowClickable(
                 enabled = true,
                 onClick = onClick,
@@ -108,6 +115,15 @@ fun MiniPlayer(
                 onClick = onNextClick,
             )
         }
+    }
+}
+
+@Composable
+private fun Modifier.stopAndClearAction(onStopAndClear: (() -> Unit)?): Modifier {
+    if (onStopAndClear == null) return this
+    val label = stringResource(R.string.ds_stop_and_clear_queue)
+    return semantics {
+        customActions = listOf(CustomAccessibilityAction(label) { onStopAndClear().let { true } })
     }
 }
 

@@ -89,6 +89,13 @@ class SegueSessionCommandsTest {
     }
 
     @Test
+    fun `a cleared queue's number survives the trip to the app and back`() {
+        assertThat(SegueSessionCommands.clearedQueue(SegueSessionCommands.clearedResult(3))).isEqualTo(3)
+        assertThat(SegueSessionCommands.clearedQueue(SegueSessionCommands.clearedQueueArgs(3))).isEqualTo(3)
+        assertThat(SegueSessionCommands.clearedQueue(Bundle.EMPTY)).isEqualTo(0)
+    }
+
+    @Test
     fun `an album play's queue source goes to the service with it`() {
         val request = AlbumPlayRequest(AlbumSource.Genre("Rock"), AlbumOrder.Shuffled)
 
