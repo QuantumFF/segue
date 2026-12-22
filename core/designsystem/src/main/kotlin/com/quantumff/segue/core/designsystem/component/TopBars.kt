@@ -37,14 +37,13 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.R
@@ -75,9 +75,15 @@ import com.quantumff.segue.core.designsystem.theme.SegueTheme
 /**
  * Top-level screen title bar ("Home", "Library"), DESIGN.md §4.1: `headlineSmall`, not pinned.
  * Put it as the first item of the scrolling content so it scrolls away. Draws under the status bar.
+ * [titleModifier] applies to the title alone, such as [Modifier.screenReaderFocus].
  */
 @Composable
-fun TopLevelTopBar(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopLevelTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -94,6 +100,7 @@ fun TopLevelTopBar(title: String, modifier: Modifier = Modifier, actions: @Compo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
+                .then(titleModifier)
                 .semantics { heading() },
         )
         actions()
@@ -326,20 +333,20 @@ fun SelectionTopBar(
 
 /**
  * Pinned search field (DESIGN.md §4.6): 48 tall, `surfaceContainerHighest`, radius `full`,
- * leading search icon, trailing clear. Focuses itself when [autoFocus].
+ * leading search icon, trailing clear.
+ *
+ * @param state focuses the field, which opens the keyboard; the screen decides when.
  */
 @Composable
 fun SearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocus: Boolean = true,
+    state: SearchFieldState = rememberSearchFieldState(query),
     onSearch: () -> Unit = {},
 ) {
-    val focusRequester = remember { FocusRequester() }
-    if (autoFocus) {
-        LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
-    }
+    SideEffect { state.follow(query) }
+    val onEdit = { value: TextFieldValue -> if (state.edit(value)) onQueryChange(value.text) }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -364,7 +371,7 @@ fun SearchTopBar(
             Spacer(Modifier.width(SegueSpacing.sm))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val hint = stringResource(R.string.ds_search_hint)
-                if (query.isEmpty()) {
+                if (state.value.text.isEmpty()) {
                     // The field carries the hint as its label, so the placeholder is not read twice.
                     Text(
                         text = hint,
@@ -376,8 +383,8 @@ fun SearchTopBar(
                     )
                 }
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = state.value,
+                    onValueChange = onEdit,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -385,15 +392,16 @@ fun SearchTopBar(
                     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester)
+                        .screenReaderReport(state.screenReaderFocus)
+                        .focusRequester(state.focusRequester)
                         .semantics { contentDescription = hint },
                 )
             }
-            if (query.isNotEmpty()) {
+            if (state.value.text.isNotEmpty()) {
                 SegueIconButton(
                     icon = SegueIcons.Close,
                     contentDescription = stringResource(R.string.ds_clear),
-                    onClick = { onQueryChange("") },
+                    onClick = { onEdit(TextFieldValue()) },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -511,7 +519,7 @@ private fun TopBarsPreview() {
             SelectionTopBar(title = "3 selected", onCloseClick = {}) {
                 SegueIconButton(icon = SegueIcons.MoreVertical, contentDescription = null, onClick = {})
             }
-            SearchTopBar(query = "", onQueryChange = {}, autoFocus = false)
+            SearchTopBar(query = "", onQueryChange = {})
         }
     }
 }
