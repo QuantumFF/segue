@@ -4,7 +4,10 @@ import kotlinx.coroutines.flow.Flow
 
 /** A queue "Stop and clear queue" just cleared ([PlaybackController.stopAndClearQueue]), for its Undo. */
 class ClearedQueue(
-    /** False once [undo] has nothing to bring back: the queue changed, or the playback service went. */
+    /**
+     * False once [undo] has nothing to bring back: the queue changed or stays cleared, or the
+     * playback service went.
+     */
     val canUndo: Flow<Boolean>,
     /** Brings the queue back at the same song and position, paused. */
     val undo: () -> Unit,

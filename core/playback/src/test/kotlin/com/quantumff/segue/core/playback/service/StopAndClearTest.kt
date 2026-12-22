@@ -148,7 +148,7 @@ class StopAndClearTest {
         playing()
         val number = stopAndClear.clear()
         settle()
-        // To the background, and the network comes back: the service reports no queue.
+        // A flush, and the network comes back: the service reports no queue.
         queueSync.flush(null)
         queueSync.onNetworkRestored(null)
         settle()

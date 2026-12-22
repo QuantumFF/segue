@@ -105,6 +105,9 @@ class PlaybackController @Inject constructor(
         replaced > SegueSessionCommands.replacedQueuesGone(extras)
     }
 
+    /** The queue [stopAndClearQueue] last cleared, until [endClearUndo]. Its Undo may have ended before. */
+    private var lastCleared: ClearedQueue? = null
+
     private val autoAdoptionEvents = Channel<AutoAdoption>(Channel.BUFFERED)
 
     /** Each automatic adoption of another device's queue, for the "Continued from" snackbar. */
@@ -214,9 +217,9 @@ class PlaybackController @Inject constructor(
 
     /**
      * "Stop and clear queue": stops playback and clears the queue, which the service keeps until the
-     * returned [ClearedQueue] is settled or anything else changes the queue. Queue sync uploads
-     * nothing until then, so the caller must offer Undo and settle it either way. Null if the queue
-     * was already empty or the service could not be asked.
+     * returned [ClearedQueue] is settled, the app leaves the foreground ([endClearUndo]) or anything
+     * else changes the queue. Queue sync uploads nothing until then, so the caller must offer Undo and
+     * settle it either way. Null if the queue was already empty or the service could not be asked.
      */
     suspend fun stopAndClearQueue(): ClearedQueue? = withContext(mainDispatcher) {
         val answer = sendForResult(SegueSessionCommands.STOP_AND_CLEAR, Bundle.EMPTY)
@@ -237,7 +240,17 @@ class PlaybackController @Inject constructor(
             },
             undo = { settle(SegueSessionCommands.UNDO_STOP_AND_CLEAR) },
             keepCleared = { settle(SegueSessionCommands.KEEP_CLEARED) },
-        )
+        ).also { lastCleared = it }
+    }
+
+    /**
+     * The app left the foreground, where Android may kill it without warning: the queue
+     * [stopAndClearQueue] last cleared stays cleared, if its Undo is still open. Never connects to
+     * the service. Call on the main thread.
+     */
+    internal fun endClearUndo() {
+        lastCleared?.keepCleared?.invoke()
+        lastCleared = null
     }
 
     // --- Transport ---------------------------------------------------------------------------------

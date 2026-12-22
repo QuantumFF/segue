@@ -8,8 +8,8 @@ import com.quantumff.segue.core.playback.sync.QueueSyncEngine
  * "Stop and clear queue": stops playback and clears the queue at once, with an Undo. The cleared
  * queue is kept as [QueueEditor] keeps one an Instant mix replaced, and the sleep timer, which ends
  * with playback, is kept beside it. The Undo window it opens ends with [undo], with [keepCleared]
- * (the snackbar went without Undo), with any other queue change, or with [close]. Queue sync uploads
- * nothing until then ([QueueSyncEngine.holdClear]).
+ * (the snackbar went without Undo, or the app left the foreground), with any other queue change, or
+ * with [close]. Queue sync uploads nothing until then ([QueueSyncEngine.holdClear]).
  *
  * Call on the player's thread.
  */
