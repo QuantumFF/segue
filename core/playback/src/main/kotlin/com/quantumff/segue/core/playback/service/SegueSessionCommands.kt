@@ -59,8 +59,23 @@ internal object SegueSessionCommands {
      */
     const val UNDO_REMOVE = PREFIX + "UNDO_REMOVE"
 
-    /** Brings back the queue the last Instant mix replaced, paused (QueueEditor.restoreReplaced). */
+    /**
+     * Brings back the queue [replacedQueueArgs] names, which an Instant mix replaced, paused
+     * (QueueEditor.restoreReplaced).
+     */
     const val UNDO_INSTANT_MIX = PREFIX + "UNDO_INSTANT_MIX"
+
+    /**
+     * "Stop and clear queue" (StopAndClear.clear). Answers [ARG_REPLACED_QUEUE], the cleared queue's
+     * number for [UNDO_STOP_AND_CLEAR] and [KEEP_CLEARED].
+     */
+    const val STOP_AND_CLEAR = PREFIX + "STOP_AND_CLEAR"
+
+    /** Brings back the cleared queue [replacedQueueArgs] names, paused (StopAndClear.undo). */
+    const val UNDO_STOP_AND_CLEAR = PREFIX + "UNDO_STOP_AND_CLEAR"
+
+    /** The Undo of the cleared queue [replacedQueueArgs] names is no longer offered (StopAndClear.keepCleared). */
+    const val KEEP_CLEARED = PREFIX + "KEEP_CLEARED"
 
     const val ARG_SLEEP_KIND = "sleepKind"
     private const val ARG_SONG_ID = "songId"
@@ -113,6 +128,9 @@ internal object SegueSessionCommands {
             QUEUE_SONGS,
             UNDO_REMOVE,
             UNDO_INSTANT_MIX,
+            STOP_AND_CLEAR,
+            UNDO_STOP_AND_CLEAR,
+            KEEP_CLEARED,
             SKIP_PAST_ERROR,
         )
             .map { SessionCommand(it, Bundle.EMPTY) }
@@ -163,9 +181,9 @@ internal object SegueSessionCommands {
     fun queueSourceArgs(source: QueueSource) = Bundle().apply { putQueueSource(source) }
 
     /**
-     * Session extras: the queues Instant mixes replaced that [UNDO_INSTANT_MIX] can no longer bring
-     * back are those numbered up to [gone] (QueueEditor.replacedQueuesGone). [replacedQueuesGone]
-     * reads it back.
+     * Session extras: the queues Instant mixes replaced or [STOP_AND_CLEAR] cleared that an Undo can
+     * no longer bring back are those numbered up to [gone] (QueueEditor.replacedQueuesGone).
+     * [replacedQueuesGone] reads it back.
      */
     fun replacedQueuesGoneArgs(gone: Int) = Bundle().apply { putInt(ARG_REPLACED_QUEUES_GONE, gone) }
 
@@ -334,6 +352,15 @@ internal object SegueSessionCommands {
         putInt(ARG_QUEUED, count)
         putInt(ARG_REPLACED_QUEUE, replacedQueue)
     }
+
+    /**
+     * The number of a replaced or cleared queue (QueueEditor.replacedQueue): the answer to
+     * [STOP_AND_CLEAR], 0 if the queue was already empty, and the args of [UNDO_INSTANT_MIX],
+     * [UNDO_STOP_AND_CLEAR] and [KEEP_CLEARED]. [replacedQueue] reads it back.
+     */
+    fun replacedQueueArgs(number: Int) = Bundle().apply { putInt(ARG_REPLACED_QUEUE, number) }
+
+    fun replacedQueue(bundle: Bundle): Int = bundle.getInt(ARG_REPLACED_QUEUE)
 
     private inline fun <reified E : Enum<E>> enumOrNull(name: String?): E? =
         enumValues<E>().firstOrNull { it.name == name }

@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.art.CoverArt
@@ -44,12 +47,16 @@ data class MiniPlayerState(
 /**
  * Mini player (DESIGN.md §3, §5.5): 64 tall, `surfaceContainer`, a 2dp progress line on its top
  * edge. Tap opens Now Playing. Swiping the art and text pages to [previous] or [next] like a pager
- * and skips there once released past 30% of the width (or flung); buttons stay put.
+ * and skips there once released past 30% of the width (or flung); buttons stay put. Swiping it
+ * down anywhere, buttons included, slides it out and calls [onStopAndClear]. The first direction of
+ * movement decides between the two.
  *
  * @param trackKey identifies the current queue item; the swipe recentres when it changes. Pass a
  *   queue position so a skip to an identical-looking track (a duplicate) still recentres.
  * @param progress playback progress in [0, 1]. Read in the draw phase, so the position ticker does
  *   not recompose the bar.
+ * @param onStopAndClear stops playback and clears the queue. Screen readers offer it as the action
+ *   "Stop and clear queue"; null leaves out both that and the swipe down.
  */
 @Composable
 fun MiniPlayer(
@@ -65,16 +72,25 @@ fun MiniPlayer(
     next: MiniPlayerState? = null,
     onSwipeToPrevious: () -> Unit = {},
     onSwipeToNext: () -> Unit = {},
+    onStopAndClear: (() -> Unit)? = null,
 ) {
+    val dismiss = rememberMiniPlayerDismiss()
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(SegueSizes.miniPlayer)
+            .then(if (onStopAndClear == null) Modifier else Modifier.swipeDownToDismiss(dismiss, onStopAndClear))
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .stopAndClearAction(onStopAndClear)
             .rowClickable(
                 enabled = true,
                 onClick = onClick,
-                onLongClick = onLongClick,
+                onLongClick = onLongClick?.let { longClick ->
+                    {
+                        dismiss.onLongPress()
+                        longClick()
+                    }
+                },
                 onClickLabel = stringResource(R.string.ds_open_now_playing),
             ),
     ) {
@@ -108,6 +124,15 @@ fun MiniPlayer(
                 onClick = onNextClick,
             )
         }
+    }
+}
+
+@Composable
+private fun Modifier.stopAndClearAction(onStopAndClear: (() -> Unit)?): Modifier {
+    if (onStopAndClear == null) return this
+    val label = stringResource(R.string.ds_stop_and_clear_queue)
+    return semantics {
+        customActions = listOf(CustomAccessibilityAction(label) { onStopAndClear().let { true } })
     }
 }
 

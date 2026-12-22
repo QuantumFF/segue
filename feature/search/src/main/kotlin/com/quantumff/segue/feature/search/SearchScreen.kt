@@ -6,20 +6,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -36,10 +41,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,8 +76,11 @@ import com.quantumff.segue.core.designsystem.component.SegueFilterChip
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.StatusChip
+import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
+import com.quantumff.segue.core.designsystem.component.rememberSearchFieldState
+import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toCardState
@@ -72,6 +88,7 @@ import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -86,6 +103,8 @@ import com.quantumff.segue.core.model.SearchResult
 import com.quantumff.segue.core.model.Song
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Search tab (DESIGN.md §4.6). Stateful wrapper: wires the ViewModel and routes play intents. */
 @Composable
@@ -95,7 +114,10 @@ fun SearchScreen(
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    focusOnArrival: Boolean,
+    onArrivalHandle: () -> Unit,
     modifier: Modifier = Modifier,
+    reselections: Flow<Unit> = emptyFlow(),
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -140,11 +162,14 @@ fun SearchScreen(
         uiState = uiState,
         callbacks = callbacks,
         modifier = modifier,
+        focusOnArrival = focusOnArrival,
+        onArrivalHandle = onArrivalHandle,
+        reselections = reselections,
     )
 }
 
 /** Every user event the search screen raises, so the stateless screen stays a two-argument call. */
-class SearchCallbacks(
+data class SearchCallbacks(
     val onQueryChange: (String) -> Unit,
     val onSubmit: () -> Unit,
     val onFilterChange: (SearchFilter) -> Unit,
@@ -174,15 +199,39 @@ class SearchCallbacks(
     }
 }
 
-/** The stateless search screen. */
+/**
+ * The stateless search screen.
+ *
+ * @param focusOnArrival the user has just arrived at Search: focus the field if [query] is empty.
+ *   Either way [onArrivalHandle] is then called, and should clear it, so that coming back to the
+ *   screen doesn't focus the field again.
+ * @param reselections Search tapped again: each focuses the field with [query] selected, opens the
+ *   keyboard and scrolls the list to the top.
+ */
 @Composable
 fun SearchContent(
     query: String,
     uiState: SearchUiState,
     callbacks: SearchCallbacks,
     modifier: Modifier = Modifier,
-    autoFocus: Boolean = true,
+    focusOnArrival: Boolean = false,
+    onArrivalHandle: () -> Unit = {},
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
+    val field = rememberSearchFieldState(query)
+    val currentOnArrivalHandle by rememberUpdatedState(onArrivalHandle)
+    LaunchedEffect(focusOnArrival) {
+        if (!focusOnArrival) return@LaunchedEffect
+        if (query.isEmpty()) field.requestFocus()
+        currentOnArrivalHandle()
+    }
+    // Each list scrolls itself to the top, so nothing scrolls later if none is showing now.
+    TabReselectEffect(reselections) { field.requestFocusSelectingQuery() }
+
+    val closeKeyboard = rememberCloseKeyboard()
+    UnfocusWhenKeyboardCloses()
+    val openingCallbacks = remember(callbacks, closeKeyboard) { callbacks.closingKeyboardOnOpen(closeKeyboard) }
+
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val message = uiState.message?.let { stringResource(it.text) }
@@ -198,11 +247,14 @@ fun SearchContent(
             SearchTopBar(
                 query = query,
                 onQueryChange = callbacks.onQueryChange,
-                autoFocus = autoFocus,
-                onSearch = callbacks.onSubmit,
+                state = field,
+                onSearch = {
+                    closeKeyboard()
+                    callbacks.onSubmit()
+                },
             )
             when (val results = uiState.results) {
-                SearchResults.Idle -> BrowseContent(uiState, callbacks)
+                SearchResults.Idle -> BrowseContent(uiState, openingCallbacks, reselections)
 
                 SearchResults.Loading -> Box(Modifier.fillMaxWidth().padding(SegueSpacing.xl), Alignment.Center) {
                     InlineSpinner()
@@ -214,15 +266,87 @@ fun SearchContent(
                     filter = uiState.filter,
                     sections = uiState.allSections,
                     currentSong = uiState.currentSong,
-                    callbacks = callbacks,
+                    callbacks = openingCallbacks,
                     onMoreClick = { menu = it },
+                    onUserScroll = closeKeyboard,
+                    reselections = reselections,
                 )
             }
         }
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 
-    menu?.let { target -> ResultMenu(target, callbacks, onDismissRequest = { menu = null }) }
+    menu?.let { target -> ResultMenu(target, openingCallbacks, onDismissRequest = { menu = null }) }
+}
+
+/** The state of a list that each of [reselections] scrolls to the top. */
+@Composable
+private fun rememberReselectListState(reselections: Flow<Unit>): LazyListState {
+    val state = rememberLazyListState()
+    val reduceMotion = LocalReduceMotion.current
+    TabReselectEffect(reselections) { state.scrollToTop(reduceMotion) }
+    return state
+}
+
+/** Hides the keyboard and takes focus off the search field. */
+@Composable
+private fun rememberCloseKeyboard(): () -> Unit {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    return remember(keyboard, focusManager) {
+        {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+    }
+}
+
+/**
+ * Takes focus off the field when the user closes the keyboard some other way, such as with the back
+ * gesture. A keyboard that goes because another window took over (a sheet, the notification shade)
+ * keeps the focus, so the system can bring it back.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnfocusWhenKeyboardCloses() {
+    val focusManager = LocalFocusManager.current
+    val windowInfo = LocalWindowInfo.current
+    val keyboardVisible = WindowInsets.isImeVisible
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardVisible) {
+        if (wasVisible && !keyboardVisible && windowInfo.isWindowFocused) focusManager.clearFocus()
+        wasVisible = keyboardVisible
+    }
+}
+
+/** These callbacks, with [closeKeyboard] first for a result or genre that is tapped, and for every ⋮ menu action. */
+private fun SearchCallbacks.closingKeyboardOnOpen(closeKeyboard: () -> Unit): SearchCallbacks {
+    fun <T> closing(open: (T) -> Unit): (T) -> Unit = {
+        closeKeyboard()
+        open(it)
+    }
+    fun <T> closingMenu(act: (T, MediaAction) -> Unit): (T, MediaAction) -> Unit = { item, action ->
+        closeKeyboard()
+        act(item, action)
+    }
+    return copy(
+        onAlbumClick = closing(onAlbumClick),
+        onArtistClick = closing(onArtistClick),
+        onPlaylistClick = closing(onPlaylistClick),
+        onSongClick = closing(onSongClick),
+        onGenreClick = closing(onGenreClick),
+        onSongAction = closingMenu(onSongAction),
+        onAlbumAction = closingMenu(onAlbumAction),
+        onArtistAction = closingMenu(onArtistAction),
+    )
+}
+
+/** Calls [onUserScroll] for the user's own scrolls only, not for flings or scrolls from code. */
+private class UserScrollConnection(private val onUserScroll: () -> Unit) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) onUserScroll()
+        return Offset.Zero
+    }
 }
 
 /** The result whose ⋮ menu is open. */
@@ -265,10 +389,14 @@ private fun ResultMenu(target: MenuTarget, callbacks: SearchCallbacks, onDismiss
 }
 
 @Composable
-private fun BrowseContent(uiState: SearchUiState, callbacks: SearchCallbacks) {
+private fun BrowseContent(uiState: SearchUiState, callbacks: SearchCallbacks, reselections: Flow<Unit>) {
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = rememberReselectListState(reselections),
+        contentPadding = PaddingValues(bottom = bottom),
+    ) {
         if (uiState.recentSearches.isNotEmpty()) {
             item(key = "recentHeader", contentType = "header") {
                 RecentSearchesHeader(onClearClick = { confirmingClear = true })
@@ -411,6 +539,8 @@ private fun ResultsContent(
     currentSong: CurrentSong?,
     callbacks: SearchCallbacks,
     onMoreClick: (MenuTarget) -> Unit,
+    onUserScroll: () -> Unit,
+    reselections: Flow<Unit>,
 ) {
     val result = results.result
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
@@ -432,7 +562,12 @@ private fun ResultsContent(
             )
             return
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
+        val userScroll = remember(onUserScroll) { UserScrollConnection(onUserScroll) }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().nestedScroll(userScroll),
+            state = rememberReselectListState(reselections),
+            contentPadding = PaddingValues(bottom = bottom),
+        ) {
             when (filter) {
                 SearchFilter.All -> allResults(sections, result, currentSong, callbacks, onMoreClick)
                 SearchFilter.Songs -> songRows(result.songs, currentSong, callbacks, onMoreClick)
@@ -661,7 +796,6 @@ private fun SearchBrowsePreview() {
                 genres = PreviewSearch.genres,
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }
@@ -676,7 +810,6 @@ private fun SearchResultsPreview() {
                 results = SearchResults.Ready(PreviewSearch.result, serverPending = false, offline = true),
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }
@@ -691,7 +824,6 @@ private fun SearchEmptyPreview() {
                 results = SearchResults.Ready(SearchResult.Empty, serverPending = false, offline = false),
             ),
             callbacks = SearchCallbacks.None,
-            autoFocus = false,
         )
     }
 }

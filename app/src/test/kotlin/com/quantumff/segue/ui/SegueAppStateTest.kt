@@ -23,6 +23,7 @@ class SegueAppStateTest {
         currentTabState = mutableStateOf(TopLevelDestination.Home),
         nowPlayingOpenState = mutableStateOf(false),
         nowPlayingOpeningState = mutableIntStateOf(0),
+        arrivedAtSearchState = mutableStateOf(false),
     )
 
     @Test

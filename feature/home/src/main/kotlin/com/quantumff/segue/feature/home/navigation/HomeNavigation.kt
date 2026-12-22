@@ -8,6 +8,8 @@ import com.quantumff.segue.core.designsystem.component.ScreenBackground
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.feature.home.AlbumListScreen
 import com.quantumff.segue.feature.home.HomeScreen
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -32,6 +34,7 @@ fun NavGraphBuilder.homeScreen(
     onOfflineModeSettingClick: () -> Unit,
     onPlaylistsSeeAllClick: () -> Unit,
     onGenresSeeAllClick: () -> Unit,
+    reselections: Flow<Unit> = emptyFlow(),
 ) {
     composable<HomeRoute> {
         ScreenBackground {
@@ -46,6 +49,7 @@ fun NavGraphBuilder.homeScreen(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistsSeeAllClick = onPlaylistsSeeAllClick,
                 onGenresSeeAllClick = onGenresSeeAllClick,
+                reselections = reselections,
             )
         }
     }

@@ -79,7 +79,7 @@ class LibraryPlaylistsTabTest {
                     artists = flowOf(PagingData.empty<Artist>()).collectAsLazyPagingItems(),
                     songs = flowOf(PagingData.empty<Song>()).collectAsLazyPagingItems(),
                     onEvent = {},
-                    playlistsTab = { creating, onCreatingChange ->
+                    playlistsTab = { creating, onCreatingChange, _ ->
                         // Stands in for the playlist feature's shared body, which owns the create dialog.
                         Column {
                             Text("Shared playlists body")

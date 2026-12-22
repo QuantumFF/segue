@@ -44,6 +44,7 @@ import com.quantumff.segue.core.playback.service.ScreenOffOffload
 import com.quantumff.segue.core.playback.service.SeguePlayer
 import com.quantumff.segue.core.playback.service.SegueSessionCommands
 import com.quantumff.segue.core.playback.service.SessionPlayer
+import com.quantumff.segue.core.playback.service.StopAndClear
 import com.quantumff.segue.core.playback.sleep.SleepTimerController
 import com.quantumff.segue.core.playback.sync.QueueSyncListener
 import com.quantumff.segue.core.playback.sync.SavedQueueLoader
@@ -79,6 +80,7 @@ class SeguePlaybackService : MediaLibraryService() {
     private lateinit var offload: ScreenOffOffload
     private lateinit var replayGain: ReplayGainController
     private lateinit var sleepTimer: SleepTimerController
+    private lateinit var stopAndClear: StopAndClear
     private lateinit var prefetcher: NextTrackPrefetcher
     private lateinit var library: SessionLibrary
     private lateinit var queueEditor: QueueEditor
@@ -101,6 +103,7 @@ class SeguePlaybackService : MediaLibraryService() {
         savedQueues = components.createSavedQueueLoader(player, queueEditor)
         favorite = components.createFavoriteToggle(player, scope) { updateSessionState() }
         sleepTimer = SleepTimerController(exoPlayer, scope) { updateSessionState() }
+        stopAndClear = StopAndClear(player, queueEditor, components.queueSync, sleepTimer)
         playbackErrors = PlaybackErrorReporter(exoPlayer) { updateSessionState() }
         prefetcher = components.createPrefetcher(scope)
         offload = ScreenOffOffload(this, exoPlayer).also { it.start() }
@@ -140,7 +143,7 @@ class SeguePlaybackService : MediaLibraryService() {
             }
         }
         scope.launch { components.networkType.drop(1).collect { updatePrefetch() } }
-        // An Instant mix's Undo snackbar goes once its queue is gone.
+        // The Undo snackbar of an Instant mix or a clear goes once its queue is gone.
         scope.launch { queueEditor.replacedQueuesGone.collect { updateSessionState() } }
         scope.launch { savedQueues.restore() }
         // A replaced queue publishes its source with its timeline change; this catches the rest.
@@ -152,6 +155,7 @@ class SeguePlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         components.bridge.detach(player)
+        stopAndClear.close()
         if (player.mediaItemCount > 0) components.queueSync.flush(player.queueState())
         // Widgets keep showing the track, paused: the next tap restarts the service.
         components.nowPlaying.publish(NowPlayingSnapshot.of(player).copy(isPlaying = false))
@@ -333,7 +337,18 @@ class SeguePlaybackService : MediaLibraryService() {
                     queueEditor.putBack(removed.item, removed.index)
                 }
 
-                SegueSessionCommands.UNDO_INSTANT_MIX -> queueEditor.restoreReplaced()
+                SegueSessionCommands.UNDO_INSTANT_MIX -> queueEditor.restoreReplaced(
+                    SegueSessionCommands.replacedQueue(args),
+                )
+
+                SegueSessionCommands.STOP_AND_CLEAR -> {
+                    val answer = SegueSessionCommands.replacedQueueArgs(stopAndClear.clear())
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, answer))
+                }
+
+                SegueSessionCommands.UNDO_STOP_AND_CLEAR -> stopAndClear.undo(SegueSessionCommands.replacedQueue(args))
+
+                SegueSessionCommands.KEEP_CLEARED -> stopAndClear.keepCleared(SegueSessionCommands.replacedQueue(args))
 
                 SegueSessionCommands.QUEUE_SONGS -> {
                     val songs = SegueSessionCommands.queueSongs(args)

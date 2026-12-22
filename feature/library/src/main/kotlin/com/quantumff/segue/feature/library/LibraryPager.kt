@@ -25,6 +25,8 @@ import com.quantumff.segue.core.model.LibraryTab
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /** Test tag of the pager that holds the Library's tabs. */
@@ -70,6 +72,13 @@ internal class LibraryPager(
             }
         }
     }
+
+    /**
+     * The [reselections] that are for [tab]: those made while its page shows, or while the pager
+     * glides to it. A page can be composed without being either.
+     */
+    fun whileShown(tab: LibraryTab, reselections: Flow<Unit>): Flow<Unit> =
+        reselections.filter { pager.targetPage == tab.ordinal }
 
     /** How many pages either side of the current one to keep composed: during a crossfade, as far as the page it leaves. */
     val beyondViewportPageCount: Int get() = crossfade?.let { abs(it.to - it.from) } ?: 0

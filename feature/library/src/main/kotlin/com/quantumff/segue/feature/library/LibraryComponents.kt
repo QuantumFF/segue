@@ -35,7 +35,9 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.quantumff.segue.core.designsystem.component.AlbumCard
 import com.quantumff.segue.core.designsystem.component.AlbumCardPlaceholder
+import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.model.toCardState
@@ -77,6 +79,7 @@ internal fun PagedAlbumGrid(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(SegueSpacing.gutter),
     artDisplaySize: Dp = SegueSizes.albumGridCell,
     zoom: GridZoom? = null,
+    firstItemFocus: ScreenReaderFocus? = null,
 ) {
     LazyVerticalGrid(
         columns = columns,
@@ -104,12 +107,16 @@ internal fun PagedAlbumGrid(
                     artDisplaySize = artDisplaySize,
                     selected = album.id in selected,
                     onLongClickLabel = onAlbumLongClickLabel,
-                    modifier = placement,
+                    modifier = if (firstItemFocus == null) placement else placement.focusIfFirst(index, firstItemFocus),
                 )
             }
         }
     }
 }
+
+/** Marks the item at [index] as where [focus] moves a screen reader, if it's the first. */
+internal fun Modifier.focusIfFirst(index: Int, focus: ScreenReaderFocus): Modifier =
+    if (index == 0) screenReaderFocus(focus) else this
 
 /** A filter-row chip that opens a picker: label plus a chevron, styled like [com.quantumff.segue.core.designsystem.component.SegueFilterChip]. */
 @Composable

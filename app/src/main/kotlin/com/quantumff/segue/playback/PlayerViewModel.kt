@@ -3,15 +3,19 @@ package com.quantumff.segue.playback
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantumff.segue.R
+import com.quantumff.segue.core.common.ApplicationScope
 import com.quantumff.segue.core.data.play.PlayIntentMessage
 import com.quantumff.segue.core.data.play.PlayIntents
 import com.quantumff.segue.core.data.snackbar.SnackbarAction
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.QueuePlacement
+import com.quantumff.segue.core.playback.ClearedQueue
 import com.quantumff.segue.core.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,8 +29,8 @@ import kotlinx.coroutines.launch
 /**
  * The shell's link to playback: the state the mini player and player bar show, their commands,
  * and, posted to [Snackbars], what a play intent raised on any screen ([PlayIntents.messages]) queued
- * or why it queued nothing, an Instant mix that replaced the queue (with Undo), and that another
- * device's queue was adopted.
+ * or why it queued nothing, an Instant mix that replaced the queue and "Stop and clear queue" (both
+ * with Undo), and that another device's queue was adopted.
  */
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -34,6 +38,8 @@ class PlayerViewModel @Inject constructor(
     playIntents: PlayIntents,
     private val snackbars: Snackbars,
     volumeController: VolumeController,
+    /** For Undo snackbars, which stay up when the activity finishes. */
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     val player: StateFlow<ShellPlayerState> = playback.state
         .map { it.toShellPlayerState() }
@@ -64,7 +70,12 @@ class PlayerViewModel @Inject constructor(
             .onEach { message ->
                 val text = message.snackbarText() ?: return@onEach
                 if (message is PlayIntentMessage.MixStarted && message.replacedQueue) {
-                    postMixUndo(text)
+                    snackbars.postQueueUndo(
+                        text,
+                        playback.canUndoInstantMix,
+                        appScope,
+                        SnackbarAction.undo(onUndo = playback::undoInstantMix),
+                    )
                 } else {
                     snackbars.post(text)
                 }
@@ -85,16 +96,9 @@ class PlayerViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    /**
-     * DESIGN.md §5.7: an Instant mix that replaced a queue can be undone, until the queue changes;
-     * then its snackbar goes, so its Undo never does nothing.
-     */
-    private fun postMixUndo(text: SnackbarText) {
-        val message = snackbars.post(text, SnackbarAction.undo(onUndo = playback::undoInstantMix))
-        viewModelScope.launch {
-            playback.canUndoInstantMix.first { !it }
-            snackbars.takeBack(message)
-        }
+    private fun stopAndClear() {
+        // Not this ViewModel's scope: queue sync waits for the snackbar once the queue is cleared.
+        appScope.launch { playback.stopAndClearQueue()?.let { snackbars.offerUndo(it, appScope) } }
     }
 
     fun shellActions() = ShellPlayerActions(
@@ -108,12 +112,38 @@ class PlayerViewModel @Inject constructor(
         onSkipPastError = playback::skipPastError,
         onRetryPlayback = playback::retry,
         onSeek = playback::seekTo,
+        onStopAndClear = ::stopAndClear,
     )
 
     fun cycleRepeatMode() = playback.setRepeatMode(player.value.repeatMode.next())
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
+}
+
+/** "Queue cleared" with Undo, for the queue "Stop and clear queue" just cleared. */
+internal fun Snackbars.offerUndo(cleared: ClearedQueue, scope: CoroutineScope) = postQueueUndo(
+    SnackbarText.of(R.string.player_queue_cleared),
+    cleared.canUndo,
+    scope,
+    SnackbarAction.undo(onDismiss = cleared.keepCleared, onUndo = cleared.undo),
+)
+
+/**
+ * DESIGN.md §5.7: a queue that was replaced or cleared can be brought back ([undo]) until the queue
+ * changes; then its snackbar goes, so its Undo never does nothing.
+ */
+private fun Snackbars.postQueueUndo(
+    text: SnackbarText,
+    canUndo: Flow<Boolean>,
+    scope: CoroutineScope,
+    undo: SnackbarAction,
+) {
+    val message = post(text, undo)
+    scope.launch {
+        canUndo.first { !it }
+        takeBack(message)
     }
 }
 

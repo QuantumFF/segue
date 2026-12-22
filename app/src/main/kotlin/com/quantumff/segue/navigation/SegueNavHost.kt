@@ -110,6 +110,7 @@ fun SegueNavHost(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistsSeeAllClick = { appState.navigateToTabRoot(TopLevelDestination.Playlists) },
                 onGenresSeeAllClick = { appState.openLibrary(LibraryTab.Genres) },
+                reselections = appState.reselections(TopLevelDestination.Home),
             )
         }
         navigation<LibraryGraph>(startDestination = LibraryRoute) {
@@ -120,17 +121,19 @@ fun SegueNavHost(
                 onGenreClick = onGenreClick,
                 onDownloadsClick = onDownloadsClick,
                 onAddToPlaylist = onAddToPlaylist,
-                downloadsTab = { DownloadsTab(onOpen = onPinnedClick) },
-                playlistsTab = { creating, onCreatingChange ->
+                downloadsTab = { reselections -> DownloadsTab(onOpen = onPinnedClick, reselections = reselections) },
+                playlistsTab = { creating, onCreatingChange, reselections ->
                     PlaylistsTab(
                         onPlaylistClick = onPlaylistClick,
                         creating = creating,
                         onCreatingChange = onCreatingChange,
                         onAddToPlaylist = onAddToPlaylist,
+                        reselections = reselections,
                     )
                 },
                 requestedTab = { appState.requestedLibraryTab },
                 onRequestedTabShow = appState::clearLibraryTabRequest,
+                reselections = appState.reselections(TopLevelDestination.Library),
             )
         }
         navigation<PlaylistsGraph>(startDestination = PlaylistsRoute) {
@@ -139,6 +142,7 @@ fun SegueNavHost(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistClick = onPlaylistClick,
                 onAddToPlaylist = onAddToPlaylist,
+                reselections = appState.reselections(TopLevelDestination.Playlists),
             )
         }
         navigation<SearchGraph>(startDestination = SearchRoute) {
@@ -148,6 +152,9 @@ fun SegueNavHost(
                 onGenreClick = onGenreClick,
                 onAddToPlaylist = onAddToPlaylist,
                 onPlaylistClick = onPlaylistClick,
+                focusOnArrival = { appState.arrivedAtSearch },
+                onArrivalHandle = appState::clearSearchArrival,
+                reselections = appState.reselections(TopLevelDestination.Search),
             )
         }
 
