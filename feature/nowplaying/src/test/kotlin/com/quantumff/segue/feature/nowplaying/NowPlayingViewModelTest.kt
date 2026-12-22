@@ -23,6 +23,8 @@ import com.quantumff.segue.core.playback.PlaybackController
 import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.FavoriteToggle
+import com.quantumff.segue.core.playback.service.QueueEditor
+import com.quantumff.segue.core.playback.service.SeguePlayer
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
@@ -75,7 +77,8 @@ class NowPlayingViewModelTest {
         .apply { setMediaItem(TestData.song("s1").toMediaItem()) }
 
     private val favoriteToggle = CoroutineScope(mainDispatcherRule.testDispatcher).let { scope ->
-        FavoriteToggle(exo, starRatings, snackbars, callScope = scope, playerScope = scope) {
+        val editor = QueueEditor(SeguePlayer(exo), offline = { null })
+        FavoriteToggle(exo, editor, starRatings, snackbars, callScope = scope, playerScope = scope) {
             val starred = checkNotNull(exo.currentMediaItem).isStarred
             player.state.update { it.copy(currentItem = it.currentItem?.copy(isStarred = starred)) }
         }

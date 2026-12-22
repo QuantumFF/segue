@@ -43,6 +43,43 @@ jobs:
             - uses: ./.github/actions/setup-build
               with:
                   cache-read-only: ${{ github.event_name == 'pull_request' }}
+            # Robolectric downloads its Android jars (about 460 MB) from Maven Central while tests run,
+            # outside Gradle and without retrying, so one refused download fails the job. Which jars it
+            # needs follows from its version and the SDKs the tests run on.
+            - name: Name the Robolectric jars
+              id: robolectric-jars
+              run: |
+                  needs="$(
+                      grep '^robolectric = "' gradle/libs.versions.toml
+                      grep -rhoE --include='*.kt' --include=robolectric.properties '^sdk=.*|@Config\(.*sdk = .*' . | sort -u
+                  )"
+                  echo "key=robolectric-jars-$(sha256sum <<< "$needs" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+            - name: Restore Robolectric's Android jars
+              id: restore-robolectric
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.m2/repository/org/robolectric
+                  key: ${{ steps.robolectric-jars.outputs.key }}
+            # :feature:settings' tests run on every SDK the project tests on; when another module's tests
+            # add one, add that module here. --rerun, since a result from Gradle's build cache downloads
+            # nothing. A failing test is reported by the next step.
+            - name: Download Robolectric's Android jars
+              id: download-robolectric
+              if: steps.restore-robolectric.outputs.cache-hit != 'true'
+              continue-on-error: true
+              run: |
+                  for delay in 30 60 0; do
+                      ./gradlew :feature:settings:testDebugUnitTest --rerun && exit 0
+                      sleep "$delay"
+                  done
+                  exit 1
+            # Like the Gradle cache, PRs only read it. Skipped after a cache hit, which downloads nothing.
+            - name: Save Robolectric's Android jars
+              if: github.event_name != 'pull_request' && steps.download-robolectric.outcome == 'success'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.m2/repository/org/robolectric
+                  key: ${{ steps.robolectric-jars.outputs.key }}
             # `test` covers both kinds of module: JVM modules run `test`, and Android modules run only
             # testDebugUnitTest (AGP 9 creates unit tests for the tested build type only).
             - run: ./gradlew test --continue
