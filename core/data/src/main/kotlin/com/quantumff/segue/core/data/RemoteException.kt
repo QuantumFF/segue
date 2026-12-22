@@ -11,8 +11,12 @@ sealed class RemoteException(message: String?, cause: Throwable? = null) : Excep
     /** No active account, or its password can no longer be read. Sign in again. */
     class NotSignedIn : RemoteException("Not signed in")
 
-    /** The server rejected the credentials. Sign in again. */
-    class AuthFailed(cause: Throwable) : RemoteException(cause.message, cause)
+    /**
+     * The server rejected the credentials. Sign in again. [tokenAuthUnsupported] means the server
+     * can't check tokens (Subsonic errors 41 and 42), so legacy authentication may work.
+     */
+    class AuthFailed(cause: Throwable, val tokenAuthUnsupported: Boolean = false) :
+        RemoteException(cause.message, cause)
 
     /**
      * No connection, a timeout, a TLS failure, or a non-Subsonic HTTP error such as a proxy's 502.
@@ -39,8 +43,14 @@ sealed class RemoteException(message: String?, cause: Throwable? = null) : Excep
 
 internal fun SubsonicException.toRemoteException(): RemoteException = when (this) {
     is SubsonicException.Api -> when {
-        isAuthError -> RemoteException.AuthFailed(this)
+        isAuthError -> RemoteException.AuthFailed(
+            this,
+            tokenAuthUnsupported = this is SubsonicException.TokenAuthNotSupported ||
+                this is SubsonicException.AuthMechanismNotSupported,
+        )
+
         this is SubsonicException.NotFound -> RemoteException.NotFound(this)
+
         else -> RemoteException.ServerError(serverMessage, this)
     }
 

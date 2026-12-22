@@ -430,9 +430,10 @@ Durations, times, track numbers and counts use `fontFeatureSettings = "tnum"`. T
 - Content, top to bottom:
   - "Segue" wordmark in `displaySmall`, weight 800, with "Connect to your Navidrome server" in `bodyMedium` muted.
   - Fields: M3 `OutlinedTextField`, radius `sm`. Server URL (prefix hint `https://`, URL keyboard), Username, Password (with a visibility toggle).
-  - A collapsed "Advanced" section: plaintext legacy auth, self-signed certificate, custom headers.
+  - A collapsed "Advanced" section: legacy authentication, self-signed certificate, custom headers. Its header is a 48 tall row, "Advanced" in `labelLarge` `primary` with a chevron (right when closed, down when open), and reads as a button that is "Collapsed" or "Expanded". Its content is one editor shared with Settings › Servers.
+    - "Use legacy authentication": an M3 `Switch` row, off by default, where the whole row toggles. Under the title, always shown: "Your password is sent in a reversible form. HTTPS is strongly recommended." in `bodyMedium` muted. When the server address starts with `http://`, instead: "This address uses http://, so anyone on the network can read your password." in `error`, with an alert icon.
   - "Connect" button: full width, 48 tall.
-- Steps: the `ping` and `getOpenSubsonicExtensions` checks run inline as the button changes to "Checking…" (with a spinner). Errors show under the relevant field ("Server not reachable", "Wrong username or password").
+- Steps: the `ping` and `getOpenSubsonicExtensions` checks run inline as the button changes to "Checking…" (with a spinner). Errors show under the relevant field ("Server not reachable", "Wrong username or password"). A server that can't check tokens (Subsonic errors 41 and 42) shows "This server can't check sign-in tokens. Turn on "Use legacy authentication" under Advanced." under Password, visible with the section closed, and without moving focus so the keyboard doesn't cover the switch. With legacy authentication already on, it is the usual "The server could not sign you in".
 - On success, go to Home immediately. The first sync shows a thin `LinearProgressIndicator` under the Home top bar with "Syncing library · 1,240 / 5,600 albums", the total being every album the server listed. Until the server has listed them all there is no total, so it shows only the count ("Syncing library · 1,500 albums").
 
 ## 5. Components

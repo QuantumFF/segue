@@ -31,6 +31,7 @@ class SubsonicClientFactory @Inject constructor(
         val authParams = SubsonicAuthParams(
             username = config.username,
             password = config.password,
+            legacyAuth = config.advanced.legacyAuth,
             clientName = CLIENT_NAME,
             apiVersion = API_VERSION,
             saltGenerator = saltGenerator,

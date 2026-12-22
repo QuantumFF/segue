@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.ServerRepository
+import com.quantumff.segue.core.model.AdvancedOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,9 @@ enum class LoginError(val field: LoginField) {
     NotSubsonic(LoginField.Url),
     ServerError(LoginField.Url),
     WrongCredentials(LoginField.Password),
+
+    /** The server can't check tokens. The message points at the legacy authentication switch. */
+    TokenAuthUnsupported(LoginField.Password),
 }
 
 enum class LoginField {
@@ -53,15 +57,22 @@ data class LoginUiState(
     val canGoBack: Boolean = false,
     /** Counts failed attempts, so a failure repeating the last [error] is still a new one to show. */
     val failedAttempts: Int = 0,
+    /** What the Advanced section is set to. */
+    val advanced: AdvancedOptions = AdvancedOptions(),
 )
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val serverRepository: ServerRepository,
 ) : ViewModel() {
     private val canGoBack: Boolean = savedStateHandle.get<Boolean>(KEY_CAN_GO_BACK) ?: false
-    private val form = MutableStateFlow(LoginUiState(canGoBack = canGoBack))
+    private val form = MutableStateFlow(
+        LoginUiState(
+            canGoBack = canGoBack,
+            advanced = AdvancedOptions(legacyAuth = savedStateHandle[KEY_LEGACY_AUTH] ?: false),
+        ),
+    )
 
     val uiState: StateFlow<LoginUiState> = form.asStateFlow()
 
@@ -76,17 +87,25 @@ class LoginViewModel @Inject constructor(
             form.update { it.copy(error = error, errorDetail = null, failedAttempts = it.failedAttempts + 1) }
             return
         }
+        val advanced = form.value.advanced
         form.update { it.copy(step = LoginStep.Checking, error = null, errorDetail = null) }
         viewModelScope.launch {
             try {
-                serverRepository.signIn(serverUrl, username, password)
+                serverRepository.signIn(serverUrl, username, password, advanced = advanced)
                 form.update { it.copy(step = LoginStep.Finished) }
             } catch (e: IllegalArgumentException) {
                 fail(LoginError.InvalidUrl, detail = null)
             } catch (e: RemoteException) {
-                fail(e.toLoginError(), detail = e.detail())
+                fail(e.toLoginError(advanced), detail = e.detail())
             }
         }
+    }
+
+    /** The user changed something in the Advanced section. */
+    fun setAdvancedOptions(options: AdvancedOptions) {
+        savedStateHandle[KEY_LEGACY_AUTH] = options.legacyAuth
+        form.update { it.copy(advanced = options) }
+        clearError()
     }
 
     /** The user edited a field: the old message no longer applies. */
@@ -103,13 +122,22 @@ class LoginViewModel @Inject constructor(
     companion object {
         /** Matches the `canGoBack` property of the login route. */
         const val KEY_CAN_GO_BACK = "canGoBack"
+
+        private const val KEY_LEGACY_AUTH = "legacyAuth"
     }
 }
 
 private const val HTTP_NOT_FOUND = 404
 
-internal fun RemoteException.toLoginError(): LoginError = when (this) {
-    is RemoteException.AuthFailed -> LoginError.WrongCredentials
+internal fun RemoteException.toLoginError(advanced: AdvancedOptions): LoginError = when (this) {
+    is RemoteException.AuthFailed -> when {
+        !tokenAuthUnsupported -> LoginError.WrongCredentials
+
+        // Legacy authentication is already on, so there is no switch to point at.
+        advanced.legacyAuth -> LoginError.ServerError
+
+        else -> LoginError.TokenAuthUnsupported
+    }
 
     is RemoteException.Unreachable -> when {
         isTlsFailure -> LoginError.Tls
