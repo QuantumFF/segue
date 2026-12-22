@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <base-config>
+    <!--
+        A self-hosted server, often on a home network, may only speak http://. The user types the
+        address, so no list of domains can be written ahead of time: cleartext is allowed for any
+        host. An address typed without a scheme still gets https://.
+    -->
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />
             <!--

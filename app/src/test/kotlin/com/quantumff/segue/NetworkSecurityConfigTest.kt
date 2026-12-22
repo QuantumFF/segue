@@ -36,6 +36,13 @@ class NetworkSecurityConfigTest {
         assertThat(trusted).containsExactly("SystemCertificateSource", "UserCertificateSource")
     }
 
+    @Test
+    fun `allows servers on plain http`() {
+        val permitted = baseConfig.javaClass.getMethod("isCleartextTrafficPermitted").invoke(baseConfig)
+
+        assertThat(permitted).isEqualTo(true)
+    }
+
     private fun Any.field(name: String): Any =
         javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
 }
