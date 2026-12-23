@@ -16,9 +16,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 /**
- * The artist page's ⋮ (DESIGN.md §4.4). It repeats the hero's buttons, and adds "Play albums" next to
- * Shuffle albums while the page lists any ([onPlayAlbumsClick]), which the menus of artists elsewhere
- * don't have.
+ * The artist page's ⋮ (DESIGN.md §4.4). It repeats the hero's buttons, and adds "Play albums", which the
+ * menus of artists elsewhere don't have. Null [onPlayAlbumsClick] means the page lists no albums, so it
+ * offers neither that nor Shuffle albums.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,14 +39,14 @@ internal fun ArtistMenu(
         add(ContextMenuItem(INSTANT_MIX, stringResource(DesignR.string.ds_action_instant_mix), SegueIcons.Related))
         if (onPlayAlbumsClick != null) {
             add(ContextMenuItem(PLAY_ALBUMS, stringResource(DesignR.string.ds_play_albums), SegueIcons.Disc3))
+            add(
+                ContextMenuItem(
+                    id = MediaAction.ShuffleAlbums.name,
+                    label = stringResource(DesignR.string.ds_action_shuffle_albums),
+                    icon = SegueIcons.ShuffleAlbums,
+                ),
+            )
         }
-        add(
-            ContextMenuItem(
-                id = MediaAction.ShuffleAlbums.name,
-                label = stringResource(DesignR.string.ds_action_shuffle_albums),
-                icon = SegueIcons.ShuffleAlbums,
-            ),
-        )
         add(
             ContextMenuItem(
                 id = (if (starred) MediaAction.Unfavorite else MediaAction.Favorite).name,

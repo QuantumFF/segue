@@ -1,5 +1,8 @@
 package com.quantumff.segue.feature.artist
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
@@ -8,9 +11,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.PinAction
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,14 +87,31 @@ class ArtistDownloadMenuTest {
         assertThat(instantMixes).isEqualTo(1)
     }
 
+    @Test
+    fun `the menu plays and shuffles albums only for an artist with some`() {
+        var state by mutableStateOf(PreviewArtistState)
+        show { state }
+        openMenu()
+        compose.onNodeWithText("Play albums").assertExists()
+        compose.onNodeWithText("Shuffle albums").assertExists()
+
+        val none = persistentListOf<Album>()
+        state = state.copy(albums = none, epsAndSingles = none, compilations = none, appearsOn = none)
+        compose.onNodeWithText("Play albums").assertDoesNotExist()
+        compose.onNodeWithText("Shuffle albums").assertDoesNotExist()
+        compose.onNodeWithText("Instant mix").assertExists()
+    }
+
     /** The top bar's ⋮, which comes after the rows' own. */
     private fun openMenu() = compose.onAllNodesWithContentDescription("More options").onLast().performClick()
 
-    private fun show(download: DownloadStatus?) {
+    private fun show(download: DownloadStatus?) = show { PreviewArtistState.copy(download = download) }
+
+    private fun show(state: () -> ArtistUiState.Success) {
         compose.setContent {
             SegueTheme(systemDark = true) {
                 ArtistScreen(
-                    state = PreviewArtistState.copy(download = download),
+                    state = state(),
                     onBackClick = {},
                     onAlbumClick = {},
                     onArtistClick = {},
