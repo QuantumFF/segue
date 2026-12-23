@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * How far the app shell lifts its snackbar host (DESIGN.md §5.7) above its usual place, so that
- * snackbars clear something a screen floats at its bottom, like [FloatingAlbumPlayButtons]. Screens
+ * snackbars clear something a screen floats at its bottom, like [FloatingSelectionToolbar]. Screens
  * ask for a lift with [LiftShellSnackbars]; the highest one asked for wins.
  */
 @Stable

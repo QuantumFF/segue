@@ -93,7 +93,8 @@ class LibraryInTabGesturesTest {
     }
 
     @Test
-    @Config(qualifiers = "w260dp-h800dp")
+    // So narrow because the test font is.
+    @Config(qualifiers = "w200dp-h800dp")
     fun `dragging the chips scrolls them, and changes tabs only once they are at their end`() {
         state = state.copy(tab = LibraryTab.Albums, albumCount = 1234)
         show()
@@ -127,8 +128,8 @@ class LibraryInTabGesturesTest {
         // Lets the cards settle: a test torn down mid-spring stalls the next one's paging.
         compose.waitForIdle()
 
-        // Two columns are usual here; spreading far zooms in to one.
-        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-1)))
+        // Three columns are usual here; spreading far zooms in to one.
+        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-2)))
         compose.onNodeWithText(albums[0].name).assertIsDisplayed()
     }
 
@@ -157,7 +158,7 @@ class LibraryInTabGesturesTest {
         compose.onRoot().performTouchInput {
             down(first)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MILLIS)
-            // Two columns: the second album is beside the first. Each edge is past the albums.
+            // The second album is beside the first. Each edge is past the albums.
             moveTo(second)
             moveTo(Offset(right - 1f, first.y))
             moveTo(first)

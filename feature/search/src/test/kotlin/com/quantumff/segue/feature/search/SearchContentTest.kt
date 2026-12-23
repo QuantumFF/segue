@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -76,6 +79,7 @@ class SearchContentTest {
     private val openedPlaylists = mutableListOf<String>()
     private val albumActions = mutableListOf<Pair<String, MediaAction>>()
     private val artistActions = mutableListOf<Pair<String, MediaAction>>()
+    private val playlistActions = mutableListOf<Pair<String, MediaAction>>()
 
     private var query by mutableStateOf("")
     private var uiState by mutableStateOf(SearchUiState())
@@ -140,6 +144,7 @@ class SearchContentTest {
             onSongSwipe = { _, _ -> },
             onMessageDismiss = {},
             onPlaylistClick = { openedPlaylists += it },
+            onPlaylistAction = { playlist, action -> playlistActions += playlist.id to action },
             onAlbumAction = { album, action -> albumActions += album.id to action },
             onArtistAction = { artist, action -> artistActions += artist.id to action },
         )
@@ -224,6 +229,37 @@ class SearchContentTest {
     }
 
     @Test
+    fun aPlaylistResultHasAMenuWithoutTheEditsThatNeedItsPage() {
+        val result = SearchResult.Empty.copy(playlists = persistentListOf(TestData.playlist("p1", name = "Rainy Mix")))
+        setContent(
+            query = "rain",
+            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = false, offline = false)),
+        )
+
+        compose.onNodeWithContentDescription("More options").performClick()
+
+        compose.onNodeWithText("Rename").assertDoesNotExist()
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithText("Play next").performClick()
+        assertThat(playlistActions).containsExactly("p1" to MediaAction.PlayNext)
+    }
+
+    @Test
+    fun aKindWithoutMatchesSaysSoAndPointsToAll() {
+        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
+        setContent(
+            query = "rain",
+            uiState = SearchUiState(
+                filter = SearchFilter.Songs,
+                results = SearchResults.Ready(result, serverPending = false, offline = false),
+            ),
+        )
+
+        compose.onNodeWithText("No results").assertIsDisplayed()
+        compose.onNodeWithText("Other kinds of music match. Choose All to see them.").assertIsDisplayed()
+    }
+
+    @Test
     fun allHasNoPlaylistsSectionWithoutMatchingPlaylists() {
         val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
         setContent(
@@ -233,6 +269,21 @@ class SearchContentTest {
 
         // Only the filter chip says Playlists.
         compose.onAllNodesWithText("Playlists").assertCountEquals(1)
+    }
+
+    @Test
+    fun aPendingServerSearchRunsUnderTheFilterChipsNotBesideThem() {
+        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
+        setContent(
+            query = "rain",
+            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = true, offline = false)),
+        )
+
+        // It starts where the first chip does, so it takes no width from the last one.
+        val firstChip = compose.onNodeWithText("All").getUnclippedBoundsInRoot()
+        val line = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .getUnclippedBoundsInRoot()
+        assertThat(line.left).isAtMost(firstChip.left)
     }
 
     private fun setResults(filter: SearchFilter) = setContent(
@@ -401,6 +452,7 @@ class SearchContentTest {
     @Test
     fun openingAPlaylistClosesTheKeyboard() {
         setFocusedResults()
+        resultsList().performScrollToNode(hasText("Rainy Mix"))
 
         compose.onNodeWithText("Rainy Mix").performClick()
 

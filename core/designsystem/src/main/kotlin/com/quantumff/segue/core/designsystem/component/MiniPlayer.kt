@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +47,7 @@ data class MiniPlayerState(
 
 /**
  * Mini player (DESIGN.md §3, §5.5): 64 tall, `surfaceContainer`, a 2dp progress line on its top
- * edge. Tap opens Now Playing. Swiping the art and text pages to [previous] or [next] like a pager
+ * edge. It grows with large text. Tap opens Now Playing. Swiping the art and text pages to [previous] or [next] like a pager
  * and skips there once released past 30% of the width (or flung); buttons stay put. Swiping it
  * down anywhere, buttons included, slides it out and calls [onStopAndClear]. The first direction of
  * movement decides between the two.
@@ -57,6 +58,7 @@ data class MiniPlayerState(
  *   not recompose the bar.
  * @param onStopAndClear stops playback and clears the queue. Screen readers offer it as the action
  *   "Stop and clear queue"; null leaves out both that and the swipe down.
+ * @param pull what a swipe up pulls open; null leaves the swipe up out.
  */
 @Composable
 fun MiniPlayer(
@@ -73,13 +75,14 @@ fun MiniPlayer(
     onSwipeToPrevious: () -> Unit = {},
     onSwipeToNext: () -> Unit = {},
     onStopAndClear: (() -> Unit)? = null,
+    pull: MiniPlayerPull? = null,
 ) {
     val dismiss = rememberMiniPlayerDismiss()
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(SegueSizes.miniPlayer)
-            .then(if (onStopAndClear == null) Modifier else Modifier.swipeDownToDismiss(dismiss, onStopAndClear))
+            .heightIn(min = SegueSizes.miniPlayer)
+            .verticalSwipes(dismiss, onDismiss = onStopAndClear, pull = pull)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .stopAndClearAction(onStopAndClear)
             .rowClickable(
@@ -99,7 +102,8 @@ fun MiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center)
-                .padding(end = SegueSpacing.xs),
+                // Only shows once large text fills the bar; keeps it off the progress line.
+                .padding(end = SegueSpacing.xs, top = SegueSpacing.xs, bottom = SegueSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackSwipeBox(
@@ -116,7 +120,12 @@ fun MiniPlayer(
                 diameter = SegueSizes.miniPlayerBufferingRing,
                 color = MaterialTheme.colorScheme.onSurface,
             ) {
-                PlayPauseButton(isPlaying = state.isPlaying, onClick = onPlayPauseClick)
+                PlayButton(
+                    onClick = onPlayPauseClick,
+                    isPlaying = state.isPlaying,
+                    size = SegueSizes.miniPlayerPlay,
+                    modifier = Modifier.minimumTouchTarget(),
+                )
             }
             SegueIconButton(
                 icon = SegueIcons.SkipNext,
@@ -190,16 +199,6 @@ internal fun TrackTitleAndArtist(state: MiniPlayerState, modifier: Modifier = Mo
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@Composable
-internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    SegueIconButton(
-        icon = if (isPlaying) SegueIcons.PauseFilled else SegueIcons.PlayFilled,
-        contentDescription = stringResource(if (isPlaying) R.string.ds_pause else R.string.ds_play),
-        onClick = onClick,
-        modifier = modifier,
-    )
 }
 
 @PreviewSegueThemes

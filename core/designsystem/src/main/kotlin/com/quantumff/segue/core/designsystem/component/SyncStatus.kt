@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,7 +27,8 @@ import java.text.NumberFormat
 /**
  * Library sync status under a top bar (DESIGN.md §4.11): a thin `LinearProgressIndicator` with
  * "Syncing library · 1,240 / 5,600 albums" while running; a retry chip when it failed; nothing
- * when idle or done.
+ * when idle or done. The line keeps moving until there is a count to fill it with, as an empty one
+ * looks stalled.
  */
 @Composable
 fun SyncStatusBar(progress: SyncProgress, onRetryClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -36,19 +38,29 @@ fun SyncStatusBar(progress: SyncProgress, onRetryClick: () -> Unit, modifier: Mo
         SyncProgress.Pending, is SyncProgress.Running -> Column(
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                .padding(horizontal = SegueSpacing.lg)
+                // More room under the text than over the line, so it doesn't read as part of what follows.
+                .padding(top = SegueSpacing.xs, bottom = SegueSpacing.sm),
         ) {
             val running = progress as? SyncProgress.Running
-            if (running != null && running.total > 0) {
+            if (running != null && running.total > 0 && running.completed > 0) {
                 LinearProgressIndicator(
                     progress = { (running.completed.toFloat() / running.total).coerceIn(0f, 1f) },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    strokeCap = StrokeCap.Butt,
+                    gapSize = SegueSpacing.none,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SegueSizes.progressLine),
-                    drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    strokeCap = StrokeCap.Butt,
+                    gapSize = SegueSpacing.none,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SegueSizes.progressLine),
@@ -76,14 +88,14 @@ fun SyncStatusBar(progress: SyncProgress, onRetryClick: () -> Unit, modifier: Mo
 
 /**
  * "Syncing library · 1,240 / 5,600 albums" against a known total, "Syncing library · 1,240 albums"
- * while the total is unknown, or just "Syncing library" before anything is counted. Pending means
+ * while the total is unknown, or just "Syncing library" before the first one is counted. Pending means
  * WorkManager is holding the job for its network and battery constraints.
  */
 @Composable
 fun syncLabel(progress: SyncProgress): String {
     if (progress == SyncProgress.Pending) return stringResource(R.string.ds_sync_waiting)
     val running = progress as? SyncProgress.Running
-    if (running == null || (running.total <= 0 && running.completed <= 0)) {
+    if (running == null || running.completed <= 0) {
         return stringResource(R.string.ds_syncing_library)
     }
     val format = NumberFormat.getIntegerInstance()

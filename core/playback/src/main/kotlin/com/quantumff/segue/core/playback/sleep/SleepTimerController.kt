@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Runs the sleep timer inside the service. A timed timer is one delayed pause. "End of track" and
+ * Runs the sleep timer inside the service. A timed timer is one delayed pause. "End of song" and
  * "end of album" use ExoPlayer's pause-at-end-of-item, switched on only for the item after which
  * playback should stop, so the pause lands exactly at the boundary.
  */

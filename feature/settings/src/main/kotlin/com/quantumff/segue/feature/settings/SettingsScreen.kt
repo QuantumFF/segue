@@ -12,12 +12,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -28,9 +27,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
@@ -56,10 +54,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
-import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.PickerSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
-import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
+import com.quantumff.segue.core.designsystem.component.SegueSwitch
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
@@ -257,8 +255,8 @@ class SettingsActions(
 
 /** A group of settings the screen can open at. */
 enum class SettingsSection(
-    /** The key of the group's header among [SettingsContent]'s items. */
-    internal val headerKey: String,
+    /** The group's key among [SettingsContent]'s items. */
+    internal val groupKey: String,
 ) {
     /** Downloads & storage, with the Offline mode switch: where the offline chip sends the user in Offline mode. */
     DownloadsAndStorage("storage"),
@@ -325,261 +323,234 @@ fun SettingsContent(
     var picker by rememberSaveable { mutableStateOf<SettingsPicker?>(null) }
     var removing by remember { mutableStateOf<Server?>(null) }
     val prefs = uiState.preferences
-    val bottom = LocalShellContentPadding.current.calculateBottomPadding()
 
-    Column(modifier.fillMaxSize()) {
-        SubScreenTopBar(title = stringResource(R.string.feature_settings_title), onBackClick = onBackClick)
-        val items: LazyListScope.() -> Unit = {
-            item(key = "servers", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_servers))
-            }
-            // The server rows are one choice: their own group, as the list's collection would hide one on it.
-            item(key = "serverList", contentType = "servers") {
-                Column(Modifier.selectableGroup()) {
-                    uiState.servers.forEach { server ->
-                        key(server.id) {
-                            ServerRow(
-                                server = server,
-                                active = server.id == uiState.activeServerId,
-                                onClick = { actions.onSwitchServer(server.id) },
-                                onAdvancedClick = { actions.onAdvanced(server.id) },
-                                onRemoveClick = { removing = server },
-                            )
+    val groups: LazyListScope.() -> Unit = {
+        item(key = "servers", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_servers)) {
+                if (uiState.servers.isNotEmpty()) {
+                    // The server rows are one choice: their own group, as the list's collection would hide one on it.
+                    Column(Modifier.selectableGroup(), Arrangement.spacedBy(SegueSizes.hairline)) {
+                        uiState.servers.forEach { server ->
+                            key(server.id) {
+                                ServerRow(
+                                    server = server,
+                                    active = server.id == uiState.activeServerId,
+                                    onClick = { actions.onSwitchServer(server.id) },
+                                    onAdvancedClick = { actions.onAdvanced(server.id) },
+                                    onRemoveClick = { removing = server },
+                                )
+                            }
                         }
                     }
                 }
-            }
-            item(key = "addServer", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_add_server),
                     icon = SegueIcons.Plus,
-                    modifier = Modifier.clickable(onClick = actions.onAddServer),
+                    onClick = actions.onAddServer,
                 )
             }
+        }
 
-            item(key = "appearance", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_appearance))
-            }
-            item(key = "theme", contentType = "row") {
-                SettingsRow(
+        item(key = "appearance", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_appearance)) {
+                LinkRow(
                     title = stringResource(R.string.feature_settings_theme),
                     summary = themeLabel(prefs.themeMode),
-                    modifier = Modifier.clickable { picker = SettingsPicker.Theme },
+                    icon = SegueIcons.ThemeMode,
+                    onClick = { picker = SettingsPicker.Theme },
                 )
-            }
-            item(key = "accentSource", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_accent_source),
                     summary = accentSourceLabel(prefs.accentSource),
-                    modifier = Modifier.clickable { picker = SettingsPicker.AccentSource },
+                    icon = SegueIcons.AccentSource,
+                    onClick = { picker = SettingsPicker.AccentSource },
                 )
-            }
-            if (prefs.accentSource == AccentSource.Fixed) {
-                item(key = "accentPreset", contentType = "swatches") {
+                if (prefs.accentSource == AccentSource.Fixed) {
                     AccentSwatches(selected = prefs.accentPreset, onSelect = actions.onAccentPreset)
                 }
             }
+        }
 
-            item(key = "playback", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_playback))
-            }
-            item(key = "replayGain", contentType = "row") {
-                SettingsRow(
+        item(key = "playback", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_playback)) {
+                val hasReplayGain = prefs.replayGainMode != ReplayGainMode.Off
+                LinkRow(
                     title = stringResource(R.string.feature_settings_replay_gain),
                     summary = replayGainLabel(prefs.replayGainMode),
-                    modifier = Modifier.clickable { picker = SettingsPicker.ReplayGain },
+                    icon = SegueIcons.ReplayGain,
+                    onClick = { picker = SettingsPicker.ReplayGain },
                 )
-            }
-            item(key = "replayGainTarget", contentType = "row") {
-                val enabled = prefs.replayGainMode != ReplayGainMode.Off
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_replay_gain_target),
-                    summary = stringResource(
-                        R.string.feature_settings_replay_gain_target_summary,
-                        replayGainTargetLabel(prefs.replayGainTarget),
-                    ),
-                    enabled = enabled,
-                    modifier = Modifier.clickable(enabled = enabled) { picker = SettingsPicker.ReplayGainTarget },
+                    summary = replayGainTargetLabel(prefs.replayGainTarget),
+                    icon = SegueIcons.Normalization,
+                    enabled = hasReplayGain,
+                    onClick = { picker = SettingsPicker.ReplayGainTarget },
                 )
-            }
-            item(key = "replayGainBoost", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_replay_gain_boost),
                     summary = stringResource(R.string.feature_settings_replay_gain_boost_summary),
+                    icon = SegueIcons.Volume,
                     checked = prefs.replayGainBoost,
-                    enabled = prefs.replayGainMode != ReplayGainMode.Off,
+                    enabled = hasReplayGain,
                     onCheckedChange = actions.onReplayGainBoost,
                 )
-            }
-            item(key = "stopWhenPaused", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_stop_when_paused),
                     summary = minutesLabel(prefs.stopWhenPausedMinutes),
-                    modifier = Modifier.clickable { picker = SettingsPicker.StopWhenPaused },
+                    icon = SegueIcons.Timer,
+                    onClick = { picker = SettingsPicker.StopWhenPaused },
                 )
-            }
-            item(key = "playOnBluetoothConnect", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_play_on_bluetooth_connect),
                     summary = stringResource(R.string.feature_settings_play_on_bluetooth_connect_summary),
+                    icon = SegueIcons.Bluetooth,
                     checked = prefs.playOnBluetoothConnect,
                     onCheckedChange = actions.onPlayOnBluetoothConnect,
                 )
             }
+        }
 
-            item(key = "streaming", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_streaming))
-            }
-            item(key = "wifi", contentType = "row") {
-                SettingsRow(
+        item(key = "streaming", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_streaming)) {
+                LinkRow(
                     title = stringResource(R.string.feature_settings_quality_wifi),
                     summary = qualityLabel(prefs.wifiStreamingQuality),
-                    modifier = Modifier.clickable { picker = SettingsPicker.WifiQuality },
+                    icon = SegueIcons.Wifi,
+                    onClick = { picker = SettingsPicker.WifiQuality },
                 )
-            }
-            item(key = "cellular", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_quality_cellular),
                     summary = qualityLabel(prefs.cellularStreamingQuality),
-                    modifier = Modifier.clickable { picker = SettingsPicker.CellularQuality },
+                    icon = SegueIcons.MobileData,
+                    onClick = { picker = SettingsPicker.CellularQuality },
                 )
             }
+        }
 
-            item(key = "storage", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_storage))
-            }
-            item(key = "cache", contentType = "row") {
-                SettingsRow(
+        item(key = "storage", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_storage)) {
+                LinkRow(
                     title = stringResource(R.string.feature_settings_cache_size),
                     summary = sizeLabel(prefs.streamCacheSizeMb),
-                    modifier = Modifier.clickable { picker = SettingsPicker.CacheSize },
+                    icon = SegueIcons.Cache,
+                    onClick = { picker = SettingsPicker.CacheSize },
                 )
-            }
-            item(key = "downloadQuality", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_download_quality),
                     summary = qualityLabel(uiState.downloads.quality),
-                    modifier = Modifier.clickable { picker = SettingsPicker.DownloadQuality },
+                    icon = SegueIcons.DownloadQuality,
+                    onClick = { picker = SettingsPicker.DownloadQuality },
                 )
-            }
-            item(key = "storageLimit", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_storage_limit),
                     summary = storageLimitLabel(uiState.downloads.storageLimit),
-                    modifier = Modifier.clickable { picker = SettingsPicker.StorageLimit },
+                    icon = SegueIcons.Storage,
+                    onClick = { picker = SettingsPicker.StorageLimit },
                 )
-            }
-            item(key = "downloadWifiOnly", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_download_wifi_only),
                     summary = stringResource(R.string.feature_settings_download_wifi_only_summary),
+                    icon = SegueIcons.Wifi,
                     checked = uiState.downloads.wifiOnly,
                     onCheckedChange = actions.onDownloadWifiOnly,
                 )
-            }
-            item(key = "downloadCharging", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_download_charging_only),
                     summary = stringResource(R.string.feature_settings_download_charging_only_summary),
+                    icon = SegueIcons.Charging,
                     checked = uiState.downloads.chargingOnly,
                     onCheckedChange = actions.onDownloadChargingOnly,
                 )
-            }
-            item(key = "offlineMode", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_offline_mode),
                     summary = stringResource(R.string.feature_settings_offline_mode_summary),
+                    icon = SegueIcons.Offline,
                     checked = uiState.downloads.forceOffline,
                     onCheckedChange = actions.onOfflineMode,
                 )
-            }
-            item(key = "downloads", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_downloads),
                     icon = SegueIcons.Download,
-                    modifier = Modifier.clickable(onClick = actions.onDownloads),
+                    onClick = actions.onDownloads,
                 )
             }
+        }
 
-            item(key = "queueSync", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_queue_sync))
-            }
-            item(key = "queueSyncEnabled", contentType = "switch") {
+        item(key = "queueSync", contentType = "group") {
+            SettingsGroup(
+                title = stringResource(R.string.feature_settings_queue_sync),
+                note = stringResource(R.string.feature_settings_queue_sync_note),
+            ) {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_queue_sync_enabled),
                     summary = stringResource(R.string.feature_settings_queue_sync_enabled_summary),
+                    icon = SegueIcons.QueueSync,
                     checked = prefs.queueSyncEnabled,
                     onCheckedChange = actions.onQueueSync,
                 )
-            }
-            item(key = "adoptQueue", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_adopt_queue),
                     summary = stringResource(R.string.feature_settings_adopt_queue_summary),
+                    icon = SegueIcons.OtherDevice,
                     checked = prefs.adoptRemoteQueueAutomatically,
                     enabled = prefs.queueSyncEnabled,
                     onCheckedChange = actions.onAdoptRemoteQueue,
                 )
-            }
-            item(key = "offerQueueInNotification", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_offer_queue_notification),
                     summary = stringResource(R.string.feature_settings_offer_queue_notification_summary),
+                    icon = SegueIcons.Notification,
                     checked = prefs.offerRemoteQueueInNotification && canNotify,
                     // Continue automatically plays the newer queue instead of asking.
                     enabled = prefs.queueSyncEnabled && !prefs.adoptRemoteQueueAutomatically,
                     onCheckedChange = actions.onOfferRemoteQueueInNotification,
                 )
             }
-            item(key = "queueSyncNote", contentType = "note") {
-                SettingsNote(stringResource(R.string.feature_settings_queue_sync_note))
-            }
+        }
 
-            item(key = "about", contentType = "header") {
-                SettingsSectionHeader(stringResource(R.string.feature_settings_about))
-            }
-            item(key = "version", contentType = "row") {
+        item(key = "about", contentType = "group") {
+            SettingsGroup(stringResource(R.string.feature_settings_about)) {
                 SettingsRow(
                     title = stringResource(R.string.feature_settings_version),
                     summary = versionName,
                     icon = SegueIcons.Info,
                 )
-            }
-            item(key = "checkForUpdates", contentType = "row") {
-                val checking = uiState.updateCheck == UpdateCheck.Checking
                 SettingsRow(
                     title = stringResource(R.string.feature_settings_check_for_updates),
                     summary = updateCheckLabel(uiState.updateCheck),
-                    modifier = Modifier.clickable(enabled = !checking, onClick = actions.onCheckForUpdates),
+                    icon = SegueIcons.Update,
+                    modifier = Modifier.clickable(
+                        enabled = uiState.updateCheck != UpdateCheck.Checking,
+                        onClick = actions.onCheckForUpdates,
+                    ),
                 )
-            }
-            item(key = "autoUpdateCheck", contentType = "switch") {
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_auto_update_check),
                     summary = stringResource(R.string.feature_settings_auto_update_check_summary),
+                    icon = SegueIcons.History,
                     checked = prefs.checkForUpdates,
                     onCheckedChange = actions.onAutoUpdateCheck,
                 )
-            }
-            item(key = "licenses", contentType = "row") {
-                SettingsRow(
+                LinkRow(
                     title = stringResource(R.string.feature_settings_licenses),
                     summary = stringResource(R.string.feature_settings_licenses_summary),
-                    modifier = Modifier.clickable(onClick = actions.onLicenses),
+                    icon = SegueIcons.Licenses,
+                    onClick = actions.onLicenses,
                 )
             }
         }
-        // Found by its key, so rows added above the group never break it. Items are keyed, so the
-        // group stays at the top as servers and other rows above it load.
-        val initialIndex = remember { section?.let { indexOfKey(items, it.headerKey) } ?: 0 }
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(bottom = bottom + SegueSpacing.lg),
-            content = items,
-        )
     }
+    // Found by its key, so groups added above it never break it, and past the title, which heads the
+    // list. Items are keyed, so the group stays at the top as servers and other rows above it load.
+    val initialIndex = remember { section?.let { indexOfKey(groups, it.groupKey) + 1 } ?: 0 }
+    SettingsList(
+        title = stringResource(R.string.feature_settings_title),
+        onBackClick = onBackClick,
+        modifier = modifier,
+        state = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
+        content = groups,
+    )
 
     SettingsPickerSheet(
         picker = picker,
@@ -607,7 +578,7 @@ fun SettingsContent(
                 Text(listOfNotNull(message, outcome).joinToString("\n\n"))
             },
             confirmButton = {
-                TextButton(
+                SegueTextButton(
                     onClick = {
                         actions.onRemoveServer(server.id)
                         removing = null
@@ -620,7 +591,9 @@ fun SettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { removing = null }) { Text(stringResource(R.string.feature_settings_cancel)) }
+                SegueTextButton(onClick = {
+                    removing = null
+                }) { Text(stringResource(R.string.feature_settings_cancel)) }
             },
             shape = SegueShapes.xl,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -748,14 +721,20 @@ private fun ServerRow(
     onAdvancedClick: () -> Unit,
     onRemoveClick: () -> Unit,
 ) {
+    // https goes without saying; http:// stays, as it is worth noticing.
+    val address = server.baseUrl.removePrefix("https://")
     SettingsRow(
         title = server.name,
-        summary = if (active) {
-            stringResource(R.string.feature_settings_server_active, server.username, server.baseUrl)
+        // A server named after its host would say the same thing twice.
+        summary = if (address == server.name) {
+            server.username
         } else {
-            stringResource(R.string.feature_settings_server_summary, server.username, server.baseUrl)
+            stringResource(R.string.feature_settings_server_summary, server.username, address)
         },
+        status = if (active) stringResource(R.string.feature_settings_server_active) else null,
         icon = SegueIcons.Server,
+        active = active,
+        endPadding = SegueSpacing.xs,
         // One choice among the servers, with long-press still removing; selectable() can't carry a long-press.
         modifier = Modifier
             .combinedClickable(
@@ -766,16 +745,7 @@ private fun ServerRow(
             )
             .semantics { selected = active },
         trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (active) {
-                    Icon(
-                        imageVector = SegueIcons.Check,
-                        // The summary already says "Active".
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(SegueSizes.iconSmall),
-                    )
-                }
+            Row {
                 SegueIconButton(
                     icon = SegueIcons.Settings,
                     contentDescription = stringResource(R.string.feature_settings_advanced_options, server.name),
@@ -793,50 +763,62 @@ private fun ServerRow(
     )
 }
 
+/** The accent presets under their title, in one row of the card. */
 @Composable
 private fun AccentSwatches(selected: AccentPreset, onSelect: (AccentPreset) -> Unit) {
     val dark = SegueTheme.isDark
-    SettingsRow(title = stringResource(R.string.feature_settings_accent_color))
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.xs),
+    Column(Modifier.settingsRowSurface().fillMaxWidth()) {
+        SettingsRow(
+            title = stringResource(R.string.feature_settings_accent_color),
+            icon = SegueIcons.AccentColor,
+        )
+        FlowRow(
+            // Half the space around a swatch in its target, so the circles line up with the icons.
+            modifier = Modifier
+                .padding(start = SegueSpacing.sm, end = SegueSpacing.sm, bottom = SegueSpacing.sm)
+                .selectableGroup(),
+        ) {
+            AccentPreset.entries.forEach { preset ->
+                AccentSwatch(preset = preset, selected = preset == selected, dark = dark, onClick = {
+                    onSelect(preset)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentSwatch(preset: AccentPreset, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
+    val colors = AccentPresetColors.valueOf(preset.name)
+    val color = if (dark) colors.dark else colors.light
+    val name = accentPresetLabel(preset)
+    Box(
         modifier = Modifier
-            .padding(start = SegueSpacing.sm, end = SegueSpacing.lg, bottom = SegueSpacing.sm)
-            .selectableGroup(),
+            .size(SegueSizes.touchTarget)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
     ) {
-        AccentPreset.entries.forEach { preset ->
-            val colors = AccentPresetColors.valueOf(preset.name)
-            val color = if (dark) colors.dark else colors.light
-            val isSelected = preset == selected
-            val name = accentPresetLabel(preset)
-            Box(
-                modifier = Modifier
-                    .size(SegueSizes.touchTarget)
-                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(preset) })
-                    .semantics { contentDescription = name },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(SWATCH)
-                        .background(color, SegueShapes.full)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(SWATCH_RING, MaterialTheme.colorScheme.onSurface, SegueShapes.full)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = SegueIcons.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(SegueSizes.iconSmall),
-                        )
-                    }
-                }
+        Box(
+            modifier = Modifier
+                .size(SWATCH)
+                .background(color, SegueShapes.full)
+                .then(
+                    if (selected) {
+                        Modifier.border(SWATCH_RING, MaterialTheme.colorScheme.onSurface, SegueShapes.full)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = SegueIcons.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(SegueSizes.iconSmall),
+                )
             }
         }
     }
@@ -846,6 +828,7 @@ private fun AccentSwatches(selected: AccentPreset, onSelect: (AccentPreset) -> U
 private fun SwitchRow(
     title: String,
     summary: String,
+    icon: ImageVector,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
@@ -853,6 +836,7 @@ private fun SwitchRow(
     SettingsRow(
         title = title,
         summary = summary,
+        icon = icon,
         enabled = enabled,
         modifier = Modifier.toggleable(
             value = checked,
@@ -860,7 +844,7 @@ private fun SwitchRow(
             role = Role.Switch,
             onValueChange = onCheckedChange,
         ),
-        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        trailing = { SegueSwitch(checked = checked, onCheckedChange = null, enabled = enabled) },
     )
 }
 

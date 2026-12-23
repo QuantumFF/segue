@@ -11,8 +11,10 @@ import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.database.TransactionRunner
 import com.quantumff.segue.core.database.dao.AlbumDao
 import com.quantumff.segue.core.database.dao.ArtistDao
+import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.ArtistEntity
+import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.database.model.asExternalModel
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.Artist
@@ -28,8 +30,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -48,6 +52,12 @@ interface ArtistRepository {
     /** Newest first, including albums that credit the artist only in OpenSubsonic `artists`. */
     fun artistAlbums(id: String): Flow<ImmutableList<Album>>
 
+    /**
+     * The artist's songs in the library, most played first: their own, the rest of their albums, and the ones
+     * that credit them on albums they share.
+     */
+    fun artistSongs(id: String): Flow<ImmutableList<Song>>
+
     val starredArtists: Flow<ImmutableList<Artist>>
 
     /** Fetches the artist and its album list. Throws RemoteException. */
@@ -56,8 +66,11 @@ interface ArtistRepository {
     /**
      * The server's top songs for the artist, for one-off playback. The songs are also stored in
      * Room. Throws RemoteException.
+     *
+     * Servers look for [count] of the artist's best known songs in the library, so they answer with fewer,
+     * and a short list for a low count.
      */
-    suspend fun topSongs(artistId: String, count: Int = DEFAULT_SONG_COUNT): ImmutableList<Song>
+    suspend fun topSongs(artistId: String, count: Int = DEFAULT_TOP_SONG_COUNT): ImmutableList<Song>
 
     /** Songs similar to the artist (`getSimilarSongs2`), for an instant mix. Throws RemoteException. */
     suspend fun similarSongs(artistId: String, count: Int = DEFAULT_SONG_COUNT): ImmutableList<Song>
@@ -67,6 +80,7 @@ interface ArtistRepository {
 
     companion object {
         const val DEFAULT_SONG_COUNT = 50
+        const val DEFAULT_TOP_SONG_COUNT = 100
         const val DEFAULT_SIMILAR_COUNT = 20
     }
 }
@@ -75,6 +89,7 @@ internal class OfflineFirstArtistRepository @Inject constructor(
     private val clients: SubsonicClientProvider,
     private val artistDao: ArtistDao,
     private val albumDao: AlbumDao,
+    private val songDao: SongDao,
     private val capabilities: ServerCapabilitiesRepository,
     private val writer: LibraryWriter,
     private val transactions: TransactionRunner,
@@ -136,6 +151,11 @@ internal class OfflineFirstArtistRepository @Inject constructor(
     override fun artistAlbums(id: String): Flow<ImmutableList<Album>> = clients.listForActiveServer({ serverId ->
         albumDao.observeByArtist(serverId, id)
     }, AlbumEntity::asExternalModel)
+
+    /** Mapped off the main thread: a big artist has thousands. */
+    override fun artistSongs(id: String): Flow<ImmutableList<Song>> = clients.listForActiveServer({ serverId ->
+        songDao.observeByArtist(serverId, id)
+    }, SongEntity::asExternalModel).distinctUntilChanged().flowOn(ioDispatcher)
 
     override val starredArtists: Flow<ImmutableList<Artist>> =
         clients.listForActiveServer(artistDao::observeStarred, ArtistEntity::asExternalModel)

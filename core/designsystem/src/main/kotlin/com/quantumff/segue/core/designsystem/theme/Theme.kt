@@ -15,6 +15,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.quantumff.segue.core.designsystem.art.ArtColors
 
@@ -84,6 +85,19 @@ object SegueTheme {
     val colors: SegueExtendedColors
         @Composable @ReadOnlyComposable
         get() = LocalSegueColors.current
+
+    /**
+     * The accent for text: `primary`, moved in lightness until it is 4.5:1 on cards, sheets and dialogs,
+     * and so on the background too (DESIGN.md §2.1). Fills and icons stay `primary`.
+     */
+    val accentText: Color
+        @Composable
+        get() {
+            val scheme = MaterialTheme.colorScheme
+            return remember(scheme.primary, scheme.surfaceContainerHigh) {
+                scheme.primary.readableAsTextOn(scheme.surfaceContainerHigh)
+            }
+        }
 
     /** True for the Dark and Black palettes. */
     val isDark: Boolean

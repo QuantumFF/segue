@@ -82,22 +82,33 @@ class NowPlayingSeekbarTest {
     }
 
     @Test
-    fun `a press just below the line at its end seeks rather than switching the time`() {
+    fun `a press on the line at its end seeks rather than switching the time`() {
         var seeked: Long? = null
         show(onSeek = { seeked = it })
 
-        val toggle = compose.onNode(hasClickLabel("Show remaining time")).getBoundsInRoot()
-        val seek = compose.onNodeWithContentDescription("Seek").getBoundsInRoot()
-        // The toggle's 48 target reaches up into the line's touch strip; press where both cover.
-        assertThat(toggle.top).isLessThan(seek.bottom)
-        val y = (toggle.top + seek.bottom) / 2
-        compose.onNodeWithTag(SEEKBAR).performTouchInput { click(Offset(300.dp.toPx(), y.toPx())) }
+        // The toggle's target hangs below the times, so the line's whole slot is the line's.
+        compose.onNodeWithTag(SEEKBAR).performTouchInput { click(Offset(300.dp.toPx(), 30.dp.toPx())) }
 
         assertThat(seeked).isNotNull()
         compose.onNode(hasClickLabel("Show remaining time")).assertExists()
     }
 
-    private fun show(onSeek: (Long) -> Unit = {}) {
+    @Test
+    fun `a drag reports the time under the finger, then that it ended`() {
+        val dragged = mutableListOf<Long?>()
+        show(onDrag = { dragged += it })
+
+        compose.onNodeWithContentDescription("Seek").performTouchInput {
+            down(centerLeft)
+            moveTo(center)
+        }
+        assertThat(dragged.last()!!.toDouble()).isWithin(5_000.0).of(127_500.0)
+
+        compose.onNodeWithContentDescription("Seek").performTouchInput { up() }
+        assertThat(dragged.last()).isNull()
+    }
+
+    private fun show(onSeek: (Long) -> Unit = {}, onDrag: (Long?) -> Unit = {}) {
         compose.setContent {
             SegueTheme(systemDark = true) {
                 NowPlayingSeekbar(
@@ -106,6 +117,7 @@ class NowPlayingSeekbarTest {
                     isPlaying = false,
                     quality = "FLAC",
                     onSeek = onSeek,
+                    onDrag = onDrag,
                     modifier = Modifier.width(320.dp).testTag(SEEKBAR),
                 )
             }

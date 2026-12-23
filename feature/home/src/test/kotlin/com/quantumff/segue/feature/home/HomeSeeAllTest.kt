@@ -1,12 +1,21 @@
 package com.quantumff.segue.feature.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.google.common.truth.Truth.assertThat
@@ -28,11 +37,8 @@ class HomeSeeAllTest {
 
     private val taps = mutableListOf<String>()
 
-    private val state = PreviewHomeState.copy(
-        playlists = persistentListOf(
-            TestData.playlist("p1"),
-            TestData.playlist("p2"),
-        ),
+    private var state by mutableStateOf(
+        PreviewHomeState.copy(playlists = persistentListOf(TestData.playlist("p1"), TestData.playlist("p2"))),
     )
 
     private fun show() {
@@ -43,7 +49,7 @@ class HomeSeeAllTest {
                     onAccountClick = {},
                     onAlbumClick = {},
                     onPlaylistClick = {},
-                    onGenreClick = {},
+                    onGenreClick = { taps += "genre $it" },
                     onSeeAllClick = { taps += "albums $it" },
                     onPlayAlbum = {},
                     onAlbumAction = { _, _ -> },
@@ -59,33 +65,73 @@ class HomeSeeAllTest {
         }
     }
 
-    /** The header "See all" on the same line as the section title [title], scrolled into view. */
-    private fun seeAllOf(title: String): SemanticsNodeInteraction {
+    /** The header of the section called [title], which is one button, scrolled into view. */
+    private fun headerOf(title: String): SemanticsNodeInteraction {
+        scrollTo(title)
+        return compose.onNode(hasText(title) and hasClickAction())
+    }
+
+    private fun scrollTo(text: String) {
         val homeList =
             hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        compose.onNode(homeList).performScrollToNode(hasText(title))
-        val titleMiddle = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot.center.y
-        val onTitleLine = SemanticsMatcher("on the line of $title") { node ->
-            node.boundsInRoot.top <= titleMiddle && titleMiddle <= node.boundsInRoot.bottom
-        }
-        return compose.onNode(hasText("See all") and hasClickAction() and onTitleLine)
+        compose.onNode(homeList).performScrollToNode(hasText(text))
     }
 
     @Test
-    fun `the Playlists section's See all opens the playlists`() {
+    fun `the Playlists section's header opens the playlists`() {
         show()
 
-        seeAllOf("Playlists").performClick()
+        headerOf("Playlists").performClick()
 
         assertThat(taps).containsExactly("playlists")
     }
 
     @Test
-    fun `the Genres section's See all opens the genres`() {
+    fun `the Genres section's header opens the genres`() {
         show()
 
-        seeAllOf("Genres").performClick()
+        headerOf("Genres").performClick()
 
         assertThat(taps).containsExactly("genres")
+    }
+
+    @Test
+    fun `a genre tile opens its genre`() {
+        show()
+        scrollTo("Genres")
+
+        compose.onNodeWithText("Rock").performClick()
+
+        assertThat(taps).containsExactly("genre Rock")
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun `a short window starts with whole cards, and the feature card follows them`() {
+        show()
+
+        val header = compose.onNodeWithText("Recently played").getUnclippedBoundsInRoot()
+        val featured = compose.onAllNodesWithText("FEATURED", useUnmergedTree = true).onFirst()
+            .getUnclippedBoundsInRoot()
+        assertThat(featured.top).isGreaterThan(header.bottom)
+    }
+
+    @Test
+    fun `a section that shows all it has gets no See all tile`() {
+        show()
+
+        compose.onNodeWithText("See all").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the Favorites section leaves out the heart, which every card would have`() {
+        val starred = PreviewAlbums.first().copy(starredAt = 1L)
+        state = HomeUiState(favorites = persistentListOf(starred), isLoading = false)
+        show()
+        compose.onNodeWithText(starred.name).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Favorite").assertDoesNotExist()
+
+        state = HomeUiState(recentlyPlayed = persistentListOf(starred), isLoading = false)
+        compose.onNodeWithContentDescription("Favorite").assertExists()
     }
 }

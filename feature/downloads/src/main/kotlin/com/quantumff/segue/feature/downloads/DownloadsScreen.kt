@@ -3,6 +3,7 @@ package com.quantumff.segue.feature.downloads
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,9 +26,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -45,7 +45,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.art.CoverArt
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
-import com.quantumff.segue.core.designsystem.component.DownloadBadge
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
@@ -53,9 +52,13 @@ import com.quantumff.segue.core.designsystem.component.MediaRow
 import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.SegueSwitch
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
@@ -149,18 +152,20 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.fillMaxSize()) {
-        SubScreenTopBar(title = stringResource(R.string.feature_downloads_title), onBackClick = onBackClick) {
-            if (!state.isEmpty) {
-                SegueIconButton(
-                    icon = SegueIcons.Remove,
-                    contentDescription = stringResource(R.string.feature_downloads_remove_all),
-                    onClick = { confirmRemoveAll = true },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = extraScreenMargin(screenMargin(maxWidth)))) {
+            SubScreenTopBar(title = stringResource(R.string.feature_downloads_title), onBackClick = onBackClick) {
+                if (!state.isEmpty) {
+                    SegueIconButton(
+                        icon = SegueIcons.Remove,
+                        contentDescription = stringResource(R.string.feature_downloads_remove_all),
+                        onClick = { confirmRemoveAll = true },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            DownloadsContent(state = state, actions = actions, modifier = Modifier.weight(1f), showRemoveAll = false)
         }
-        DownloadsContent(state = state, actions = actions, modifier = Modifier.weight(1f), showRemoveAll = false)
     }
     if (confirmRemoveAll) {
         RemoveAllDialog(onConfirm = actions.onRemoveAll, onDismissRequest = { confirmRemoveAll = false })
@@ -169,7 +174,7 @@ fun DownloadsScreen(
 
 /**
  * The storage bar and offline switch, then Downloading, Failed and Downloaded sections. With
- * [showRemoveAll] a "Remove all" row ends the list (the Library tab has no top bar for it). Each of
+ * [showRemoveAll] the Downloaded header ends in "Remove all" (the Library tab has no top bar for it). Each of
  * [reselections] scrolls the list to the top; without downloads it does nothing.
  */
 @Composable
@@ -221,13 +226,35 @@ fun DownloadsContent(
             }
 
             else -> {
-                pinSection("active", R.string.feature_downloads_section_active, state.active) { pin ->
+                val removeAll: (@Composable () -> Unit)? = if (showRemoveAll) {
+                    { RemoveAllButton(onClick = { confirmRemoveAll = true }) }
+                } else {
+                    null
+                }
+                // On one header: Downloaded's, or without one the last section's.
+                val hasDownloaded = state.downloaded.isNotEmpty()
+                pinSection(
+                    "active",
+                    R.string.feature_downloads_section_active,
+                    state.active,
+                    removeAll.takeIf { !hasDownloaded && state.failed.isEmpty() },
+                ) { pin ->
                     ActiveRow(pin, actions)
                 }
-                pinSection("failed", R.string.feature_downloads_section_failed, state.failed) { pin ->
+                pinSection(
+                    "failed",
+                    R.string.feature_downloads_section_failed,
+                    state.failed,
+                    removeAll.takeIf { !hasDownloaded },
+                ) { pin ->
                     FailedRow(pin, actions)
                 }
-                pinSection("downloaded", R.string.feature_downloads_section_downloaded, state.downloaded) { pin ->
+                pinSection(
+                    "downloaded",
+                    R.string.feature_downloads_section_downloaded,
+                    state.downloaded,
+                    removeAll,
+                ) { pin ->
                     MediaRow(
                         title = pin.name,
                         subtitle = pinSummary(pin),
@@ -239,19 +266,6 @@ fun DownloadsContent(
                         placeholderIcon = pin.kind.icon,
                         download = pin.status.toBadgeState(),
                     )
-                }
-                if (showRemoveAll) {
-                    item(key = "removeAll", contentType = "button") {
-                        TextButton(
-                            onClick = { confirmRemoveAll = true },
-                            modifier = Modifier.padding(horizontal = SegueSpacing.sm, vertical = SegueSpacing.md),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.feature_downloads_remove_all),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -278,13 +292,29 @@ private fun LazyListScope.pinSection(
     key: String,
     title: Int,
     pins: ImmutableList<PinnedDownload>,
+    action: (@Composable () -> Unit)?,
     row: @Composable (PinnedDownload) -> Unit,
 ) {
     if (pins.isEmpty()) return
     item(key = "$key-header", contentType = "sectionHeader") {
-        SectionHeader(title = stringResource(title))
+        SectionHeader(title = stringResource(title), trailing = action)
     }
     items(pins, key = { "$key-${it.kind}-${it.id}" }, contentType = { "$key-row" }) { row(it) }
+}
+
+/** "Remove all" at the end of a section's header. */
+@Composable
+private fun RemoveAllButton(onClick: () -> Unit) {
+    SegueTextButton(
+        onClick = onClick,
+        // The label, not the button's edge, sits on the screen margin.
+        modifier = Modifier.padding(end = SegueSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.feature_downloads_remove_all),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 }
 
 /**
@@ -391,7 +421,7 @@ private fun OfflineModeRow(forceOffline: Boolean, isOffline: Boolean, onChange: 
                 ),
             )
         },
-        trailingContent = { Switch(checked = forceOffline, onCheckedChange = null) },
+        trailingContent = { SegueSwitch(checked = forceOffline, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
         modifier = Modifier.toggleable(value = forceOffline, role = Role.Switch, onValueChange = onChange),
     )
@@ -404,8 +434,10 @@ private fun ActiveRow(pin: PinnedDownload, actions: DownloadsActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SegueSizes.mediaRow)
-            .padding(start = SegueSpacing.lg, end = SegueSpacing.xs),
+            .heightIn(min = SegueSizes.mediaRow)
+            .padding(start = SegueSpacing.lg, end = SegueSpacing.xs)
+            // Only shows once large text fills the row.
+            .padding(vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CoverArt(
@@ -494,7 +526,7 @@ private fun RemoveAllDialog(onConfirm: () -> Unit, onDismissRequest: () -> Unit)
         title = { Text(stringResource(R.string.feature_downloads_remove_all_title)) },
         text = { Text(stringResource(R.string.feature_downloads_remove_all_message)) },
         confirmButton = {
-            TextButton(onClick = {
+            SegueTextButton(onClick = {
                 onConfirm()
                 onDismissRequest()
             }) {
@@ -502,7 +534,7 @@ private fun RemoveAllDialog(onConfirm: () -> Unit, onDismissRequest: () -> Unit)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_downloads_keep)) }
+            SegueTextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_downloads_keep)) }
         },
     )
 }

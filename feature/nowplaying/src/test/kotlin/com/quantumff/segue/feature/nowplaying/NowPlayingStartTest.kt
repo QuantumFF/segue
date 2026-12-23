@@ -2,9 +2,16 @@ package com.quantumff.segue.feature.nowplaying
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import kotlinx.collections.immutable.persistentListOf
@@ -43,6 +50,34 @@ class NowPlayingStartTest {
         compose.onNodeWithText(LYRIC).assertDoesNotExist()
         compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
         compose.onNodeWithText("Sleep timer").assertDoesNotExist()
+    }
+
+    @Test
+    fun theMenuNamesTheSong() {
+        setNowPlaying(NowPlayingStart(openMenu = true))
+
+        compose.onNode(hasText("Radiohead · In Rainbows") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    @Test
+    fun theQueueHasADragHandleBackToTheArtInsteadOfTheTrack() {
+        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Queue))
+
+        compose.onNodeWithText(QUEUE_BODY).assertIsDisplayed()
+        compose.onNodeWithText("Nude").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Back to cover art").assertHeightIsAtLeast(48.dp).performClick()
+
+        compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
+        compose.onNodeWithText("Nude").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h568dp-port-xhdpi")
+    fun aShortWindowKeepsTheCompactHeaderOverLyrics() {
+        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
+
+        compose.onNodeWithText("Nude").assertIsDisplayed()
     }
 
     private fun setNowPlaying(start: NowPlayingStart) {

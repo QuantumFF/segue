@@ -77,8 +77,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             search,
             preferences,
-            library,
-            offlineLibraryView(offline, downloads),
+            offlineLibraryView(offline, downloads, library = library),
             play,
             mediaActionHandler(play, downloads, starRating),
             player,
@@ -411,6 +410,26 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun aFavoriteFromAnAlbumOrArtistMenuShowsInTheResults() = runTest(mainDispatcherRule.testDispatcher) {
+        search.script["rad"] = listOf(server)
+        val viewModel = viewModel()
+        viewModel.onQueryChange("rad")
+        advanceUntilIdle()
+        fun result() = (viewModel.uiState.value.results as SearchResults.Ready).result
+
+        viewModel.onAlbumAction(result().albums.single(), MediaAction.Favorite, MediaActionHost())
+        viewModel.onArtistAction(result().artists.single(), MediaAction.Favorite, MediaActionHost())
+        advanceUntilIdle()
+        assertThat(result().albums.single().isStarred).isTrue()
+        assertThat(result().artists.single().isStarred).isTrue()
+
+        starRating.error = RemoteException.NotSignedIn()
+        viewModel.onAlbumAction(result().albums.single(), MediaAction.Unfavorite, MediaActionHost())
+        advanceUntilIdle()
+        assertThat(result().albums.single().isStarred).isTrue()
+    }
+
+    @Test
     fun tappingASongPlaysTheResultsFromItAndDownloadPinsIt() = runTest(mainDispatcherRule.testDispatcher) {
         search.script["rad"] = listOf(server)
         val viewModel = viewModel()
@@ -423,6 +442,33 @@ class SearchViewModelTest {
 
         assertThat(play.plays.single().target).isEqualTo(PlayTarget.Songs(listOf(song), 0))
         assertThat(downloads.pins.value.keys).containsExactly(PinKind.Song to "s1")
+    }
+
+    @Test
+    fun playInASongsMenuDoesWhatATapOnItsRowDoes() = runTest(mainDispatcherRule.testDispatcher) {
+        val second = TestData.song("s2")
+        search.script["rad"] = listOf(server.copy(songs = persistentListOf(song, second)))
+        val viewModel = viewModel()
+        viewModel.onQueryChange("rad")
+        advanceUntilIdle()
+
+        viewModel.onSongClick(1)
+        viewModel.onSongAction(second, MediaAction.Play, MediaActionHost())
+        advanceUntilIdle()
+
+        assertThat(play.plays.map { it.target })
+            .containsExactly(PlayTarget.Songs(listOf(song, second), 1), PlayTarget.Songs(listOf(song, second), 1))
+    }
+
+    @Test
+    fun offlineGenresAreThoseOfDownloadedMusic() = runTest(mainDispatcherRule.testDispatcher) {
+        library.genresState.value = listOf(TestData.genre("Jazz"), TestData.genre("Rock"))
+        library.downloadedGenresState.value = listOf(TestData.genre("Rock"))
+        offline.isOffline.value = true
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.genres.map { it.name }).containsExactly("Rock")
     }
 
     @Test
@@ -450,6 +496,28 @@ class SearchViewModelTest {
         val shuffle = play.plays.single()
         assertThat(shuffle.target).isEqualTo(PlayTarget.Artist("a1"))
         assertThat(shuffle.shuffle).isTrue()
+    }
+
+    @Test
+    fun aPlaylistResultsMenuQueuesThatPlaylist() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onPlaylistAction(TestData.playlist("p1"), MediaAction.AddToQueue, MediaActionHost())
+        advanceUntilIdle()
+
+        assertThat(play.plays.map { it.target to it.placement })
+            .containsExactly(PlayTarget.Playlist("p1") to QueuePlacement.End)
+    }
+
+    @Test
+    fun downloadedResultsAreKnownToTheirMenus() = runTest(mainDispatcherRule.testDispatcher) {
+        downloads.overview.value = DownloadOverview(
+            pins = persistentListOf(PinnedDownload(PinKind.Playlist, "p2", "p2", null, 1, 1, 0, 0, 1f, 1)),
+        )
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.pinned[PinKind.Playlist]).containsExactly("p2")
     }
 
     @Test

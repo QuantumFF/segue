@@ -1,6 +1,7 @@
 package com.quantumff.segue.feature.library
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -24,15 +24,15 @@ import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.quantumff.segue.core.data.play.MediaActionHost
+import com.quantumff.segue.core.designsystem.component.AlbumPlayActions
 import com.quantumff.segue.core.designsystem.component.EmptyState
-import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtons
-import com.quantumff.segue.core.designsystem.component.FloatingAlbumPlayButtonsInset
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
-import com.quantumff.segue.core.designsystem.component.rememberCollapseOnScrollState
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toMenuHeader
@@ -50,8 +50,8 @@ import java.text.NumberFormat
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * One genre's albums: a secondary top bar, the offline chip while Offline, the album grid with
- * download badges and a long-press menu, and the floating Play / Shuffle albums buttons.
+ * One genre's albums: a secondary top bar, the offline chip while Offline, the count with Shuffle and
+ * Play albums, and the album grid with download badges and a long-press menu.
  */
 @Composable
 fun GenreScreen(
@@ -108,24 +108,31 @@ internal fun GenreContent(
             currentOnMessageDismiss()
         }
     }
-    val collapse = rememberCollapseOnScrollState()
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val margin = screenMargin(maxWidth)
         Column(Modifier.fillMaxSize()) {
-            SubScreenTopBar(title = state.genre, subtitle = count, onBackClick = onBackClick)
+            SubScreenTopBar(
+                title = state.genre,
+                onBackClick = onBackClick,
+                modifier = Modifier.padding(horizontal = extraScreenMargin(margin)),
+            )
             if (state.offlineStatus.showsChip(hasContent = (state.albumCount ?: 0) > 0)) {
                 OfflineStatusChip(
                     status = state.offlineStatus,
                     onRetry = onRetry,
                     onOpenOfflineModeSetting = onOfflineModeSettingClick,
-                    modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                    modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.xs),
                 )
+            }
+            if (count != null && state.albumCount > 0) {
+                CountLine(count, margin) { AlbumPlayActions(onPlay = onPlayAlbums) }
             }
             val bottom = LocalShellContentPadding.current.calculateBottomPadding()
             val gridPadding = PaddingValues(
-                start = SegueSpacing.lg,
-                end = SegueSpacing.lg,
+                start = margin,
+                end = margin,
                 top = SegueSpacing.sm,
-                bottom = bottom + FloatingAlbumPlayButtonsInset,
+                bottom = bottom + SegueSpacing.lg,
             )
             val screen = state.screen
             Box(Modifier.weight(1f)) {
@@ -136,9 +143,7 @@ internal fun GenreContent(
                         onAlbumLongClick = { _, album -> menuAlbum = album },
                         downloads = state.albumDownloads,
                         contentPadding = gridPadding,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(collapse.connection),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     TabWithoutContent(
@@ -150,11 +155,6 @@ internal fun GenreContent(
                 }
             }
         }
-        FloatingAlbumPlayButtons(
-            visible = (state.albumCount ?: 0) > 0,
-            expanded = collapse.expanded,
-            onPlay = onPlayAlbums,
-        )
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 

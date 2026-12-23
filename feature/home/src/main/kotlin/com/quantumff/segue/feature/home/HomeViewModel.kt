@@ -10,18 +10,19 @@ import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.play.PlayIntents
 import com.quantumff.segue.core.data.remoteOutcome
 import com.quantumff.segue.core.data.repository.AlbumRepository
-import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.LibrarySyncRepository
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.OfflineLibrary
 import com.quantumff.segue.core.model.OfflineStatus
+import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.QueueSource
@@ -30,7 +31,9 @@ import com.quantumff.segue.core.model.SyncProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -54,7 +57,11 @@ data class HomeUiState(
     val explore: ImmutableList<Album> = persistentListOf(),
     val favorites: ImmutableList<Album> = persistentListOf(),
     val playlists: ImmutableList<Playlist> = persistentListOf(),
+    /** Offline only the genres of downloaded music, counting what is downloaded. */
     val genres: ImmutableList<Genre> = persistentListOf(),
+    /** Pin status by album and by playlist ID, for the cards' download badges. */
+    val albumDownloads: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
+    val playlistDownloads: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
     val syncProgress: SyncProgress = SyncProgress.Idle,
     val isRefreshing: Boolean = false,
     /** Explore's own refresh is running: its header shows the inline spinner in place of the icon. */
@@ -110,6 +117,21 @@ data class HomeUiState(
         get() = syncProgress is SyncProgress.Running || syncProgress == SyncProgress.Pending
 }
 
+/** This without the album carousels that show just the albums of one above them, in whatever order. */
+private fun HomeUiState.withoutRepeatedSections(): HomeUiState {
+    val shown = mutableSetOf<Set<String>>()
+    fun ImmutableList<Album>.unlessRepeated(): ImmutableList<Album> =
+        if (shown.add(mapTo(HashSet()) { it.id })) this else persistentListOf()
+    // In the order Home shows them, so the first of the same stays.
+    return copy(
+        recentlyPlayed = recentlyPlayed.unlessRepeated(),
+        recentlyAdded = recentlyAdded.unlessRepeated(),
+        mostPlayed = mostPlayed.unlessRepeated(),
+        explore = explore.unlessRepeated(),
+        favorites = favorites.unlessRepeated(),
+    )
+}
+
 private data class AlbumSections(
     val random: List<Album>,
     val recent: List<Album>,
@@ -131,7 +153,6 @@ private data class Status(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val albumRepository: AlbumRepository,
-    libraryRepository: LibraryRepository,
     serverRepository: ServerRepository,
     private val syncRepository: LibrarySyncRepository,
     private val offlineView: OfflineLibraryView,
@@ -168,23 +189,25 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         visibleAlbums,
         offlineView.playlists,
-        libraryRepository.genres,
+        combine(offlineView.genres, offlineView.pinStatuses, ::Pair),
         combine(serverRepository.activeServer, syncRepository.progress, ::Pair),
         combine(status, pinnedFeatured, offlineView.offlineStatus, ::Triple),
-    ) { (sections, downloaded), playlists, genres, (server, progress), (status, pinned, offlineStatus) ->
+    ) { (sections, downloaded), playlists, (genres, pins), (server, progress), (status, pinned, offlineStatus) ->
         // Featured albums held through an Explore refresh still follow the offline filter.
         val featured = pinned?.let { OfflineLibrary.albums(it, downloaded) } ?: sections.random.take(FEATURED_COUNT)
         val featuredIds = featured.mapTo(HashSet()) { it.id }
-        HomeUiState(
+        val state = HomeUiState(
             serverName = server?.name,
             featured = featured.toImmutableList(),
-            recentlyPlayed = sections.recent.take(SECTION_SIZE).toImmutableList(),
-            recentlyAdded = sections.newest.take(SECTION_SIZE).toImmutableList(),
-            mostPlayed = sections.frequent.take(SECTION_SIZE).toImmutableList(),
-            explore = sections.random.filterNot { it.id in featuredIds }.take(SECTION_SIZE).toImmutableList(),
-            favorites = sections.favorites.take(SECTION_SIZE).toImmutableList(),
-            playlists = playlists.take(SECTION_SIZE).toImmutableList(),
+            recentlyPlayed = sections.recent.take(HOME_SECTION_SIZE).toImmutableList(),
+            recentlyAdded = sections.newest.take(HOME_SECTION_SIZE).toImmutableList(),
+            mostPlayed = sections.frequent.take(HOME_SECTION_SIZE).toImmutableList(),
+            explore = sections.random.filterNot { it.id in featuredIds }.take(HOME_SECTION_SIZE).toImmutableList(),
+            favorites = sections.favorites.take(HOME_SECTION_SIZE).toImmutableList(),
+            playlists = playlists.take(HOME_SECTION_SIZE).toImmutableList(),
             genres = genres.sortedByDescending { it.albumCount }.take(GENRE_COUNT).toImmutableList(),
+            albumDownloads = pins[PinKind.Album],
+            playlistDownloads = pins[PinKind.Playlist],
             syncProgress = progress,
             isRefreshing = status.isRefreshing,
             isRefreshingExplore = status.isRefreshingExplore,
@@ -193,6 +216,8 @@ class HomeViewModel @Inject constructor(
             isLoading = false,
             message = status.message,
         )
+        // A few downloads would fill every carousel with the same cards.
+        if (downloaded == null) state else state.withoutRepeatedSections()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), HomeUiState())
 
     init {
@@ -265,11 +290,10 @@ class HomeViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val FEATURED_COUNT = 10
-        const val SECTION_SIZE = 20
         const val GENRE_COUNT = 24
 
         /** Featured (10) plus Explore (20). */
-        const val RANDOM_SIZE = FEATURED_COUNT + SECTION_SIZE
+        const val RANDOM_SIZE = FEATURED_COUNT + HOME_SECTION_SIZE
         val REFRESHED_LISTS = listOf(
             AlbumListType.Recent,
             AlbumListType.Newest,
@@ -278,3 +302,6 @@ class HomeViewModel @Inject constructor(
         )
     }
 }
+
+/** The most items a Home section shows; its full list has the rest. */
+internal const val HOME_SECTION_SIZE = 20

@@ -26,6 +26,9 @@ internal object JsonColumns {
     fun encodeArtistRefs(value: List<ArtistRef>): String =
         json.encodeToString(artistRefs, value.map { StoredArtistRef(it.id, it.name) })
 
+    /** What an artist list encoded by [encodeArtistRefs] holds when [artistId] is in it, for a query to look for. */
+    fun artistCredit(artistId: String): String = "\"id\":" + json.encodeToString(String.serializer(), artistId)
+
     fun decodeArtistRefs(value: String): List<ArtistRef> =
         json.decodeFromString(artistRefs, value).map { ArtistRef(it.id, it.name) }
 

@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
@@ -37,7 +38,7 @@ class SpeedSheetTest {
         show(speed = 1.5f)
 
         compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
-        compose.onNodeWithText("Speed · 1.5×").performClick()
+        compose.onNodeWithText("Playback speed").assertTextEquals("Playback speed", "1.5×").performClick()
 
         assertThat(compose.onAllNodes(isRadioRow).fetchSemanticsNodes()).hasSize(7)
         compose.onNodeWithText("1.5×").assertIsSelected()
@@ -47,12 +48,13 @@ class SpeedSheetTest {
     }
 
     @Test
-    fun `at normal speed the row is just Speed`() {
+    fun `the menu says the speed and sleep timer at rest too`() {
         show(speed = 1f)
 
         compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
 
-        compose.onNodeWithText("Speed").assertExists()
+        compose.onNodeWithText("Playback speed").assertTextEquals("Playback speed", "1×")
+        compose.onNodeWithText("Sleep timer").assertTextEquals("Sleep timer", "Off")
     }
 
     private val isRadioRow = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
@@ -65,7 +67,10 @@ class SpeedSheetTest {
             onSetSpeed = { chosen += it },
             onInstantMix = {}, onAlbumClick = {}, onArtistClick = {}, onSourceClick = {}, onAddToPlaylist = {},
             onVisiblePanelsChange = {}, onRetryLyrics = {}, onRetryRelated = {}, onPlayRelated = {},
-            onStepLyricsSize = {}, onPlayNext = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
+            onStepLyricsSize = {
+            }, onSongAction = { _, _ ->
+            }, onInfo = {}, onQueue = { _, _ -> }, onSaveQueueAsPlaylist = {}, onSaveQueueToServer = {},
+            onLoadQueueFromServer = {}, onConfirmQueueLoad = {}, onCancelQueueLoad = {}, onClearQueue = {},
         )
         compose.setContent {
             SegueTheme {

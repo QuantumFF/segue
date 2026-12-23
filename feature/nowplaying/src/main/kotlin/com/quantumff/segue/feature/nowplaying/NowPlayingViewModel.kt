@@ -7,8 +7,11 @@ import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.download.OfflineLibraryView
 import com.quantumff.segue.core.data.exceptionOrNull
 import com.quantumff.segue.core.data.getOrNull
+import com.quantumff.segue.core.data.play.MediaActionHandler
+import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.play.PlayIntents
 import com.quantumff.segue.core.data.play.PlayerStateSource
+import com.quantumff.segue.core.data.play.SongInfoRequests
 import com.quantumff.segue.core.data.remoteOutcome
 import com.quantumff.segue.core.data.repository.ArtistRepository
 import com.quantumff.segue.core.data.repository.LibraryRepository
@@ -18,9 +21,12 @@ import com.quantumff.segue.core.data.repository.SongFileInfoRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
+import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.InstantMixSeed
 import com.quantumff.segue.core.model.LyricsSize
+import com.quantumff.segue.core.model.MediaAction
+import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.Song
@@ -28,6 +34,7 @@ import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.model.currentSong
 import com.quantumff.segue.core.playback.FavoriteControls
 import com.quantumff.segue.core.playback.PlaybackController
+import com.quantumff.segue.core.playback.QueueControls
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricSync
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import com.quantumff.segue.feature.nowplaying.lyrics.PlaybackSample
@@ -47,6 +54,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 
@@ -61,6 +69,7 @@ import kotlinx.coroutines.launch
 class NowPlayingViewModel @Inject constructor(
     private val player: PlayerStateSource,
     private val playback: PlaybackController,
+    queueControls: QueueControls,
     private val favorites: FavoriteControls,
     private val library: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
@@ -71,6 +80,8 @@ class NowPlayingViewModel @Inject constructor(
     private val snackbars: Snackbars,
     private val offlineView: OfflineLibraryView,
     private val preferences: UserPreferencesRepository,
+    private val mediaActions: MediaActionHandler,
+    private val songInfo: SongInfoRequests,
 ) : ViewModel() {
     private val currentSongId: Flow<String?> = player.state
         .map { it.currentItem?.songId }
@@ -87,27 +98,30 @@ class NowPlayingViewModel @Inject constructor(
         }
     }
 
-    /** The details sheet for any library song, such as a queue row's Info: the song and its file. */
-    fun songDetails(songId: String): Flow<TrackDetails?> = combine(
-        library.song(songId),
-        flow {
-            emit(null)
-            emit(loadOrNull("file info") { fileInfo.fileInfo(songId) })
-        },
-    ) { song, file -> song?.toDetails(file) }
-
     // The speed is the player's. A speed just chosen ([setPlaybackSpeed]) shows at once, until the
     // player next reports its speed, so the sheet and badge don't wait for the playback service.
     private val chosenSpeed = MutableStateFlow<Float?>(null)
     private var chosenSpeedJob: Job? = null
 
-    val uiState: StateFlow<NowPlayingUiState> =
-        combine(player.state, currentSong, currentFileInfo, chosenSpeed) { state, song, file, chosen ->
-            val ui = state.toNowPlayingUiState(song, file)
-            if (chosen == null) ui else ui.copy(speed = chosen)
-        }
-            .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), NowPlayingUiState())
+    private val queueTransfers = QueueTransfers(
+        controls = queueControls,
+        snackbars = snackbars,
+        scope = viewModelScope,
+        hasQueue = { player.state.value.queue.isNotEmpty() },
+    )
+
+    val uiState: StateFlow<NowPlayingUiState> = combine(
+        player.state,
+        currentSong,
+        currentFileInfo,
+        chosenSpeed,
+        queueTransfers.offer,
+    ) { state, song, file, chosen, offer ->
+        val ui = state.toNowPlayingUiState(song, file)
+        ui.copy(speed = chosen ?: ui.speed, queueLoadOffer = offer)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), NowPlayingUiState())
 
     /**
      * Position in milliseconds. Collect it only where it is drawn, while visible: collecting it is
@@ -164,6 +178,9 @@ class NowPlayingViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), LyricsSize.Default)
 
+    /** Song ID to starred, for related songs favorited or unfavorited from their menu. */
+    private val starredRelated = MutableStateFlow(emptyMap<String, Boolean>())
+
     private val markedSong: Flow<CurrentSong?> = player.state.map { it.currentSong }.distinctUntilChanged()
 
     /** Songs similar to the current artist's, without the current song (see [shownWhile]). */
@@ -186,6 +203,7 @@ class NowPlayingViewModel @Inject constructor(
             }
         }
         .holdLastNonNull(RelatedUiState.Loading)
+        .combine(starredRelated) { related, starred -> related.withStars(starred) }
         .combine(combine(markedSong, offlineView.songAvailability, ::Pair)) { related, (current, availability) ->
             related.shownWhile(current, availability)
         }
@@ -257,15 +275,33 @@ class NowPlayingViewModel @Inject constructor(
     /** Plays the related songs from [index]. */
     fun playRelated(index: Int) {
         val songs = (related.value as? RelatedUiState.Loaded)?.songs ?: return
+        // Gone while its menu was open.
+        if (index !in songs.indices) return
         viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs, index)) }
     }
 
-    fun playNext(song: Song) {
-        viewModelScope.launch { playIntents.play(PlayTarget.Songs(listOf(song)), QueuePlacement.Next) }
+    /** A song menu's action, on the current song (the art's long-press) or a related one ([MediaActionHandler]). */
+    fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
+        val starring = action == MediaAction.Favorite || action == MediaAction.Unfavorite
+        // The current song's heart is the player's: toggling it there updates the queue's rows too.
+        if (starring && song.id == uiState.value.track?.songId) return toggleFavorite()
+        if (starring) starredRelated.update { it + (song.id to (action == MediaAction.Favorite)) }
+        viewModelScope.launch {
+            val failure = mediaActions.song(song, action, host) ?: return@launch
+            if (failure == MediaActionFailure.FavoriteFailed) {
+                starredRelated.update { it + (song.id to song.isStarred) }
+            }
+            snackbars.post(SnackbarText.of(failure.text))
+        }
     }
 
-    fun addToQueue(songs: List<Song>) {
-        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs), QueuePlacement.End) }
+    /** Opens the current song's details sheet, which the shell shows. */
+    fun showInfo() {
+        uiState.value.track?.let { songInfo.open(it.songId) }
+    }
+
+    fun queue(songs: List<Song>, placement: QueuePlacement) {
+        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs), placement) }
     }
 
     /** Saves the queue, in play order, as a new playlist called [name]. */
@@ -282,6 +318,16 @@ class NowPlayingViewModel @Inject constructor(
             snackbars.post(message)
         }
     }
+
+    /** Saves the queue to the server now, whatever the queue sync setting. */
+    fun saveQueueToServer() = queueTransfers.save()
+
+    /** Fetches the saved queue, which asks before it replaces this one ([NowPlayingUiState.queueLoadOffer]). */
+    fun loadQueueFromServer() = queueTransfers.load()
+
+    fun confirmQueueLoad() = queueTransfers.confirmLoad()
+
+    fun cancelQueueLoad() = queueTransfers.cancelLoad()
 
     fun clearQueue() = playback.clearQueue()
 

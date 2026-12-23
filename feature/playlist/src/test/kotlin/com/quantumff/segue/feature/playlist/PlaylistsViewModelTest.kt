@@ -8,12 +8,9 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.AlbumSource
-import com.quantumff.segue.core.model.DownloadOverview
-import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
-import com.quantumff.segue.core.model.PinnedDownload
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
@@ -25,10 +22,8 @@ import com.quantumff.segue.core.testing.play.mediaActionHandler
 import com.quantumff.segue.core.testing.repository.FakeDownloadRepository
 import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
-import com.quantumff.segue.core.testing.repository.FakeServerRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -45,17 +40,11 @@ class PlaylistsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val playlists = FakePlaylistRepository()
-    private val servers = FakeServerRepository().apply {
-        serversState.value = listOf(TestData.server)
-        activeId.value = TestData.server.id
-    }
-
     private val play = RecordingPlayIntents()
     private val snackbars = Snackbars()
 
     private fun TestScope.viewModel() = PlaylistsViewModel(
         playlists,
-        servers,
         offlineLibraryView(offlineMode, downloads, playlists = playlists),
         mediaActionHandler(play, downloads, playlists = playlists),
         PlaylistRemovals(playlists, snackbars, backgroundScope),
@@ -63,7 +52,7 @@ class PlaylistsViewModelTest {
     )
 
     @Test
-    fun showsPlaylistsAndServerName_andRefreshesOnEntry() = runTest {
+    fun showsPlaylists_andRefreshesOnEntry() = runTest {
         playlists.playlistsState.value = listOf(TestData.playlist("p1"), TestData.playlist("p2"))
         val viewModel = viewModel()
 
@@ -71,7 +60,6 @@ class PlaylistsViewModelTest {
             val state = expectMostRecentItem()
             assertThat(state.isLoading).isFalse()
             assertThat(state.playlists.map { it.id }).containsExactly("p1", "p2").inOrder()
-            assertThat(state.serverName).isEqualTo(TestData.server.name)
         }
         assertThat(playlists.refreshAllCount).isEqualTo(1)
     }
@@ -175,56 +163,19 @@ class PlaylistsViewModelTest {
     }
 
     @Test
-    fun onlineThereIsNoOfflineStatus() = runTest {
+    fun offlineWithoutANetworkAndInOfflineModeItIsOffline() = runTest {
         playlists.playlistsState.value = listOf(TestData.playlist("p1"))
 
         viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
+            assertThat(expectMostRecentItem().isOffline).isFalse()
+
+            offlineMode.isOffline.value = true
+            assertThat(expectMostRecentItem().isOffline).isTrue()
         }
     }
 
     @Test
-    fun offlineWithoutANetworkItShowsDownloads() = runTest {
-        offlineMode.isOffline.value = true
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloads)
-        }
-    }
-
-    @Test
-    fun inOfflineModeItShowsDownloadsInOfflineMode() = runTest {
-        offlineMode.setOfflineMode(true)
-
-        viewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
-            assertThat(state.screenState).isEqualTo(ScreenState.Empty)
-        }
-    }
-
-    @Test
-    fun anUnreachableServerWithCachedPlaylistsShowsTheCachedLibrary() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
-        playlists.error = RemoteException.Unreachable(IOException("server down"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingCachedLibrary)
-        }
-    }
-
-    @Test
-    fun aServerErrorWithCachedPlaylistsShowsNoChip() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
-        playlists.error = RemoteException.ServerError("nope", IOException("nope"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
-        }
-    }
-
-    @Test
-    fun retryOnceTheServerIsBackClearsTheCachedLibraryChip() = runTest {
+    fun anUnreachableServerWithCachedPlaylistsShowsTheCachedLibraryUntilARetryWorks() = runTest {
         playlists.playlistsState.value = listOf(TestData.playlist("p1"))
         playlists.error = RemoteException.Unreachable(IOException("server down"))
         val viewModel = viewModel()

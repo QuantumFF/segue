@@ -18,10 +18,17 @@ import com.quantumff.segue.core.model.SongAvailability
 
 /** [subtitle] is the artist by default, or the year on artist pages (DESIGN.md §5.1). */
 fun Album.toCardState(subtitle: String = artist.orEmpty(), download: DownloadBadgeState? = null): AlbumCardState =
-    AlbumCardState(id = id, title = name, subtitle = subtitle, coverArtId = coverArtId, download = download)
+    AlbumCardState(
+        id = id,
+        title = name,
+        subtitle = subtitle,
+        coverArtId = coverArtId,
+        download = download,
+        isFavorite = isStarred,
+    )
 
 fun Artist.toCardState(subtitle: String?): ArtistCardState =
-    ArtistCardState(id = id, name = name, subtitle = subtitle, coverArtId = coverArtId)
+    ArtistCardState(id = id, name = name, subtitle = subtitle, coverArtId = coverArtId, isFavorite = isStarred)
 
 /** A playlist as an album-style card. */
 fun Playlist.toCardState(subtitle: String): AlbumCardState =
@@ -46,6 +53,7 @@ fun Song.toTrackRowState(
     trackNumber = track,
     coverArtId = coverArtId,
     explicit = explicitStatus == ExplicitStatus.Explicit,
+    isFavorite = isStarred,
     download = download,
     isAvailable = isAvailable,
     isCurrent = current?.isOf(this) == true,

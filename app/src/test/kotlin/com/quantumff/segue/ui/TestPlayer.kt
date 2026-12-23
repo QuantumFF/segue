@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.MiniPlayerState
+import com.quantumff.segue.feature.nowplaying.NowPlayingPull
 import com.quantumff.segue.playback.MediaVolume
 import com.quantumff.segue.playback.ShellPlayerActions
 import com.quantumff.segue.playback.ShellPlayerState
@@ -28,10 +29,11 @@ internal fun TestShell(
     appState: SegueAppState,
     player: ShellPlayerState = testPlayer,
     snackbars: Snackbars = remember { Snackbars() },
-    nowPlaying: @Composable () -> Unit = { if (appState.isNowPlayingOpen) Text("Now playing") },
+    nowPlaying: @Composable (NowPlayingPull) -> Unit = { if (appState.isNowPlayingOpen) Text("Now playing") },
     volume: MediaVolume = MediaVolume.Full,
     onVolumeChange: (Float) -> Unit = {},
     playerActions: ShellPlayerActions = ShellPlayerActions.None,
+    onSongMenu: () -> Unit = {},
 ) {
     SegueApp(
         appState = appState,
@@ -41,5 +43,6 @@ internal fun TestShell(
         playerActions = playerActions,
         volume = remember(volume, onVolumeChange) { ShellVolume(MutableStateFlow(volume), onVolumeChange) },
         nowPlaying = nowPlaying,
+        onSongMenu = onSongMenu,
     ) { TestNavHost(appState, it) }
 }

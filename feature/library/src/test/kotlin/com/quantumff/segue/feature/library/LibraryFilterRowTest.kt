@@ -4,8 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.paging.PagingData
@@ -18,6 +22,7 @@ import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongFilter
 import com.quantumff.segue.core.model.SongSortOrder
 import com.quantumff.segue.core.testing.data.TestData
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -97,18 +102,36 @@ class LibraryFilterRowTest {
     }
 
     @Test
-    fun `shuffle all stays in the songs filter row while there are songs`() {
-        state = state.copy(tab = LibraryTab.Songs, shuffleAllSongCount = 1)
+    fun `the songs count line shuffles all and plays the list, while there are songs`() {
+        state = state.copy(tab = LibraryTab.Songs, songCount = 501, shuffleAllSongCount = 501)
         show()
 
-        compose.onNodeWithText("Shuffle all").performClick()
-        // It ignores the filters, so it stays when they match nothing.
-        state = state.copy(songCount = 0, songFilter = SongFilter(starred = true))
-        compose.onNodeWithText("Shuffle all").assertExists()
-        state = state.copy(shuffleAllSongCount = 0)
-        compose.onNodeWithText("Shuffle all").assertDoesNotExist()
+        val count = compose.onNodeWithText("501 songs").getUnclippedBoundsInRoot()
+        val shuffle = compose.onNodeWithContentDescription("Shuffle all")
+        val play = compose.onNodeWithContentDescription("Play")
+        assertThat(shuffle.getUnclippedBoundsInRoot().left).isAtLeast(count.right)
+        assertThat(play.getUnclippedBoundsInRoot().left).isAtLeast(shuffle.getUnclippedBoundsInRoot().right)
+        shuffle.performClick()
+        play.performClick()
 
-        assertThat(events).containsExactly(LibraryEvent.ShuffleAll)
+        // Shuffle all ignores the filters, so it stays when they match nothing.
+        state = state.copy(songCount = 0, songFilter = SongFilter(starred = true))
+        shuffle.assertIsEnabled()
+        play.assertIsNotEnabled()
+        state = state.copy(shuffleAllSongCount = 0)
+        shuffle.assertDoesNotExist()
+        play.assertDoesNotExist()
+
+        assertThat(events).containsExactly(LibraryEvent.ShuffleAll, LibraryEvent.PlaySongs).inOrder()
+    }
+
+    @Test
+    fun `selecting songs hides the count line's buttons`() {
+        val picked = LibrarySelection.Songs(persistentListOf(TestData.song("1")))
+        state = state.copy(tab = LibraryTab.Songs, shuffleAllSongCount = 1, selection = picked)
+        show()
+
+        compose.onNodeWithContentDescription("Shuffle all").assertDoesNotExist()
     }
 
     @Test

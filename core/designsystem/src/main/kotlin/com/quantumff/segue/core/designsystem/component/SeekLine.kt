@@ -36,13 +36,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
-import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.util.formatDuration
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 
 /**
- * How a [SeekLine] looks: its track, its thumb at rest and while dragging, and its slot. It takes
+ * How a [SeekLine] looks: its track and thumb, at rest and while dragging, and its slot. It takes
  * touches over 48 ([overflowingTouchTarget]), centered on the line, whatever its slot.
  */
 @Immutable
@@ -50,6 +49,8 @@ data class SeekLineStyle(
     val active: Color,
     val inactive: Color,
     val trackHeight: Dp,
+    val trackHeightDragging: Dp,
+    /** 0 draws no thumb at rest. */
     val thumb: Dp,
     val thumbDragging: Dp,
     /** The height the line takes in its layout. */
@@ -57,27 +58,30 @@ data class SeekLineStyle(
 ) {
     companion object {
         /**
-         * Now Playing (DESIGN.md §4.7): a 4 tall track and a 12 thumb that grows to 20 while dragging.
-         * It takes 32 in the layout but touches over 48, overlapping the times below.
+         * Now Playing (DESIGN.md §4.7): Feishin's 8 tall bar with no thumb. While dragging the bar
+         * grows to 12 and a 20 thumb appears. It takes 32 in the layout but touches over 48,
+         * overlapping its neighbors.
          */
         fun nowPlaying(active: Color, inactive: Color) = SeekLineStyle(
             active = active,
             inactive = inactive,
-            trackHeight = 4.dp,
-            thumb = 12.dp,
+            trackHeight = 8.dp,
+            trackHeightDragging = 12.dp,
+            thumb = 0.dp,
             thumbDragging = 20.dp,
             height = 32.dp,
         )
 
         /**
-         * The player bar (DESIGN.md §5.5): the 2 tall progress line, no thumb until it is dragged. It
-         * takes 24 in the layout but touches over 48, overlapping its neighbors (which win where they
+         * The player bar (DESIGN.md §5.5): Feishin's bar, as thick as the volume's beside it, with no
+         * thumb until it is dragged. It takes 24 in the layout but touches over 48, overlapping its neighbors (which win where they
          * overlap, being drawn above it).
          */
-        fun thin(active: Color, inactive: Color) = SeekLineStyle(
+        fun playerBar(active: Color, inactive: Color) = SeekLineStyle(
             active = active,
             inactive = inactive,
-            trackHeight = SegueSizes.progressLine,
+            trackHeight = PLAYER_BAR_TRACK,
+            trackHeightDragging = PLAYER_BAR_TRACK,
             thumb = 0.dp,
             thumbDragging = 12.dp,
             height = 24.dp,
@@ -133,6 +137,11 @@ fun SeekLine(
         animationSpec = SegueMotion.short(),
         label = "thumb",
     )
+    val trackHeight by animateDpAsState(
+        targetValue = if (dragFraction != null) style.trackHeightDragging else style.trackHeight,
+        animationSpec = SegueMotion.short(),
+        label = "track",
+    )
     val latestDuration by rememberUpdatedState(durationMillis)
     val latestOnSeek by rememberUpdatedState(onSeek)
     val seekDescription = stringResource(R.string.ds_seek)
@@ -185,16 +194,23 @@ fun SeekLine(
             ),
     ) {
         val fraction = dragFraction ?: progress.value
-        val trackHeight = style.trackHeight.toPx()
-        val top = (size.height - trackHeight) / 2
-        val corner = CornerRadius(trackHeight / 2)
-        drawRoundRect(style.inactive, Offset(0f, top), Size(size.width, trackHeight), corner)
-        drawRoundRect(style.active, Offset(0f, top), Size(size.width * fraction, trackHeight), corner)
+        val height = trackHeight.toPx()
+        val top = (size.height - height) / 2
+        val corner = CornerRadius(height / 2)
+        drawRoundRect(style.inactive, Offset(0f, top), Size(size.width, height), corner)
+        if (fraction > 0f) {
+            // Never narrower than its round ends, which would square off just after a song starts.
+            val played = (size.width * fraction).coerceAtLeast(height)
+            drawRoundRect(style.active, Offset(0f, top), Size(played, height), corner)
+        }
         if (thumbRadius > 0.dp) {
             drawCircle(style.active, thumbRadius.toPx(), Offset(size.width * fraction, size.height / 2))
         }
     }
 }
+
+/** The player bar's seek line and volume slider. */
+internal val PLAYER_BAR_TRACK = 6.dp
 
 private const val MILLIS_PER_SECOND = 1_000L
 

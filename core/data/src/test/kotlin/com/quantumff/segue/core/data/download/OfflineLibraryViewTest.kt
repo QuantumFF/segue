@@ -8,6 +8,7 @@ import com.quantumff.segue.core.model.DownloadOverview
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
+import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PinnedDownload
@@ -109,6 +110,17 @@ class OfflineLibraryViewTest {
     }
 
     @Test
+    fun `genres are those of downloaded music while offline`() = runTest {
+        library.genresState.value = listOf(Genre("Jazz", 20, 2), Genre("Rock", 90, 9))
+        library.downloadedGenresState.value = listOf(Genre("Rock", 10, 1))
+
+        assertThat(view.genres.first().map { it.name }).containsExactly("Jazz", "Rock").inOrder()
+
+        offlineMode.isOffline.value = true
+        assertThat(view.genres.first()).containsExactly(Genre("Rock", 10, 1))
+    }
+
+    @Test
     fun `the songs tab keeps its sort and filter, limited to downloaded songs while offline`() = runTest {
         val filter = SongFilter(starred = false, downloaded = false)
 
@@ -122,6 +134,19 @@ class OfflineLibraryViewTest {
         assertThat(library.lastSort).isEqualTo(SongSortOrder.RecentlyAdded)
         assertThat(library.lastFilter).isEqualTo(SongFilter(starred = false, downloaded = true))
         assertThat(view.songCount(filter).first()).isEqualTo(1)
+    }
+
+    @Test
+    fun `every song of the songs tab is read with its sort and filter, downloaded only while offline`() = runTest {
+        val filter = SongFilter(downloaded = false)
+
+        assertThat(view.allSongs(SongSortOrder.Year, filter)).hasSize(2)
+        assertThat(library.lastSort).isEqualTo(SongSortOrder.Year)
+        assertThat(library.lastFilter).isEqualTo(filter)
+
+        offlineMode.isOffline.value = true
+        assertThat(view.allSongs(SongSortOrder.Year, filter)).hasSize(1)
+        assertThat(library.lastFilter).isEqualTo(SongFilter(downloaded = true))
     }
 
     @Test

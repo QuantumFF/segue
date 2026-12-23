@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
@@ -67,6 +69,13 @@ class LyricsPanelTest {
         show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
 
         compose.onNodeWithText("Second line").assert(hasClickAction().not())
+    }
+
+    @Test
+    fun `unsynced lyrics start at the top of the panel`() {
+        show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
+
+        compose.onNodeWithText("First line").assertTopPositionInRootIsEqualTo(16.dp)
     }
 
     @Test
@@ -131,13 +140,13 @@ class LyricsPanelTest {
     }
 
     @Test
-    fun `unsynced lyrics are pinched too, from their own size`() {
+    fun `unsynced lyrics are pinched too`() {
         show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
 
         pinchBy(1.35f)
 
         assertThat(steps).containsExactly(1)
-        assertThat(textSizeOf("First line")).isEqualTo(22.sp)
+        assertThat(textSizeOf("First line")).isEqualTo(29.sp)
     }
 
     @Test

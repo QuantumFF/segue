@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.quantumff.segue.core.designsystem.R
@@ -43,14 +45,21 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.OfflineStatus
 
+/** A chip's text. Its vertical padding fits inside the chip's height, and keeps large text off the border. */
+@Composable
+fun ChipLabel(label: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = modifier.padding(vertical = SegueSpacing.xs),
+    )
+}
+
 /**
- * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is transparent
- * with an `outlineVariant` border; selected is `surfaceContainerHighest` with a leading check, or a
- * leading ✕ when [excluded] (it hides what it names).
- *
- * [lockedOffline] holds the chip on while Offline (the Downloaded chip, as only downloaded music
- * plays): it shows on with a muted leading lock, TalkBack hears "On while offline", and taps do
- * nothing. It stays enabled, so TalkBack doesn't add "disabled".
+ * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is
+ * `surfaceContainerHigh` with an `outlineVariant` border; selected is filled with `primary` (Feishin) with a leading check, or
+ * a leading ✕ when [excluded] (it hides what it names).
  */
 @Composable
 fun SegueFilterChip(
@@ -59,57 +68,73 @@ fun SegueFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     excluded: Boolean = false,
-    lockedOffline: Boolean = false,
 ) {
-    val shownSelected = selected || lockedOffline
-    val state = when {
-        lockedOffline -> stringResource(R.string.ds_filter_locked_offline)
-        selected && excluded -> stringResource(R.string.ds_filter_excluded)
-        else -> null
-    }
-    val leadingIcon = when {
-        lockedOffline -> SegueIcons.Lock
-        !selected -> null
-        excluded -> SegueIcons.Close
-        else -> SegueIcons.Check
-    }
+    val state = if (selected && excluded) stringResource(R.string.ds_filter_excluded) else null
     FilterChip(
-        selected = shownSelected,
-        onClick = if (lockedOffline) ({}) else onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-        leadingIcon = leadingIcon?.let { icon ->
+        selected = selected,
+        onClick = onClick,
+        label = { ChipLabel(label) },
+        leadingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = icon,
+                    imageVector = if (excluded) SegueIcons.Close else SegueIcons.Check,
                     contentDescription = null,
                     modifier = Modifier.size(FilterChipDefaults.IconSize),
                 )
             }
+        } else {
+            null
         },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-            // Locked still reads as on; its muted lock says why it doesn't respond.
-            selectedLeadingIconColor = if (lockedOffline) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
-            selected = shownSelected,
+            selected = selected,
             borderColor = MaterialTheme.colorScheme.outlineVariant,
             selectedBorderColor = Color.Transparent,
             borderWidth = SegueSizes.hairline,
             selectedBorderWidth = SegueSizes.hairline,
         ),
         modifier = modifier
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
+    )
+}
+
+/**
+ * Choice chip (DESIGN.md §5.6), for a row where exactly one is always on, such as Search's kinds: a
+ * [SegueFilterChip] that fills with `primary` when [selected], with no check.
+ */
+@Composable
+fun SegueChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { ChipLabel(label) },
+        shape = SegueShapes.full,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = Color.Transparent,
+            borderWidth = SegueSizes.hairline,
+            selectedBorderWidth = SegueSizes.hairline,
+        ),
+        modifier = modifier
+            .heightIn(min = SegueSizes.chip)
+            .semantics { role = Role.RadioButton },
     )
 }
 
@@ -123,8 +148,9 @@ fun SegueSortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modif
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .clip(SegueShapes.full)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(SegueSizes.hairline, MaterialTheme.colorScheme.outlineVariant, SegueShapes.full)
             .clickable(
                 role = Role.DropdownList,
@@ -134,7 +160,7 @@ fun SegueSortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .padding(start = SegueSpacing.lg, end = SegueSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(SegueSpacing.sm))
         Icon(
             imageVector = SegueIcons.ChevronDown,
@@ -156,7 +182,7 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
     Box(
         modifier = modifier
             .then(if (onClick != null) Modifier.touchTargetClickable(interactions, onClick = onClick) else Modifier)
-            .height(SegueSizes.pill)
+            .heightIn(min = SegueSizes.pill)
             .clip(SegueShapes.full)
             .background(MaterialTheme.colorScheme.background.copy(alpha = SegueAlpha.PILL_FILL))
             .border(SegueSizes.hairline, MaterialTheme.colorScheme.outlineVariant, SegueShapes.full)
@@ -164,7 +190,7 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
             .padding(horizontal = SegueSpacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -185,7 +211,7 @@ fun StatusChip(
     Row(
         modifier = modifier
             .then(if (onClick != null) Modifier.touchTargetClickable(interactions, onClickLabel, onClick) else Modifier)
-            .height(SegueSizes.chip)
+            .heightIn(min = SegueSizes.chip)
             .clip(SegueShapes.full)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(if (onClick != null) Modifier.indication(interactions, ripple()) else Modifier)
@@ -199,13 +225,13 @@ fun StatusChip(
             modifier = Modifier.size(FilterChipDefaults.IconSize),
         )
         Spacer(Modifier.width(SegueSpacing.sm))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        ChipLabel(label, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 /**
  * The offline status chip under a screen's top bar or tab row (DESIGN.md §5.8), with copy for each
- * [status]: "Offline · showing downloads", "Offline mode · showing downloads" or "Offline · showing
+ * [status]: "Offline · downloads only", "Offline mode · downloads only" or "Offline · showing
  * cached library". Nothing shows while [OfflineStatus.Online].
  *
  * A tap calls [onOpenOfflineModeSetting] in Offline mode, which only the user can turn off (Settings
@@ -225,13 +251,56 @@ fun OfflineStatusChip(
         OfflineStatus.ShowingDownloads -> R.string.ds_offline_downloads
         OfflineStatus.ShowingDownloadsInOfflineMode -> R.string.ds_offline_mode_downloads
     }
-    val onClick = if (status.opensOfflineModeSetting) onOpenOfflineModeSetting else onRetry
-    val onClickLabel = if (status.opensOfflineModeSetting) R.string.ds_open_settings else R.string.ds_retry
-    StatusChip(
+    OfflineChip(status, stringResource(label), onRetry, onOpenOfflineModeSetting, modifier)
+}
+
+/**
+ * [OfflineStatusChip] and the Downloaded filter in one, first in a filter row (DESIGN.md §5.8): "Offline ·
+ * downloads only", or "Offline mode · downloads only". Offline holds that filter on, as only downloaded
+ * music plays, so TalkBack hears a selected chip that is "On while offline". A tap does what the status
+ * chip's does. Nothing shows unless [OfflineStatus.isShowingDownloads].
+ */
+@Composable
+fun OfflineFilterChip(
+    status: OfflineStatus,
+    onRetry: () -> Unit,
+    onOpenOfflineModeSetting: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!status.isShowingDownloads) return
+    val label = if (status == OfflineStatus.ShowingDownloadsInOfflineMode) {
+        R.string.ds_offline_mode_downloads
+    } else {
+        R.string.ds_offline_downloads
+    }
+    val state = stringResource(R.string.ds_filter_locked_offline)
+    OfflineChip(
+        status = status,
         label = stringResource(label),
+        onRetry = onRetry,
+        onOpenOfflineModeSetting = onOpenOfflineModeSetting,
+        modifier = modifier.semantics {
+            selected = true
+            stateDescription = state
+        },
+    )
+}
+
+/** A chip whose tap leaves [status] behind: the Offline mode setting where that is why, else a retry. */
+@Composable
+private fun OfflineChip(
+    status: OfflineStatus,
+    label: String,
+    onRetry: (() -> Unit)?,
+    onOpenOfflineModeSetting: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val opensSetting = status.opensOfflineModeSetting
+    StatusChip(
+        label = label,
         modifier = modifier,
-        onClickLabel = stringResource(onClickLabel),
-        onClick = onClick,
+        onClickLabel = stringResource(if (opensSetting) R.string.ds_open_settings else R.string.ds_retry),
+        onClick = if (opensSetting) onOpenOfflineModeSetting else onRetry,
     )
 }
 
@@ -244,7 +313,10 @@ private fun ChipsPreview() {
                 SegueSortChip(label = "Recently added", onClick = {})
                 SegueFilterChip(label = "Favorites", selected = true, onClick = {})
                 SegueFilterChip(label = "Downloaded", selected = true, excluded = true, onClick = {})
-                SegueFilterChip(label = "Downloaded", selected = false, lockedOffline = true, onClick = {})
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
+                SegueChoiceChip(label = "All", selected = true, onClick = {})
+                SegueChoiceChip(label = "Songs", selected = false, onClick = {})
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
                 Pill(label = "Alternative", onClick = {})
@@ -252,6 +324,7 @@ private fun ChipsPreview() {
             }
             OfflineStatusChip(OfflineStatus.ShowingDownloads)
             OfflineStatusChip(OfflineStatus.ShowingDownloadsInOfflineMode)
+            OfflineFilterChip(OfflineStatus.ShowingDownloads, onRetry = {}, onOpenOfflineModeSetting = {})
         }
     }
 }

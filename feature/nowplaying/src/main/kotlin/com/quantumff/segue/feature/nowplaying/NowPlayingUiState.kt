@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
+import com.quantumff.segue.core.designsystem.util.formatKiloHertz
 import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.Lyrics
@@ -11,7 +12,6 @@ import com.quantumff.segue.core.model.PlayerUiState
 import com.quantumff.segue.core.model.QueueItem
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RepeatMode
-import com.quantumff.segue.core.model.ReplayGain
 import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongAvailability
@@ -86,16 +86,19 @@ data class NowPlayingUiState(
      * when neither is known.
      */
     val quality: String? = null,
-    val details: TrackDetails? = null,
+    /** The current song in the library, for its context sheet; null when the library doesn't have it. */
+    val song: Song? = null,
     /** Tracks in the queue, for "Clear queue". */
     val queueSize: Int = 0,
     /** The top bar's overline and name: where the queue came from. */
     val source: SourceLabel = SourceLabel(R.string.feature_nowplaying_source_queue),
     /** The playback speed; 1 at normal speed. */
     val speed: Float = 1f,
+    /** The server's queue, fetched and waiting for the user to let it replace this one. */
+    val queueLoadOffer: QueueLoadOffer? = null,
 ) {
-    /** The dot badge on ⋮: something in its menu is set, a sleep timer or a speed other than 1×. */
-    val moreBadge: Boolean get() = sleepTimer != null || speed != 1f
+    /** The dot badge on ⋮: the speed isn't 1×. The sleep timer has its own button and chip. */
+    val moreBadge: Boolean get() = speed != 1f
 }
 
 /**
@@ -104,19 +107,6 @@ data class NowPlayingUiState(
  */
 @Immutable
 data class SourceLabel(@param:StringRes val overline: Int, val name: String? = null, val opens: QueueSource? = null)
-
-/** The details sheet. Missing values are null and their rows are left out. */
-@Immutable
-data class TrackDetails(
-    val format: String?,
-    val bitRateKbps: Int?,
-    val samplingRateHz: Int?,
-    val bitDepth: Int?,
-    val channelCount: Int?,
-    val sizeBytes: Long?,
-    val replayGain: ReplayGain?,
-    val path: String?,
-)
 
 /** The lyrics panel. */
 @Immutable
@@ -203,6 +193,21 @@ internal fun RelatedUiState.shownWhile(
     else -> this
 }
 
+/** These related songs with the favorites toggled since they loaded ([starred], by song ID): the list is a snapshot. */
+internal fun RelatedUiState.withStars(starred: Map<String, Boolean>): RelatedUiState = when (this) {
+    is RelatedUiState.Loaded -> copy(
+        songs = songs.map { song ->
+            when (starred[song.id]) {
+                null, song.isStarred -> song
+                true -> song.copy(starredAt = System.currentTimeMillis())
+                false -> song.copy(starredAt = null)
+            }
+        }.toImmutableList(),
+    )
+
+    else -> this
+}
+
 /** The rows of [RelatedUiState.Loaded.songs], keyed by position since the server may repeat a song. */
 internal fun RelatedUiState.Loaded.trackRows(): ImmutableList<TrackRowState> = songs
     .mapIndexed { index, song -> song.toTrackRowState(availability, currentSong, rowKey = "$index:${song.id}") }
@@ -262,7 +267,7 @@ internal fun PlayerUiState.toNowPlayingUiState(song: Song?, fileInfo: SongFileIn
         sleepTimer = sleepTimer,
         speed = speed,
         quality = qualityLabel(streamFormat, librarySong, file),
-        details = librarySong?.let { it.toDetails(file) },
+        song = librarySong,
         queueSize = queue.size,
         source = queueSource.toSourceLabel(),
     )
@@ -302,17 +307,6 @@ private fun Song.creditedArtists(): ImmutableList<ArtistRef> {
     return persistentListOf(ArtistRef(id, name))
 }
 
-internal fun Song.toDetails(file: SongFileInfo?) = TrackDetails(
-    format = suffix?.uppercase(Locale.ROOT) ?: contentType,
-    bitRateKbps = bitRate?.takeIf { it > 0 },
-    samplingRateHz = file?.samplingRate,
-    bitDepth = file?.bitDepth,
-    channelCount = file?.channelCount,
-    sizeBytes = sizeBytes?.takeIf { it > 0 },
-    replayGain = replayGain,
-    path = file?.path,
-)
-
 /**
  * The quality pill: what is actually playing ([stream], a server transcode or a downloaded file)
  * when known, else the library song's file. A stream that declares no bit rate borrows the
@@ -342,14 +336,6 @@ internal fun qualityLabel(suffix: String?, bitRateKbps: Int?, samplingRateHz: In
     return if (detail == null) format else "$format · $detail"
 }
 
-/** 44100 → "44.1", 48000 → "48". */
-internal fun formatKiloHertz(hertz: Int): String {
-    val tenths = (hertz + HERTZ_PER_TENTH_KHZ / 2) / HERTZ_PER_TENTH_KHZ
-    val whole = tenths / TENTHS
-    val fraction = tenths % TENTHS
-    return if (fraction == 0) whole.toString() else "$whole.$fraction"
-}
-
 /** The neighbor in play order a swipe skips to; wraps around with repeat all. */
 private fun PlayerUiState.neighbor(step: Int): AdjacentArt? {
     if (queue.size < 2 || currentQueueIndex !in queue.indices) return null
@@ -367,5 +353,3 @@ private const val MILLIS_PER_MINUTE = 60_000L
 /** How much "+15 min" adds. */
 internal const val SLEEP_TIMER_EXTENSION_MINUTES = 15
 private const val SLEEP_TIMER_EXTENSION_MILLIS = SLEEP_TIMER_EXTENSION_MINUTES * MILLIS_PER_MINUTE
-private const val HERTZ_PER_TENTH_KHZ = 100
-private const val TENTHS = 10

@@ -38,14 +38,14 @@ class AlbumOfflineChipTest {
 
     @Test
     fun `without a network the chip shows downloads and retries`() {
-        tapChip(OfflineStatus.ShowingDownloads, "Offline · showing downloads")
+        tapChip(OfflineStatus.ShowingDownloads, "Offline · downloads only")
 
         assertThat(taps).containsExactly("retry")
     }
 
     @Test
     fun `in Offline mode the chip opens the setting`() {
-        tapChip(OfflineStatus.ShowingDownloadsInOfflineMode, "Offline mode · showing downloads")
+        tapChip(OfflineStatus.ShowingDownloadsInOfflineMode, "Offline mode · downloads only")
 
         assertThat(taps).containsExactly("settings")
     }

@@ -12,6 +12,7 @@
     <string name="feature_nowplaying_open_source">Open %1$s</string>
     <string name="feature_nowplaying_nothing_playing">Nothing playing</string>
 
+    <string name="feature_nowplaying_art">Cover art</string>
     <string name="feature_nowplaying_favorite">Favorite</string>
     <string name="feature_nowplaying_unfavorite">Remove from favorites</string>
     <string name="feature_nowplaying_previous">Previous</string>
@@ -25,7 +26,23 @@
     <string name="feature_nowplaying_panel_lyrics">Lyrics</string>
     <string name="feature_nowplaying_panel_queue">Queue</string>
     <string name="feature_nowplaying_menu_save_queue">Save queue as playlist</string>
+    <string name="feature_nowplaying_menu_save_queue_to_server">Save queue to server</string>
+    <string name="feature_nowplaying_menu_load_queue_from_server">Load queue from server</string>
     <string name="feature_nowplaying_menu_clear_queue">Clear queue</string>
+    <string name="feature_nowplaying_queue_saved_to_server">Saved the queue to the server</string>
+    <string name="feature_nowplaying_queue_save_to_server_failed">Could not save the queue to the server</string>
+    <plurals name="feature_nowplaying_queue_loaded">
+        <item quantity="one">Loaded %d song from the server</item>
+        <item quantity="other">Loaded %d songs from the server</item>
+    </plurals>
+    <string name="feature_nowplaying_queue_none_on_server">No queue is saved on the server</string>
+    <string name="feature_nowplaying_queue_load_failed">Could not load the queue from the server</string>
+    <string name="feature_nowplaying_load_queue_title">Replace the queue?</string>
+    <plurals name="feature_nowplaying_load_queue_message">
+        <item quantity="one">%1$d song saved by %2$s will replace the queue on this device.</item>
+        <item quantity="other">%1$d songs saved by %2$s will replace the queue on this device.</item>
+    </plurals>
+    <string name="feature_nowplaying_load_queue_confirm">Replace</string>
     <string name="feature_nowplaying_queue_saved">Saved the queue as %s</string>
     <string name="feature_nowplaying_queue_save_failed">Could not save the playlist</string>
     <string name="feature_nowplaying_save_queue_title">Save queue as playlist</string>
@@ -33,8 +50,8 @@
     <string name="feature_nowplaying_save_queue_confirm">Save</string>
     <string name="feature_nowplaying_clear_queue_title">Clear the queue?</string>
     <plurals name="feature_nowplaying_clear_queue_message">
-        <item quantity="one">%d track will be removed. This also clears the queue saved on the server.</item>
-        <item quantity="other">%d tracks will be removed. This also clears the queue saved on the server.</item>
+        <item quantity="one">%d song will be removed. This also clears the queue saved on the server.</item>
+        <item quantity="other">%d songs will be removed. This also clears the queue saved on the server.</item>
     </plurals>
     <string name="feature_nowplaying_clear_queue_confirm">Clear</string>
     <string name="feature_nowplaying_cancel">Cancel</string>
@@ -42,7 +59,7 @@
     <string name="feature_nowplaying_back_to_art">Back to cover art</string>
 
     <string name="feature_nowplaying_lyrics_empty_title">No lyrics</string>
-    <string name="feature_nowplaying_lyrics_empty_message">The server has no lyrics for this track</string>
+    <string name="feature_nowplaying_lyrics_empty_message">The server has no lyrics for this song</string>
     <string name="feature_nowplaying_lyrics_error">Couldn\'t load lyrics</string>
     <string name="feature_nowplaying_lyrics_offline_title">Lyrics aren\'t available offline</string>
     <string name="feature_nowplaying_lyrics_offline_message">Downloaded songs keep their lyrics on this device</string>
@@ -51,30 +68,26 @@
     <string name="feature_nowplaying_lyrics_smaller">Smaller lyrics</string>
     <string name="feature_nowplaying_lyrics_seek_here">Seek here</string>
 
-    <string name="feature_nowplaying_related_play_all">Play all</string>
-    <string name="feature_nowplaying_related_add_to_queue">Add to queue</string>
+    <string name="feature_nowplaying_related_title">Similar songs</string>
     <string name="feature_nowplaying_related_empty_title">Nothing related</string>
     <string name="feature_nowplaying_related_empty_message">The server found no similar songs</string>
-    <string name="feature_nowplaying_related_unavailable">This track has no artist to find similar songs for</string>
+    <string name="feature_nowplaying_related_unavailable">This song has no artist to find similar songs for</string>
     <string name="feature_nowplaying_related_offline_title">Related songs need a connection</string>
     <string name="feature_nowplaying_related_offline_message">The server finds them, so they come back when you\'re online</string>
     <string name="feature_nowplaying_related_error">Couldn\'t load related songs</string>
 
 
     <string name="feature_nowplaying_menu_sleep_timer">Sleep timer</string>
-    <string name="feature_nowplaying_menu_speed">Speed</string>
-    <!-- The Speed row while the speed isn't 1×, "Speed · 1.5×". -->
-    <string name="feature_nowplaying_menu_speed_value">Speed · %1$s</string>
-    <string name="feature_nowplaying_speed_title">Playback speed</string>
+    <string name="feature_nowplaying_speed">Playback speed</string>
     <!-- A playback speed as a multiplier: "1.5×". The number is already formatted for the locale. -->
     <string name="feature_nowplaying_speed_value">%1$s×</string>
-    <string name="feature_nowplaying_menu_details">Details</string>
 
     <string name="feature_nowplaying_sleep_title">Sleep timer</string>
+    <string name="feature_nowplaying_sleep_off">Off</string>
     <string name="feature_nowplaying_sleep_minutes">%1$d min</string>
     <string name="feature_nowplaying_sleep_hours">%1$d h</string>
     <string name="feature_nowplaying_sleep_hours_minutes">%1$d h %2$d min</string>
-    <string name="feature_nowplaying_sleep_end_of_track">End of track</string>
+    <string name="feature_nowplaying_sleep_end_of_track">End of song</string>
     <string name="feature_nowplaying_sleep_end_of_album">End of album</string>
     <string name="feature_nowplaying_sleep_custom">Custom</string>
     <string name="feature_nowplaying_sleep_start">Start</string>
@@ -82,30 +95,14 @@
     <string name="feature_nowplaying_sleep_extend">+%1$d min</string>
     <string name="feature_nowplaying_sleep_active_at">Pauses at %1$s</string>
     <string name="feature_nowplaying_sleep_active_remaining">%1$s left</string>
-    <string name="feature_nowplaying_sleep_active_end_of_track">Pauses when this track ends</string>
+    <string name="feature_nowplaying_sleep_active_end_of_track">Pauses when this song ends</string>
     <string name="feature_nowplaying_sleep_active_end_of_album">Pauses when this album ends</string>
     <string name="feature_nowplaying_sleep_set_minutes">Pausing in %1$d min</string>
     <string name="feature_nowplaying_sleep_set_hours">Pausing in %1$d h</string>
     <string name="feature_nowplaying_sleep_set_hours_minutes">Pausing in %1$d h %2$d min</string>
-    <string name="feature_nowplaying_sleep_set_end_of_track">Pausing at end of track</string>
+    <string name="feature_nowplaying_sleep_set_end_of_track">Pausing at end of song</string>
     <string name="feature_nowplaying_sleep_set_end_of_album">Pausing at end of album</string>
     <string name="feature_nowplaying_sleep_set_cancel">Cancel</string>
     <string name="feature_nowplaying_sleep_chip_description">Sleep timer: %1$s</string>
     <string name="feature_nowplaying_sleep_chip_open">Change sleep timer</string>
-
-    <string name="feature_nowplaying_details_title">Details</string>
-    <string name="feature_nowplaying_details_format">Format</string>
-    <string name="feature_nowplaying_details_bitrate">Bit rate</string>
-    <string name="feature_nowplaying_details_bitrate_value">%1$d kbps</string>
-    <string name="feature_nowplaying_details_sample_rate">Sample rate</string>
-    <string name="feature_nowplaying_details_sample_rate_value">%1$s kHz</string>
-    <string name="feature_nowplaying_details_bit_depth">Bit depth</string>
-    <string name="feature_nowplaying_details_channels">Channels</string>
-    <string name="feature_nowplaying_details_size">Size</string>
-    <string name="feature_nowplaying_details_track_gain">Track gain</string>
-    <string name="feature_nowplaying_details_album_gain">Album gain</string>
-    <string name="feature_nowplaying_details_track_peak">Track peak</string>
-    <string name="feature_nowplaying_details_album_peak">Album peak</string>
-    <string name="feature_nowplaying_details_path">Path</string>
-    <string name="feature_nowplaying_details_none">No details for this track</string>
 </resources>

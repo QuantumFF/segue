@@ -211,7 +211,7 @@ class PlaybackController @Inject constructor(
         if (!putBack && lastRemoval == null) lastRemoval = removal
     }
 
-    override fun skipTo(timelineIndex: Int) = command { it.seekTo(timelineIndex, 0) }
+    override fun playItem(timelineIndex: Int) = command { it.playItem(timelineIndex) }
 
     /** Now Playing's "Clear queue", after its confirm dialog. For one with Undo, see [stopAndClearQueue]. */
     fun clearQueue() = command { it.clearMediaItems() }
@@ -273,11 +273,17 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    fun seekTo(positionMillis: Long) = command { it.seekTo(positionMillis) }
+    fun seekTo(positionMillis: Long) = command { it.seekInCurrentItem(positionMillis) }
 
     fun skipToNext() = command { it.seekToNext() }
 
     fun skipToPrevious() = command { it.seekToPrevious() }
+
+    /**
+     * Goes to the start of the item at [timelineIndex], for the swipes that page to a neighbor. Like
+     * [skipToNext], it stays paused if it was. [playItem] always plays.
+     */
+    fun skipTo(timelineIndex: Int) = command { it.seekTo(timelineIndex, 0) }
 
     /**
      * Connects to the playback service without playing, starting it if it is not running. A
@@ -380,7 +386,7 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * "Upload queue": saves the queue to the server now. False if the queue is empty or the player
+     * "Save queue to server": saves the queue to the server now. False if the queue is empty or the player
      * could not be reached. Throws RemoteException.
      */
     override suspend fun uploadQueue(): Boolean = withContext(mainDispatcher) {
@@ -403,7 +409,7 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * "Download queue": the queue saved on the server, for [adoptDownloadedQueue]; null if none.
+     * "Load queue from server": the queue saved on the server, for [adoptDownloadedQueue]; null if none.
      * Throws RemoteException.
      */
     override suspend fun fetchRemoteQueue(): RemotePlayQueue? = queueSync.fetchNow()

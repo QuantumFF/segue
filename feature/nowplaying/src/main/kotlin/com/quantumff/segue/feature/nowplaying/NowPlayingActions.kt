@@ -1,6 +1,8 @@
 package com.quantumff.segue.feature.nowplaying
 
 import androidx.compose.runtime.Immutable
+import com.quantumff.segue.core.model.MediaAction
+import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.Song
 
@@ -36,9 +38,18 @@ class NowPlayingActions(
     val onStepLyricsSize: (Int) -> Unit,
     val onRetryRelated: () -> Unit,
     val onPlayRelated: (Int) -> Unit,
-    val onPlayNext: (Song) -> Unit,
-    val onAddToQueue: (List<Song>) -> Unit,
+    /** An action of a song's context sheet: the current song's, from its art, or a related one's. */
+    val onSongAction: (Song, MediaAction) -> Unit,
+    /** Opens the current song's details sheet. */
+    val onInfo: () -> Unit,
+    /** Queues songs next or at the end: the Related panel's. */
+    val onQueue: (List<Song>, QueuePlacement) -> Unit,
     val onSaveQueueAsPlaylist: (String) -> Unit,
+    val onSaveQueueToServer: () -> Unit,
+    val onLoadQueueFromServer: () -> Unit,
+    /** Lets the fetched queue ([NowPlayingUiState.queueLoadOffer]) replace this one, or drops it. */
+    val onConfirmQueueLoad: () -> Unit,
+    val onCancelQueueLoad: () -> Unit,
     val onClearQueue: () -> Unit,
 ) {
     companion object {
@@ -67,9 +78,14 @@ class NowPlayingActions(
             onStepLyricsSize = {},
             onRetryRelated = {},
             onPlayRelated = {},
-            onPlayNext = {},
-            onAddToQueue = {},
+            onSongAction = { _, _ -> },
+            onInfo = {},
+            onQueue = { _, _ -> },
             onSaveQueueAsPlaylist = {},
+            onSaveQueueToServer = {},
+            onLoadQueueFromServer = {},
+            onConfirmQueueLoad = {},
+            onCancelQueueLoad = {},
             onClearQueue = {},
         )
     }

@@ -24,8 +24,12 @@ import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.feature.album.navigation.albumScreen
 import com.quantumff.segue.feature.album.navigation.navigateToAlbum
+import com.quantumff.segue.feature.artist.ArtistAlbumGroup
+import com.quantumff.segue.feature.artist.navigation.artistListScreens
 import com.quantumff.segue.feature.artist.navigation.artistScreen
 import com.quantumff.segue.feature.artist.navigation.navigateToArtist
+import com.quantumff.segue.feature.artist.navigation.navigateToArtistAlbums
+import com.quantumff.segue.feature.artist.navigation.navigateToArtistSongs
 import com.quantumff.segue.feature.downloads.DownloadsTab
 import com.quantumff.segue.feature.downloads.navigation.downloadsScreen
 import com.quantumff.segue.feature.downloads.navigation.navigateToDownloads
@@ -40,10 +44,8 @@ import com.quantumff.segue.feature.library.navigation.navigateToGenre
 import com.quantumff.segue.feature.login.navigation.loginScreen
 import com.quantumff.segue.feature.login.navigation.navigateToLogin
 import com.quantumff.segue.feature.playlist.PlaylistsTab
-import com.quantumff.segue.feature.playlist.navigation.PlaylistsRoute
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.playlist.navigation.playlistScreen
-import com.quantumff.segue.feature.playlist.navigation.playlistsScreen
 import com.quantumff.segue.feature.search.navigation.SearchRoute
 import com.quantumff.segue.feature.search.navigation.searchScreen
 import com.quantumff.segue.feature.settings.SettingsSection
@@ -108,7 +110,7 @@ fun SegueNavHost(
                 onSeeAllClick = { type -> appState.navigate { navigateToAlbumList(type) } },
                 onAddToPlaylist = onAddToPlaylist,
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
-                onPlaylistsSeeAllClick = { appState.navigateToTabRoot(TopLevelDestination.Playlists) },
+                onPlaylistsSeeAllClick = { appState.openLibrary(LibraryTab.Playlists) },
                 onGenresSeeAllClick = { appState.openLibrary(LibraryTab.Genres) },
                 reselections = appState.reselections(TopLevelDestination.Home),
             )
@@ -116,6 +118,7 @@ fun SegueNavHost(
         navigation<LibraryGraph>(startDestination = LibraryRoute) {
             libraryScreen(
                 onAccountClick = onAccountClick,
+                onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
                 onGenreClick = onGenreClick,
@@ -136,15 +139,6 @@ fun SegueNavHost(
                 reselections = appState.reselections(TopLevelDestination.Library),
             )
         }
-        navigation<PlaylistsGraph>(startDestination = PlaylistsRoute) {
-            playlistsScreen(
-                onAccountClick = onAccountClick,
-                onOfflineModeSettingClick = onOfflineModeSettingClick,
-                onPlaylistClick = onPlaylistClick,
-                onAddToPlaylist = onAddToPlaylist,
-                reselections = appState.reselections(TopLevelDestination.Playlists),
-            )
-        }
         navigation<SearchGraph>(startDestination = SearchRoute) {
             searchScreen(
                 onAlbumClick = onAlbumClick,
@@ -163,10 +157,22 @@ fun SegueNavHost(
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,
             onGenreClick = onGenreClick,
+            onArtistAlbumsClick = { id ->
+                appState.navigate { navigateToArtistAlbums(id, ArtistAlbumGroup.Albums) }
+            },
             onAddToPlaylist = onAddToPlaylist,
             onOfflineModeSettingClick = onOfflineModeSettingClick,
         )
         artistScreen(
+            onBackClick = onBackClick,
+            onAlbumClick = onAlbumClick,
+            onArtistClick = onArtistClick,
+            onTopSongsClick = { id -> appState.navigate { navigateToArtistSongs(id) } },
+            onAlbumsClick = { id, group -> appState.navigate { navigateToArtistAlbums(id, group) } },
+            onAddToPlaylist = onAddToPlaylist,
+            onOfflineModeSettingClick = onOfflineModeSettingClick,
+        )
+        artistListScreens(
             onBackClick = onBackClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,

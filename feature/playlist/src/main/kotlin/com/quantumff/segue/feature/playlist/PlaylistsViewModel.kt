@@ -9,7 +9,6 @@ import com.quantumff.segue.core.data.play.MediaActionHandler
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.remoteOutcome
 import com.quantumff.segue.core.data.repository.PlaylistRepository
-import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.DownloadStatus
@@ -44,7 +43,6 @@ enum class PlaylistMessage {
 
 data class PlaylistsUiState(
     val playlists: ImmutableList<Playlist> = persistentListOf(),
-    val serverName: String? = null,
     /** True until Room's first emission, so the empty state does not flash. */
     val isLoading: Boolean = true,
     /** True while the fetch from the server on entry, or after Retry, is running. */
@@ -56,15 +54,13 @@ data class PlaylistsUiState(
     /** Pin status of pinned playlists by ID. */
     val downloads: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
     /**
-     * Why the list shows less than the server has, for the chip: offline (no network or Offline
-     * mode) only pinned playlists are listed; online, a fetch that could not reach the server leaves
-     * the cached ones.
+     * Why the list shows less than the server has: offline (no network or Offline mode) only pinned
+     * playlists are listed; online, a fetch that could not reach the server leaves the cached ones.
      */
     val offlineStatus: OfflineStatus = OfflineStatus.Online,
 ) {
     /** Offline: only pinned playlists are listed. */
-    val isOffline: Boolean
-        get() = offlineStatus.isShowingDownloads
+    val isOffline: Boolean get() = offlineStatus.isShowingDownloads
 
     /**
      * What the list shows (DESIGN.md §5.8). With no playlists in Room, a running fetch is loading
@@ -77,17 +73,12 @@ data class PlaylistsUiState(
             isLoading = isFetching && !isOffline,
             failure = ScreenState.Cause.Server.takeIf { fetchFailed && !isOffline },
         )
-
-    /** Whether the offline chip shows under the top bar ([OfflineStatus.showsChip]). */
-    val showsOfflineChip: Boolean
-        get() = offlineStatus.showsChip(hasContent = screenState == ScreenState.Content)
 }
 
-/** The Playlists tab: Room's playlists, refreshed on entry and on pull-to-refresh while online, plus CRUD. */
+/** The Library's Playlists tab: Room's playlists, refreshed on entry and on pull-to-refresh while online, plus CRUD. */
 @HiltViewModel
 class PlaylistsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
-    serverRepository: ServerRepository,
     private val offlineView: OfflineLibraryView,
     private val mediaActions: MediaActionHandler,
     private val removals: PlaylistRemovals,
@@ -97,16 +88,14 @@ class PlaylistsViewModel @Inject constructor(
 
     val uiState: StateFlow<PlaylistsUiState> = combine(
         offlineView.playlists,
-        serverRepository.activeServer,
         local,
         offlineView.pinStatuses.map { it[PinKind.Playlist] },
         offlineView.offlineStatus,
-    ) { playlists, server, local, downloads, offlineStatus ->
+    ) { playlists, local, downloads, offlineStatus ->
         PlaylistsUiState(
             playlists = playlists,
             downloads = downloads,
             offlineStatus = offlineStatus.withServerUnreachable(local.serverUnreachable),
-            serverName = server?.name,
             isLoading = false,
             isFetching = local.fetching,
             fetchFailed = local.fetchFailed,

@@ -7,17 +7,16 @@
     <string name="feature_album_unfavorite">Remove from favorites</string>
     <string name="feature_album_download">Download</string>
     <plurals name="feature_album_tracks">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
     <plurals name="feature_album_minutes">
         <item quantity="one">%d min</item>
         <item quantity="other">%d min</item>
     </plurals>
+    <string name="feature_album_hours_minutes">%1$d h %2$d min</string>
     <string name="feature_album_disc">Disc %1$d</string>
     <string name="feature_album_disc_titled">Disc %1$d · %2$s</string>
-    <string name="feature_album_released">Released %1$d · %2$s, %3$s</string>
-    <string name="feature_album_footer">%1$s, %2$s</string>
     <string name="feature_album_more_by">More by %1$s</string>
     <string name="feature_album_shuffle_albums_title">Shuffle albums</string>
     <string name="feature_album_shuffle_by_artist">Shuffle albums by %1$s</string>

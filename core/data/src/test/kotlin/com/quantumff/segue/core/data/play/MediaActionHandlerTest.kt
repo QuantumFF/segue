@@ -40,8 +40,16 @@ class MediaActionHandlerTest {
         songsByPlaylist.value = mapOf("p" to listOf(TestData.song("s1")))
     }
     private val snackbars = Snackbars()
-    private val handler =
-        mediaActionHandler(intents, downloads, stars, albums, playlists = playlists, snackbars = snackbars)
+    private val songInfo = SongInfoRequests()
+    private val handler = mediaActionHandler(
+        intents,
+        downloads,
+        stars,
+        albums,
+        playlists = playlists,
+        snackbars = snackbars,
+        songInfo = songInfo,
+    )
 
     /** Everything the screen was asked to do. */
     private val hostCalls = mutableListOf<Any>()
@@ -52,12 +60,17 @@ class MediaActionHandlerTest {
         onScreenAction = { hostCalls += it },
     )
 
-    private fun effects() =
-        listOf(intents.intents.toList(), stars.starred.toMap(), downloads.pins.value, hostCalls.toList())
+    private fun effects() = listOf(
+        intents.intents.toList(),
+        stars.starred.toMap(),
+        downloads.pins.value,
+        hostCalls.toList(),
+        songInfo.songId.value,
+    )
 
     /**
      * Runs [action] on an entity pinned or not ([pin]) and asserts it did something: a play intent,
-     * a star, a pin change or a host call.
+     * a star, a pin change, the details sheet or a host call.
      */
     private suspend fun assertHandled(
         menu: String,
@@ -66,6 +79,7 @@ class MediaActionHandlerTest {
         run: suspend () -> MediaActionFailure?,
     ) {
         stars.starred.clear()
+        songInfo.close()
         downloads.pins.value = pin?.let { mapOf(it to DownloadStatus.Downloaded) }.orEmpty()
         val before = effects()
         assertThat(run()).isNull()

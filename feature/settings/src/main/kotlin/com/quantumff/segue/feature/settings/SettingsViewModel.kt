@@ -88,6 +88,8 @@ data class AdvancedEditor(
     val options: AdvancedOptions,
     /** The "Trust self-signed certificate" switch. On, the review opens by itself. Off, the pin is dropped. */
     val trustSelfSigned: Boolean,
+    /** The options the account has now. */
+    val saved: AdvancedOptions = options,
     /** The connection check before saving is running. */
     val checking: Boolean = false,
     val error: AdvancedError? = null,
@@ -99,7 +101,15 @@ data class AdvancedEditor(
     val reviewingCertificate: Boolean = false,
     /** Counts failed checks, so a failure repeating the last [error] is still a new one to show. */
     val failedAttempts: Int = 0,
-)
+) {
+    /**
+     * Whether Save has anything to do. A header left empty isn't a change. The switch alone is one: with
+     * it on, the check before saving offers the certificate for review.
+     */
+    val hasChanges: Boolean
+        get() = options.withoutBlankHeaders() != saved.withoutBlankHeaders() ||
+            trustSelfSigned != (saved.pinnedCertificate != null)
+}
 
 /** Why the options were not saved. The wording follows the login screen (DESIGN.md §4.11). */
 enum class AdvancedError {

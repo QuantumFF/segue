@@ -13,9 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import com.quantumff.segue.core.designsystem.component.AlbumCardSkeleton
+import com.quantumff.segue.core.designsystem.component.AlbumGridCells
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
+import com.quantumff.segue.core.designsystem.component.GenreTileCells
 import com.quantumff.segue.core.designsystem.component.SkeletonBlock
 import com.quantumff.segue.core.designsystem.component.SkeletonPulse
 import com.quantumff.segue.core.designsystem.component.TrackRowSkeleton
@@ -115,15 +118,15 @@ private fun TabSkeleton(kind: TabSkeleton, contentPadding: PaddingValues) {
     if (!rememberDelayedVisibility()) return
     SkeletonPulse {
         when (kind) {
-            TabSkeleton.Cards -> SkeletonGrid(GridCells.Adaptive(SegueSizes.albumGridCell), contentPadding) {
+            TabSkeleton.Cards -> SkeletonGrid(AlbumGridCells, contentPadding) {
                 AlbumCardSkeleton(width = SegueSizes.albumGridCell)
             }
 
-            TabSkeleton.Tiles -> SkeletonGrid(GridCells.Fixed(GENRE_COLUMNS), contentPadding) {
+            TabSkeleton.Tiles -> SkeletonGrid(GenreTileCells, contentPadding, SegueSpacing.gutter) {
                 SkeletonBlock(
                     Modifier
                         .fillMaxWidth()
-                        .height(GENRE_TILE_HEIGHT),
+                        .height(SegueSizes.genreTile),
                     shape = SegueShapes.md,
                 )
             }
@@ -140,12 +143,17 @@ private fun TabSkeleton(kind: TabSkeleton, contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun SkeletonGrid(columns: GridCells, contentPadding: PaddingValues, item: @Composable () -> Unit) {
+private fun SkeletonGrid(
+    columns: GridCells,
+    contentPadding: PaddingValues,
+    rowSpacing: Dp = SegueSpacing.md,
+    item: @Composable () -> Unit,
+) {
     LazyVerticalGrid(
         columns = columns,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-        verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(rowSpacing),
         userScrollEnabled = false,
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -153,5 +161,5 @@ private fun SkeletonGrid(columns: GridCells, contentPadding: PaddingValues, item
     }
 }
 
-private const val SKELETON_CARDS = 6
+private const val SKELETON_CARDS = 12
 private const val SKELETON_ROWS = 10

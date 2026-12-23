@@ -112,8 +112,18 @@ class SegueAppState(
      */
     fun openNowPlaying(start: NowPlayingStart = NowPlayingStart.Default) {
         if (isNowPlayingOpen) return
+        prepareNowPlaying(start)
+        nowPlayingOpenState.value = true
+    }
+
+    /** The mini player starts pulling Now Playing open: it shows as [start] asks, but isn't open yet. */
+    fun prepareNowPlaying(start: NowPlayingStart = NowPlayingStart.Default) {
         nowPlayingStart = start
         nowPlayingOpeningState.intValue++
+    }
+
+    /** The pull that [prepareNowPlaying] started went far enough. */
+    fun finishOpeningNowPlaying() {
         nowPlayingOpenState.value = true
     }
 
@@ -185,8 +195,8 @@ class SegueAppState(
         arrivedAtSearchState.value = false
     }
 
-    /** Switches to [tab] at its root, whatever its stack last showed: Home's "See all" on Playlists. */
-    fun navigateToTabRoot(tab: TopLevelDestination) {
+    /** Switches to [tab] at its root, whatever its stack last showed. */
+    private fun navigateToTabRoot(tab: TopLevelDestination) {
         switchToTab(tab)
         navController.popBackStack(tab.root, inclusive = false)
     }
@@ -198,7 +208,7 @@ class SegueAppState(
     var requestedLibraryTab: LibraryTab? by mutableStateOf(null)
         private set
 
-    /** Opens the Library at its root on [libraryTab]: Home's "See all" on Genres. */
+    /** Opens the Library at its root on [libraryTab]: Home's "See all" on Playlists and Genres. */
     fun openLibrary(libraryTab: LibraryTab) {
         requestedLibraryTab = libraryTab
         navigateToTabRoot(TopLevelDestination.Library)

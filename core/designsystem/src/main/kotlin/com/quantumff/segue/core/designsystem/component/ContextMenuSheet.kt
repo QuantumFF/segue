@@ -1,11 +1,17 @@
 package com.quantumff.segue.core.designsystem.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,10 +30,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.art.CoverArt
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -35,6 +47,7 @@ import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.tabularNumbers
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -93,9 +106,39 @@ fun SheetHeader(header: ContextMenuHeader, modifier: Modifier = Modifier, traili
     }
 }
 
+/**
+ * The drag handle of every sheet: M3's 32 x 4 bar with less space around it, so the sheet's header
+ * sits close to its top edge (Symfonium). M3 makes it a button that closes the sheet, so it has
+ * M3's name too.
+ */
+@Composable
+fun SheetDragHandle(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.ds_sheet_drag_handle)
+    Box(
+        modifier
+            .semantics { contentDescription = label }
+            .padding(top = SegueSpacing.md, bottom = SegueSpacing.sm)
+            .size(width = SegueSpacing.xxl, height = SegueSpacing.xs)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = HANDLE_ALPHA), SegueShapes.full),
+    )
+}
+
+private const val HANDLE_ALPHA = 0.4f
+
 /** One menu row. [id] identifies the action for the caller; [destructive] items use `error`. */
 @Immutable
-data class ContextMenuItem(val id: String, val label: String, val icon: ImageVector, val destructive: Boolean = false)
+data class ContextMenuItem(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val destructive: Boolean = false,
+    /** Rows next to each other in different groups are set apart by a gap and a divider. */
+    val group: Int = 0,
+    /** Shown as a button in the row across the top of the sheet instead of a row (DESIGN.md §5.7). */
+    val quick: Boolean = false,
+    /** What the row is set to, such as "Off" or "1.5×", muted at its end. */
+    val value: String? = null,
+)
 
 /**
  * Phone context menu (DESIGN.md §5.7): a `ModalBottomSheet` on `surfaceContainerHigh`, top
@@ -117,6 +160,7 @@ fun ContextMenuSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
         modifier = modifier,
     ) {
         ContextMenuContent(
@@ -141,19 +185,77 @@ fun ContextMenuContent(
 ) {
     Column(modifier.fillMaxWidth()) {
         SheetHeader(header)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val quick = items.filter { it.quick }
+        val rows = items.filterNot { it.quick }
+        if (quick.isNotEmpty()) QuickActions(quick, onItemClick)
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            // In line with the buttons and the dividers between groups.
+            modifier = Modifier.padding(horizontal = SegueSpacing.lg),
+        )
         // Only the rows scroll, so the header stays put when the sheet is taller than the window.
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
-            items.forEach { item ->
+            Spacer(Modifier.height(SegueSpacing.xs))
+            rows.forEachIndexed { index, item ->
+                if (index > 0 && rows[index - 1].group != item.group) GroupDivider()
                 ContextMenuRow(item = item, onClick = { onItemClick(item) })
             }
             Spacer(Modifier.height(SegueSpacing.sm))
         }
     }
+}
+
+/** Symfonium's buttons across the top of a sheet: equal widths, a 20 icon over its label. */
+@Composable
+private fun QuickActions(items: List<ContextMenuItem>, onItemClick: (ContextMenuItem) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SegueSpacing.lg)
+            .padding(top = SegueSpacing.xs, bottom = SegueSpacing.md)
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
+    ) {
+        items.forEach { item ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .heightIn(min = SegueSizes.quickAction)
+                    .clip(SegueShapes.lg)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable(role = Role.Button) { onItemClick(item) }
+                    .padding(horizontal = SegueSpacing.xs, vertical = SegueSpacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(SegueSpacing.xs, Alignment.CenterVertically),
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(SegueSizes.iconSmall),
+                )
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+    )
 }
 
 @Composable
@@ -162,7 +264,7 @@ private fun ContextMenuRow(item: ContextMenuItem, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SegueSizes.sheetRow)
+            .heightIn(min = SegueSizes.sheetRow)
             .clickable(onClick = onClick)
             .padding(horizontal = SegueSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,7 +276,20 @@ private fun ContextMenuRow(item: ContextMenuItem, onClick: () -> Unit) {
             modifier = Modifier.size(SegueSizes.iconSmall),
         )
         Spacer(Modifier.width(SegueSpacing.lg))
-        Text(text = item.label, style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = color,
+            modifier = Modifier.weight(1f),
+        )
+        item.value?.let {
+            Spacer(Modifier.width(SegueSpacing.lg))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -185,10 +300,11 @@ private fun ContextMenuContentPreview() {
         ContextMenuContent(
             header = ContextMenuHeader(title = "Nude", subtitle = "Radiohead · In Rainbows", coverArtId = null),
             items = persistentListOf(
-                ContextMenuItem(id = "next", label = "Play next", icon = SegueIcons.PlayNext),
-                ContextMenuItem(id = "queue", label = "Add to queue", icon = SegueIcons.AddToQueue),
+                ContextMenuItem(id = "next", label = "Play next", icon = SegueIcons.PlayNext, quick = true),
+                ContextMenuItem(id = "queue", label = "Add to queue", icon = SegueIcons.AddToQueue, quick = true),
+                ContextMenuItem(id = "speed", label = "Speed", icon = SegueIcons.Speed, value = "1×"),
                 ContextMenuItem(id = "mix", label = "Instant mix", icon = SegueIcons.Related),
-                ContextMenuItem(id = "playlist", label = "Add to playlist", icon = SegueIcons.AddToPlaylist),
+                ContextMenuItem(id = "playlist", label = "Add to playlist", icon = SegueIcons.AddToPlaylist, group = 1),
                 ContextMenuItem(id = "remove", label = "Remove download", icon = SegueIcons.Remove, destructive = true),
             ),
             onItemClick = {},

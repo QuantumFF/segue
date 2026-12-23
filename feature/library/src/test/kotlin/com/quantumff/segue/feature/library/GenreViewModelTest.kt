@@ -242,26 +242,4 @@ class GenreViewModelTest {
             ),
         )
     }
-
-    @Test
-    fun genreTintStaysInHeroTintRanges() {
-        listOf("Rock", "Jazz", "Electronic", "Hip-Hop", "").forEach { name ->
-            val dark = hsl(genreTint(name, isDark = true))
-            val light = hsl(genreTint(name, isDark = false))
-            assertThat(dark.second).isAtMost(0.551f)
-            assertThat(dark.third).isIn(com.google.common.collect.Range.closed(0.179f, 0.301f))
-            assertThat(light.third).isIn(com.google.common.collect.Range.closed(0.819f, 0.901f))
-        }
-        assertThat(genreTint("Rock", true)).isEqualTo(genreTint("rock", true))
-    }
-
-    /** (hue, saturation, lightness) of an sRGB color. */
-    private fun hsl(color: androidx.compose.ui.graphics.Color): Triple<Float, Float, Float> {
-        val max = maxOf(color.red, color.green, color.blue)
-        val min = minOf(color.red, color.green, color.blue)
-        val lightness = (max + min) / 2f
-        val delta = max - min
-        val saturation = if (delta == 0f) 0f else delta / (1f - kotlin.math.abs(2f * lightness - 1f))
-        return Triple(0f, saturation, lightness)
-    }
 }

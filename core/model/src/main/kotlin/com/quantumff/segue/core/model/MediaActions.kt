@@ -24,6 +24,9 @@ enum class MediaAction {
     Unfavorite,
     GoToAlbum,
     GoToArtist,
+
+    /** On a song: its details sheet. */
+    Info,
     Download,
     RemoveDownload,
     Rename,
@@ -47,20 +50,27 @@ enum class MediaActionFailure {
 
 /** Menu orders from DESIGN.md §5.7: albums, artists and playlists put Play, Shuffle and Shuffle albums first. */
 object MediaActions {
+    /**
+     * Play does what a tap on the song's row does. [isPlaying]: the song is the player's current one, on its
+     * own menu in Now Playing or the mini player, so there is nothing to start.
+     */
     fun song(
         isStarred: Boolean,
         hasAlbum: Boolean = true,
         hasArtist: Boolean = true,
         inPlaylist: Boolean = false,
+        isPlaying: Boolean = false,
     ): ImmutableList<MediaAction> = buildList {
+        if (!isPlaying) add(MediaAction.Play)
         add(MediaAction.PlayNext)
         add(MediaAction.AddToQueue)
         add(MediaAction.InstantMix)
         add(MediaAction.AddToPlaylist)
         add(if (isStarred) MediaAction.Unfavorite else MediaAction.Favorite)
+        add(MediaAction.Download)
         if (hasAlbum) add(MediaAction.GoToAlbum)
         if (hasArtist) add(MediaAction.GoToArtist)
-        add(MediaAction.Download)
+        add(MediaAction.Info)
         if (inPlaylist) add(MediaAction.RemoveFromPlaylist)
     }.toImmutableList()
 
@@ -85,6 +95,8 @@ object MediaActions {
         MediaAction.Play,
         MediaAction.Shuffle,
         MediaAction.ShuffleAlbums,
+        MediaAction.PlayNext,
+        MediaAction.AddToQueue,
         if (isStarred) MediaAction.Unfavorite else MediaAction.Favorite,
         downloadAction(isDownloaded),
     )

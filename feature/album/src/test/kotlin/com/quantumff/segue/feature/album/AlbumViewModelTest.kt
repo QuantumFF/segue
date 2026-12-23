@@ -13,7 +13,6 @@ import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumPlayRequest
 import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.DiscTitle
-import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.HeroPlayback
 import com.quantumff.segue.core.model.InstantMixSeed
@@ -27,7 +26,6 @@ import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.PlayerUiState
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
-import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.play.FakePlayerStateSource
@@ -42,7 +40,6 @@ import com.quantumff.segue.core.testing.repository.FakeStarRatingRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -381,6 +378,20 @@ class AlbumViewModelTest {
     }
 
     @Test
+    fun theSelectionIsQueuedInTheOrderPicked() = runTest {
+        val viewModel = viewModel()
+        val picked = listOf(songs[2], songs[0])
+
+        viewModel.onSelectionAction(picked, MediaAction.PlayNext, MediaActionHost())
+        viewModel.onSelectionAction(picked, MediaAction.Favorite, MediaActionHost())
+
+        assertThat(play.plays).containsExactly(
+            RecordingPlayIntents.Play(PlayTarget.Songs(picked), QueuePlacement.Next, false),
+        )
+        assertThat(stars.starred.keys).containsExactly(MediaKind.Song to "s3", MediaKind.Song to "s1")
+    }
+
+    @Test
     fun menusGoThroughTheMediaActionHandler() = runTest {
         seed()
         val viewModel = viewModel()
@@ -457,5 +468,21 @@ class AlbumViewModelTest {
             snackbars.onAction(removed)
             assertThat((awaitItem() as AlbumUiState.Success).download).isEqualTo(DownloadStatus.Downloading(0.5f))
         }
+    }
+
+    @Test
+    fun aRowLeavesOutTheAlbumsOwnArtistAndKeepsAGuest() {
+        val album = TestData.album("a1", artist = "Artist 1")
+        val own = TestData.song("s1")
+        val guest = own.copy(id = "s2", artist = "Artist 1 feat. Someone")
+        val state = AlbumUiState.Success(
+            album = album,
+            songs = persistentListOf(own, guest),
+            discs = persistentListOf(),
+            moreByArtist = persistentListOf(),
+        )
+
+        assertThat(state.trackRow(own).artist).isEmpty()
+        assertThat(state.trackRow(guest).artist).isEqualTo("Artist 1 feat. Someone")
     }
 }

@@ -24,7 +24,6 @@ object SegueIcons {
     val Library by lazy { lucide("library-big", LucidePaths.LibraryBig) }
     val LibrarySelected by lazy { lucide("library-big", LucidePaths.LibraryBig, strokeWidth = SELECTED_STROKE) }
     val Playlists by lazy { lucide("list-music", LucidePaths.ListMusic) }
-    val PlaylistsSelected by lazy { lucide("list-music", LucidePaths.ListMusic, strokeWidth = SELECTED_STROKE) }
     val Search by lazy { lucide("search", LucidePaths.Search) }
     val SearchSelected by lazy { lucide("search", LucidePaths.Search, strokeWidth = SELECTED_STROKE) }
     val Account by lazy { lucide("circle-user-round", LucidePaths.CircleUserRound) }
@@ -77,6 +76,7 @@ object SegueIcons {
     val AddToPlaylist by lazy { lucide("list-plus", LucidePaths.ListPlus) }
     val DragHandle by lazy { lucide("grip-vertical", LucidePaths.GripVertical) }
     val Remove by lazy { lucide("trash", LucidePaths.Trash) }
+    val RemoveFromList by lazy { lucide("circle-minus", LucidePaths.CircleMinus) }
     val ScrollToCurrent by lazy { lucide("locate-fixed", LucidePaths.LocateFixed) }
     val UploadQueue by lazy { lucide("cloud-upload", LucidePaths.CloudUpload) }
     val DownloadQueue by lazy { lucide("cloud-download", LucidePaths.CloudDownload) }
@@ -88,6 +88,23 @@ object SegueIcons {
     val Offline by lazy { lucide("cloud-off", LucidePaths.CloudOff) }
     val Lock by lazy { lucide("lock", LucidePaths.Lock) }
     val Error by lazy { lucide("circle-alert", LucidePaths.CircleAlert) }
+
+    val ThemeMode by lazy { lucide("sun-moon", LucidePaths.SunMoon) }
+    val AccentSource by lazy { lucide("palette", LucidePaths.Palette) }
+    val AccentColor by lazy { lucide("droplet", LucidePaths.Droplet) }
+    val ReplayGain by lazy { lucide("audio-lines", LucidePaths.AudioLines) }
+    val Normalization by lazy { lucide("sliders-horizontal", LucidePaths.SlidersHorizontal) }
+    val Bluetooth by lazy { lucide("bluetooth", LucidePaths.Bluetooth) }
+    val Wifi by lazy { lucide("wifi", LucidePaths.Wifi) }
+    val MobileData by lazy { lucide("signal", LucidePaths.Signal) }
+    val Cache by lazy { lucide("database", LucidePaths.Database) }
+    val DownloadQuality by lazy { lucide("file-music", LucidePaths.FileMusic) }
+    val Storage by lazy { lucide("hard-drive", LucidePaths.HardDrive) }
+    val Charging by lazy { lucide("battery-charging", LucidePaths.BatteryCharging) }
+    val QueueSync by lazy { lucide("cloud-sync", LucidePaths.CloudSync) }
+    val Notification by lazy { lucide("bell", LucidePaths.Bell) }
+    val Update by lazy { lucide("circle-arrow-up", LucidePaths.CircleArrowUp) }
+    val Licenses by lazy { lucide("scroll-text", LucidePaths.ScrollText) }
 }
 
 private const val VIEWPORT = 24f

@@ -1,16 +1,13 @@
 package com.quantumff.segue.feature.nowplaying
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
-import com.quantumff.segue.core.designsystem.theme.SegueMotion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 
 /**
  * Now Playing over the shell. It slides up from the bottom with the `player` spring and slides back
@@ -19,10 +16,11 @@ import com.quantumff.segue.core.designsystem.theme.SegueMotion
  *
  * @param onAlbumClick, [onArtistClick], [onPlaylistClick] and [onGenreClick] should collapse Now
  *   Playing before navigating.
- * @param queueContent the Queue panel. Its argument shows the details sheet for a queued song.
+ * @param queueContent the Queue panel.
  * @param start the panel and menu shown each time it opens.
  * @param opening counts the openings: a new one starts Now Playing over as [start] asks, even while
  *   it is still sliding down from the last.
+ * @param pull lets a swipe up on the mini player open it under the finger.
  */
 @Composable
 fun NowPlayingOverlay(
@@ -33,12 +31,13 @@ fun NowPlayingOverlay(
     onPlaylistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
-    queueContent: @Composable (onInfo: (songId: String) -> Unit) -> Unit,
+    queueContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     start: NowPlayingStart = NowPlayingStart.Default,
     opening: Int = 0,
+    pull: NowPlayingPull = rememberNowPlayingPull(open = visible),
 ) {
-    NowPlayingOverlay(visible = visible, opening = opening, modifier = modifier) {
+    NowPlayingOverlay(visible = visible, opening = opening, modifier = modifier, pull = pull) {
         NowPlayingScreen(
             onCollapse = onCollapse,
             onAlbumClick = onAlbumClick,
@@ -58,17 +57,20 @@ internal fun NowPlayingOverlay(
     visible: Boolean,
     opening: Int,
     modifier: Modifier = Modifier,
+    pull: NowPlayingPull = rememberNowPlayingPull(open = visible),
     content: @Composable () -> Unit,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(spring(PLAYER_DAMPING, PLAYER_STIFFNESS, IntOffset.VisibilityThreshold)) { it },
-        exit = slideOutVertically(SegueMotion.longExit()) { it } + fadeOut(SegueMotion.longExit()),
-        modifier = modifier,
-    ) {
-        key(opening) { content() }
+    LaunchedEffect(pull, visible) { pull.settle(visible) }
+    Box(modifier.fillMaxSize().onSizeChanged { pull.heightPx = it.height.toFloat() }) {
+        if (visible || pull.isShown) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationY = (1f - pull.openFraction).coerceAtLeast(0f) * size.height
+                    alpha = pull.presence
+                },
+            ) {
+                key(opening) { content() }
+            }
+        }
     }
 }
-
-private const val PLAYER_DAMPING = 0.85f
-private const val PLAYER_STIFFNESS = 400f

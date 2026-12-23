@@ -1,12 +1,11 @@
 package com.quantumff.segue.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.AlbumCard
 import com.quantumff.segue.core.designsystem.component.AlbumCardSkeleton
+import com.quantumff.segue.core.designsystem.component.AlbumGridCells
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
@@ -35,9 +35,12 @@ import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SkeletonPulse
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
+import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberDelayedVisibility
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
+import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.model.toCardState
 import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -46,10 +49,12 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
 import com.quantumff.segue.core.model.ScreenState
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 
 @Composable
 fun AlbumListScreen(
@@ -78,7 +83,7 @@ fun AlbumListScreen(
 }
 
 /**
- * A Home section's "See all": the albums in a `GridCells.Adaptive(150)` grid. The offline chip
+ * A Home section's "See all": the albums in a [AlbumGridCells] grid. The offline chip
  * behaves as Home's: it retries through [onRefresh], or in Offline mode opens the setting through
  * [onOfflineModeSettingClick].
  */
@@ -105,8 +110,8 @@ fun AlbumListScreen(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = extraScreenMargin(screenMargin(maxWidth)))) {
             SubScreenTopBar(title = stringResource(uiState.type.title), onBackClick = onBackClick)
             // Offline the chip explains an empty grid too; an unreachable server with nothing cached has the empty state.
             val status = uiState.offlineStatus
@@ -126,6 +131,7 @@ fun AlbumListScreen(
                 when (uiState.screenState) {
                     ScreenState.Content -> AlbumGrid(
                         albums = uiState.albums,
+                        downloads = uiState.albumDownloads,
                         onAlbumClick = { onAlbumClick(it.id) },
                         onAlbumLongClick = { menuAlbum = it },
                     )
@@ -165,7 +171,11 @@ fun AlbumListScreen(
     menuAlbum?.let { album ->
         MediaContextMenu(
             header = album.toMenuHeader(),
-            actions = MediaActions.album(isStarred = album.isStarred, hasArtist = album.artistId != null),
+            actions = MediaActions.album(
+                isStarred = album.isStarred,
+                hasArtist = album.artistId != null,
+                isDownloaded = album.id in uiState.albumDownloads,
+            ),
             onAction = { onAlbumAction(album, it) },
             onDismissRequest = { menuAlbum = null },
         )
@@ -173,10 +183,15 @@ fun AlbumListScreen(
 }
 
 @Composable
-private fun AlbumGrid(albums: ImmutableList<Album>, onAlbumClick: (Album) -> Unit, onAlbumLongClick: (Album) -> Unit) {
+private fun AlbumGrid(
+    albums: ImmutableList<Album>,
+    downloads: ImmutableMap<String, DownloadStatus>,
+    onAlbumClick: (Album) -> Unit,
+    onAlbumLongClick: (Album) -> Unit,
+) {
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(SegueSizes.albumGridCell),
+        columns = AlbumGridCells,
         contentPadding = PaddingValues(
             start = SegueSpacing.lg,
             end = SegueSpacing.lg,
@@ -184,12 +199,13 @@ private fun AlbumGrid(albums: ImmutableList<Album>, onAlbumClick: (Album) -> Uni
             bottom = bottom + SegueSpacing.lg,
         ),
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-        verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(albums, key = { it.id }, contentType = { "albumCard" }) { album ->
+            val download = downloads[album.id]
             AlbumCard(
-                state = remember(album) { album.toCardState() },
+                state = remember(album, download) { album.toCardState(download = download?.toBadgeState()) },
                 onClick = { onAlbumClick(album) },
                 onLongClick = { onAlbumLongClick(album) },
                 artDisplaySize = SegueSizes.albumGridCell,
@@ -203,10 +219,10 @@ private fun AlbumGridSkeleton() {
     if (!rememberDelayedVisibility()) return
     SkeletonPulse {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(SegueSizes.albumGridCell),
+            columns = AlbumGridCells,
             contentPadding = PaddingValues(SegueSpacing.lg),
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
             userScrollEnabled = false,
         ) {
             items(SKELETON_COUNT, contentType = { "skeleton" }) { AlbumCardSkeleton(width = SegueSizes.albumGridCell) }
@@ -214,7 +230,7 @@ private fun AlbumGridSkeleton() {
     }
 }
 
-private const val SKELETON_COUNT = 6
+private const val SKELETON_COUNT = 12
 
 private val AlbumListType.title: Int
     get() = when (this) {

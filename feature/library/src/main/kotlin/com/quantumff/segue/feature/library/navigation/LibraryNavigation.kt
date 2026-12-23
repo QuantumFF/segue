@@ -26,7 +26,8 @@ fun NavController.navigateToGenre(genre: String, navOptions: NavOptions? = null)
 
 /**
  * @param requestedTab a tab to switch to once, over the last one shown (Home's "See all" on
- * Genres); [onRequestedTabShow] runs once it has switched so the request can be dropped.
+ * Playlists and Genres); [onRequestedTabShow] runs once it has switched so the request can be dropped.
+ * @param onOfflineModeSettingClick the offline chip in Offline mode: Settings at Downloads & storage.
  */
 @Suppress("LongParameterList")
 fun NavGraphBuilder.libraryScreen(
@@ -41,6 +42,7 @@ fun NavGraphBuilder.libraryScreen(
     requestedTab: () -> LibraryTab? = { null },
     onRequestedTabShow: () -> Unit = {},
     reselections: Flow<Unit> = emptyFlow(),
+    onOfflineModeSettingClick: () -> Unit = onAccountClick,
 ) {
     composable<LibraryRoute> {
         ScreenBackground {
@@ -56,6 +58,7 @@ fun NavGraphBuilder.libraryScreen(
                 requestedTab = requestedTab(),
                 onRequestedTabShow = onRequestedTabShow,
                 reselections = reselections,
+                onOfflineModeSettingClick = onOfflineModeSettingClick,
             )
         }
     }

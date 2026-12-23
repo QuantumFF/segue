@@ -78,14 +78,20 @@ fun HeroHeaderSkeleton(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = SegueSizes.topBar, bottom = SegueSpacing.lg),
+            .padding(bottom = SegueSpacing.lg),
     ) {
         val screenHeight = heroScreenHeight()
         val layout = heroLayout(maxWidth, screenHeight)
-        val artSize = heroArtSize(layout, circular = false, screenHeight = screenHeight)
+        val artSize = heroArtThatFits(
+            size = heroArtSize(layout, circular = false, screenHeight = screenHeight),
+            layout = layout,
+            width = maxWidth,
+            screenHeight = screenHeight,
+        )
+        val top = Modifier.padding(top = heroTopPadding(layout))
         if (layout != HeroLayout.Compact) {
             Row(
-                modifier = Modifier
+                modifier = top
                     .fillMaxWidth()
                     .then(
                         if (layout == HeroLayout.Wide) {
@@ -103,13 +109,13 @@ fun HeroHeaderSkeleton(modifier: Modifier = Modifier) {
             }
         } else {
             Column(
-                modifier = Modifier
+                modifier = top
                     .fillMaxWidth()
                     .padding(horizontal = SegueSpacing.screenMarginCompact),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 SkeletonBlock(Modifier.size(artSize), shape = SegueShapes.md)
-                Spacer(Modifier.height(SegueSpacing.lg))
+                Spacer(Modifier.height(SegueSpacing.md))
                 HeroTextSkeleton(Alignment.CenterHorizontally)
             }
         }

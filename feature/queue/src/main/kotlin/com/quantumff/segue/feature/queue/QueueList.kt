@@ -68,6 +68,8 @@ object QueueList {
                     album = item.album,
                     durationSeconds = item.durationMillis / MILLIS_PER_SECOND,
                     coverArtId = item.coverArtId,
+                    // The equalizer covers the current row's art, and Now Playing has its heart.
+                    isFavorite = item.isStarred && position != current,
                     isCurrent = position == current,
                     isPlaying = position == current && isPlaying,
                 ),

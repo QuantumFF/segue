@@ -1,18 +1,16 @@
 package com.quantumff.segue.feature.nowplaying
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
@@ -45,8 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,28 +55,43 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.NowPlayingTopBar
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
+import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueBaseColors
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
+import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.designsystem.util.fadeOutStops
 import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.model.QueueSource
@@ -87,30 +101,34 @@ import com.quantumff.segue.feature.nowplaying.component.CompactTrackHeader
 import com.quantumff.segue.feature.nowplaying.component.NowPlayingBackground
 import com.quantumff.segue.feature.nowplaying.component.NowPlayingSeekbar
 import com.quantumff.segue.feature.nowplaying.component.PanelBar
+import com.quantumff.segue.feature.nowplaying.component.PanelHandle
 import com.quantumff.segue.feature.nowplaying.component.SleepTimerChip
+import com.quantumff.segue.feature.nowplaying.component.TITLE_LINE
+import com.quantumff.segue.feature.nowplaying.component.TITLE_SIZE
 import com.quantumff.segue.feature.nowplaying.component.TrackMetadata
 import com.quantumff.segue.feature.nowplaying.component.TransportRow
 import com.quantumff.segue.feature.nowplaying.component.label
+import com.quantumff.segue.feature.nowplaying.component.playButtonSize
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsPanel
 import com.quantumff.segue.feature.nowplaying.related.RelatedActions
 import com.quantumff.segue.feature.nowplaying.related.RelatedPanel
 import com.quantumff.segue.feature.nowplaying.sheet.ClearQueueDialog
+import com.quantumff.segue.feature.nowplaying.sheet.LoadQueueDialog
 import com.quantumff.segue.feature.nowplaying.sheet.NowPlayingMenu
 import com.quantumff.segue.feature.nowplaying.sheet.NowPlayingMenuAction
 import com.quantumff.segue.feature.nowplaying.sheet.SaveQueueAsPlaylistDialog
 import com.quantumff.segue.feature.nowplaying.sheet.SleepTimerSheet
+import com.quantumff.segue.feature.nowplaying.sheet.SongMenu
 import com.quantumff.segue.feature.nowplaying.sheet.SpeedSheet
-import com.quantumff.segue.feature.nowplaying.sheet.TrackDetailsSheet
-import kotlin.coroutines.cancellation.CancellationException
+import com.quantumff.segue.feature.nowplaying.sheet.isStarred
+import com.quantumff.segue.feature.nowplaying.sheet.rememberOpenedSong
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.CoroutineStart
 
 /**
  * Now Playing (DESIGN.md §4.7).
  *
- * @param queueContent the Queue panel; the app fills it with the queue feature's content. Its
- *   argument shows the details sheet for a queued song (a queue row's Info).
+ * @param queueContent the Queue panel; the app fills it with the queue feature's content.
  * @param start the panel and menu shown when it opens.
  */
 @Composable
@@ -121,13 +139,11 @@ fun NowPlayingScreen(
     onPlaylistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
-    queueContent: @Composable (onInfo: (songId: String) -> Unit) -> Unit,
+    queueContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     start: NowPlayingStart = NowPlayingStart.Default,
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
-    var queueInfoFor by rememberSaveable { mutableStateOf<String?>(null) }
-    val queuePanel: @Composable () -> Unit = remember(queueContent) { { queueContent { queueInfoFor = it } } }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val position = viewModel.positionMillis.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
@@ -143,6 +159,7 @@ fun NowPlayingScreen(
         onGenreClick,
         onAddToPlaylist,
     ) {
+        val menuHost = MediaActionHost(onAlbumClick, onArtistClick, onAddToPlaylist)
         NowPlayingActions(
             onCollapse = onCollapse,
             onPlayPause = viewModel::togglePlayPause,
@@ -175,9 +192,14 @@ fun NowPlayingScreen(
             onStepLyricsSize = viewModel::stepLyricsSize,
             onRetryRelated = { viewModel.retryRelated() },
             onPlayRelated = viewModel::playRelated,
-            onPlayNext = viewModel::playNext,
-            onAddToQueue = viewModel::addToQueue,
+            onSongAction = { song, action -> viewModel.onSongAction(song, action, menuHost) },
+            onInfo = viewModel::showInfo,
+            onQueue = viewModel::queue,
             onSaveQueueAsPlaylist = viewModel::saveQueueAsPlaylist,
+            onSaveQueueToServer = viewModel::saveQueueToServer,
+            onLoadQueueFromServer = viewModel::loadQueueFromServer,
+            onConfirmQueueLoad = viewModel::confirmQueueLoad,
+            onCancelQueueLoad = viewModel::cancelQueueLoad,
             onClearQueue = viewModel::clearQueue,
         )
     }
@@ -188,24 +210,21 @@ fun NowPlayingScreen(
         activeLyricLine = { activeLyricLine.value },
         related = related,
         actions = actions,
-        queueContent = queuePanel,
+        queueContent = queueContent,
         modifier = modifier,
         start = start,
         lyricsSize = lyricsSize,
     )
-    queueInfoFor?.let { songId ->
-        val details by remember(viewModel, songId) { viewModel.songDetails(songId) }.collectAsStateWithLifecycle(null)
-        // Like Now Playing's own sheets, in the app's colors.
-        SegueBaseColors { TrackDetailsSheet(details = details, onDismissRequest = { queueInfoFor = null }) }
-    }
 }
 
 /** Which sheet or dialog is open. */
 private enum class NowPlayingSheet {
     Menu,
+
+    /** The current song's context sheet. */
+    Song,
     SleepTimer,
     Speed,
-    Details,
     SaveQueue,
     ClearQueue,
 }
@@ -237,6 +256,7 @@ internal fun NowPlayingScreen(
     var openPanel by rememberSaveable { mutableStateOf(start.panel) }
     var sheet by rememberSaveable { mutableStateOf(if (start.openMenu) NowPlayingSheet.Menu else null) }
     val panelDrag = rememberPanelDrag(onClose = { openPanel = null })
+    val seekDrag = remember { SeekDrag() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val layout = nowPlayingLayout(WindowShape(width = maxWidth, height = maxHeight, posture = posture))
@@ -251,6 +271,9 @@ internal fun NowPlayingScreen(
         }
         val onOpenPanelChange: (NowPlayingPanel?) -> Unit = remember { { openPanel = it } }
         val onMenuClick: () -> Unit = remember { { sheet = NowPlayingSheet.Menu } }
+        // A song the library doesn't have, as in another device's queue, has only the player's menu.
+        val songSheet = if (state.song != null) NowPlayingSheet.Song else NowPlayingSheet.Menu
+        val onSongMenu: () -> Unit = remember(songSheet) { { sheet = songSheet } }
         val onSleepTimerClick: () -> Unit = remember { { sheet = NowPlayingSheet.SleepTimer } }
         val track = state.track
         // Rebuilt when the state or the open panel changes, not on position ticks: the position is a lambda.
@@ -265,7 +288,9 @@ internal fun NowPlayingScreen(
                     openPanel,
                     onOpenPanelChange,
                     onMenuClick,
+                    onSongMenu,
                     onSleepTimerClick,
+                    seekDrag,
                 )
             }
         }
@@ -296,6 +321,7 @@ internal fun NowPlayingScreen(
                 NowPlayingMenu(
                     track = current,
                     speed = state.speed,
+                    sleepTimer = state.sleepTimer,
                     onAction = { action ->
                         when (action) {
                             NowPlayingMenuAction.SleepTimer -> sheet = NowPlayingSheet.SleepTimer
@@ -308,12 +334,16 @@ internal fun NowPlayingScreen(
 
                             NowPlayingMenuAction.SaveQueueAsPlaylist -> sheet = NowPlayingSheet.SaveQueue
 
+                            NowPlayingMenuAction.SaveQueueToServer -> actions.onSaveQueueToServer()
+
+                            NowPlayingMenuAction.LoadQueueFromServer -> actions.onLoadQueueFromServer()
+
                             NowPlayingMenuAction.GoToAlbum -> current.albumId?.let(actions.onAlbumClick)
 
                             NowPlayingMenuAction.GoToArtist ->
                                 current.artists.firstOrNull()?.let { actions.onArtistClick(it.id) }
 
-                            NowPlayingMenuAction.Details -> sheet = NowPlayingSheet.Details
+                            NowPlayingMenuAction.Info -> actions.onInfo()
 
                             NowPlayingMenuAction.ClearQueue -> sheet = NowPlayingSheet.ClearQueue
                         }
@@ -336,7 +366,15 @@ internal fun NowPlayingScreen(
                 onDismissRequest = { sheet = null },
             )
 
-            NowPlayingSheet.Details -> TrackDetailsSheet(details = state.details, onDismissRequest = { sheet = null })
+            NowPlayingSheet.Song -> rememberOpenedSong(state.song)?.let { song ->
+                SongMenu(
+                    song = song,
+                    isStarred = isStarred(song, current),
+                    isCurrent = true,
+                    onAction = { actions.onSongAction(song, it) },
+                    onDismissRequest = { sheet = null },
+                )
+            }
 
             NowPlayingSheet.SaveQueue -> SaveQueueAsPlaylistDialog(
                 onConfirm = { name ->
@@ -357,6 +395,9 @@ internal fun NowPlayingScreen(
 
             null -> Unit
         }
+        state.queueLoadOffer?.let { offer ->
+            LoadQueueDialog(offer, onConfirm = actions.onConfirmQueueLoad, onDismiss = actions.onCancelQueueLoad)
+        }
     }
 }
 
@@ -372,6 +413,8 @@ private fun NowPlayingContent(
 ) {
     Box(Modifier.fillMaxSize()) {
         NowPlayingBackground(coverArtId = coverArtId, modifier = Modifier.fillMaxSize())
+        PanelShade(shown = parts != null && layout.shownPanel(parts.openPanel) != null)
+        TopShade()
         when {
             parts == null -> NothingPlaying(onCollapse = onCollapse)
 
@@ -395,6 +438,46 @@ private fun NowPlayingContent(
 }
 
 /**
+ * Darkens the backdrop while a panel is open, as its small text needs more contrast than the art's title.
+ * The whole window, also where the panel takes only part of it: a shade of one side ends in a seam.
+ */
+@Composable
+private fun PanelShade(shown: Boolean) {
+    val alpha by animateFloatAsState(
+        targetValue = if (shown) PANEL_SHADE_ALPHA else 0f,
+        animationSpec = SegueMotion.medium(),
+        label = "panelShade",
+    )
+    val shade = SegueTheme.colors.artShade
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(shade, alpha = alpha) })
+}
+
+/**
+ * Shades the status bar and top bar, so the source line reads over bright art. It fades out over half
+ * the window, too slowly to show where it ends.
+ */
+@Composable
+private fun TopShade() {
+    val shade = SegueTheme.colors.artShade.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE)
+    val statusBar = WindowInsets.statusBars
+    Box(
+        Modifier.fillMaxSize().drawWithCache {
+            val end = size.height * TOP_SHADE_END
+            // Full behind the overline; the white name under it needs less.
+            val hold = statusBar.getTop(this) + SegueSizes.topBar.toPx() / 2
+            val brush = Brush.verticalGradient(*fadeOutStops(shade, from = (hold / end).coerceAtMost(1f)), endY = end)
+            onDrawBehind { drawRect(brush, size = Size(size.width, end)) }
+        },
+    )
+}
+
+/** The time the seekbar is being dragged to, in millis, for the art to show; null at rest. */
+@Stable
+private class SeekDrag {
+    var target: Long? by mutableStateOf(null)
+}
+
+/**
  * What every Now Playing layout arranges: the playing [track] with its state and controls, the panels,
  * and which panel is open. It's rebuilt when one of them changes; the position is read through
  * [positionMillis], so a position tick doesn't rebuild it or recompose the layouts.
@@ -409,7 +492,9 @@ private class NowPlayingParts(
     val openPanel: NowPlayingPanel?,
     val onOpenPanelChange: (NowPlayingPanel?) -> Unit,
     val onMenuClick: () -> Unit,
+    val onSongMenu: () -> Unit,
     val onSleepTimerClick: () -> Unit,
+    val seekDrag: SeekDrag,
 )
 
 /** The three panels' bodies, drawn with light content over the art backdrop. */
@@ -423,11 +508,8 @@ private class PanelContent(
 ) {
     private val relatedActions = RelatedActions(
         onPlay = actions.onPlayRelated,
-        onPlayNext = actions.onPlayNext,
-        onAddToQueue = actions.onAddToQueue,
-        onAddToPlaylist = { actions.onAddToPlaylist(listOf(it.id)) },
-        onAlbumClick = actions.onAlbumClick,
-        onArtistClick = actions.onArtistClick,
+        onQueue = actions.onQueue,
+        onSongAction = actions.onSongAction,
         onRetry = actions.onRetryRelated,
     )
 
@@ -445,9 +527,13 @@ private class PanelContent(
                     modifier = modifier,
                 )
 
-                NowPlayingPanel.Queue -> Box(modifier.fillMaxSize()) { queueContent() }
+                NowPlayingPanel.Queue -> Box(modifier.fillMaxSize().fadeBottomEdge()) { queueContent() }
 
-                NowPlayingPanel.Related -> RelatedPanel(state = related, actions = relatedActions, modifier = modifier)
+                NowPlayingPanel.Related -> RelatedPanel(
+                    state = related,
+                    actions = relatedActions,
+                    modifier = modifier.fadeBottomEdge(),
+                )
             }
         }
     }
@@ -468,17 +554,20 @@ private fun OnArtContent(content: @Composable () -> Unit) {
             onSurface = colors.onArt,
             onSurfaceVariant = colors.onArtMuted,
             onBackground = colors.onArt,
+            // Behind a queue row that is being swiped.
+            background = containers.surfaceContainerLowest,
             surfaceContainerLowest = containers.surfaceContainerLowest,
             surfaceContainerLow = containers.surfaceContainerLow,
             surfaceContainer = containers.surfaceContainer,
             surfaceContainerHigh = containers.surfaceContainerHigh,
             surfaceContainerHighest = containers.surfaceContainerHighest,
-            // Tonal buttons (Play all, Retry): a light veil instead of the accent tint.
+            // Tonal buttons (Retry): a light veil instead of the accent tint.
             secondaryContainer = colors.onArt.copy(alpha = TONAL_ON_ART_ALPHA),
             onSecondaryContainer = colors.onArt,
-            // The accent doesn't hold contrast on every backdrop, so on-art highlights are light too: the
-            // current queue row is a light veil with light text, marked by its equalizer bars.
-            primary = colors.onArt,
+            // The current queue row's title and progress line keep the accent's hue, lightened to hold
+            // contrast on every backdrop, which makes a button filled with it take dark content.
+            primary = MaterialTheme.colorScheme.primary.readableOnArt(),
+            onPrimary = Color.Black,
             primaryContainer = colors.onArt.copy(alpha = TONAL_ON_ART_ALPHA),
             onPrimaryContainer = colors.onArt,
             outline = colors.onArt.copy(alpha = OUTLINE_ON_ART_ALPHA),
@@ -489,38 +578,149 @@ private fun OnArtContent(content: @Composable () -> Unit) {
     )
 }
 
+/**
+ * Fades rows out over the panel's bottom edge, where nothing but the backdrop separates it from the controls.
+ * The lists end in as much padding, so their last row is never faded.
+ */
+private fun Modifier.fadeBottomEdge(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val fade = SegueSpacing.xl.toPx()
+        val mask = Brush.verticalGradient(
+            *fadeOutStops(Color.Black, from = 0f),
+            startY = size.height - fade,
+            endY = size.height,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** This accent mixed with white until it reads on the dark backdrop. */
+private fun Color.readableOnArt(): Color {
+    var color = this
+    while (color.luminance() < MIN_ON_ART_LUMINANCE) color = lerp(color, Color.White, LIGHTEN_STEP)
+    return color
+}
+
+/** Like Symfonium's, stacked: the art, its title, the seekbar, the transport and the panel buttons. */
 @Composable
 private fun PhoneLayout(parts: NowPlayingParts, panelDrag: PanelDrag) {
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
     ) {
+        val content = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val compact = content < COMPACT_MAX_HEIGHT
+        // The height the art shares with the gaps.
+        val stackedRoom = content - SegueSizes.topBar - controlsHeight(compact, stacked = true)
+        val stackedArt = if (isLargeText()) stackedPortraitArt(maxWidth, stackedRoom) else null
+        val room = if (stackedArt != null) stackedRoom else content - SegueSizes.topBar - controlsHeight(compact)
+        val art = stackedArt ?: portraitArt(maxWidth, room)
+        val spare = room - art - SegueSpacing.xl
+        val gaps = playerGaps(spare, compact, over = parts.openPanel != null).animated()
+        PhoneColumn(parts, panelDrag, gaps, compact, art, stacked = stackedArt != null)
+    }
+}
+
+@Composable
+private fun PhoneColumn(
+    parts: NowPlayingParts,
+    panelDrag: PanelDrag,
+    gaps: PlayerGaps,
+    compact: Boolean,
+    art: Dp,
+    stacked: Boolean,
+) {
+    // The controls stay as wide as the art, with its 24 margins.
+    val contentWidth = max(art + SegueSpacing.xl * 2, CONTENT_WIDTH)
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         parts.TopBar()
         parts.ArtOrPanel(
             panelDrag = panelDrag,
-            panelHeader = { CompactTrackHeader(track = parts.track, onClick = { parts.onOpenPanelChange(null) }) },
+            panelHeader = {
+                PanelHeader(parts, compact)
+            },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            // Art and metadata stay together, centered in the space above the controls.
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val artHeight = min(maxWidth - SegueSpacing.xl, maxHeight - METADATA_ALLOWANCE)
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                    parts.Art(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(artHeight),
-                    )
-                    parts.Metadata()
-                }
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                parts.Art(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    maxSide = max(art, SegueSizes.nowPlayingArtMax),
+                )
+                parts.Metadata(contentWidth, stacked)
             }
         }
-        parts.Controls()
-        parts.BottomRow()
+        parts.Controls(gaps, compact, contentWidth)
+        parts.BottomRow(contentWidth)
     }
 }
+
+/**
+ * What stands over the open panel and leads back to the art: the current track, or a drag handle over the
+ * queue, whose own rows show that track. It stays as it was while the panel closes.
+ */
+@Composable
+private fun PanelHeader(parts: NowPlayingParts, compact: Boolean) {
+    var shown by remember { mutableStateOf(parts.openPanel) }
+    if (parts.openPanel != null) shown = parts.openPanel
+    val onClick = { parts.onOpenPanelChange(null) }
+    AnimatedContent(
+        targetState = shown == NowPlayingPanel.Queue,
+        transitionSpec = {
+            fadeIn(SegueMotion.medium()) togetherWith fadeOut(SegueMotion.medium()) using
+                SizeTransform(clip = false) { _, _ -> SegueMotion.medium() }
+        },
+        label = "panelHeader",
+        // The handle's target reaches over the queue's own header.
+        modifier = Modifier.zIndex(1f),
+    ) { isQueue ->
+        if (isQueue) PanelHandle(onClick) else CompactTrackHeader(parts.track, onClick, compact = compact)
+    }
+}
+
+/** These gaps, gliding to their new values as a panel opens or closes. */
+@Composable
+private fun PlayerGaps.animated(): PlayerGaps {
+    val spec: AnimationSpec<Dp> = if (LocalReduceMotion.current) snap() else SegueMotion.longEnter()
+    val aboveSeekbar by animateDpAsState(aboveSeekbar, spec, label = "aboveSeekbar")
+    val belowTimes by animateDpAsState(belowTimes, spec, label = "belowTimes")
+    val belowTransport by animateDpAsState(belowTransport, spec, label = "belowTransport")
+    return PlayerGaps(aboveSeekbar, belowTimes, belowTransport)
+}
+
+/** Whether the text is too large for the artist and the album to share a line. */
+@Composable
+private fun isLargeText(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+
+/**
+ * What the metadata, with a line each for the artist and the album if [stacked], the seekbar, transport
+ * and, [withBottomRow], the panel buttons need without any gaps.
+ */
+@Composable
+private fun controlsHeight(compact: Boolean, withBottomRow: Boolean = true, stacked: Boolean = false): Dp {
+    val type = MaterialTheme.typography
+    val title = lineHeight(type.titleLarge.copy(fontSize = TITLE_SIZE, lineHeight = TITLE_LINE))
+    val names = lineHeight(type.bodyLarge) * if (stacked) 2 else 1
+    val label = lineHeight(type.labelMedium)
+    val times = label + TIMES_PADDING
+    val bottomRow = if (withBottomRow) PANEL_BAR_ICONS_HEIGHT + label else 0.dp
+    return title + names + METADATA_PADDING + times + SEEK_SLOT_HEIGHT + playButtonSize(compact) + bottomRow
+}
+
+/**
+ * How tall a line of [style] is. It grows with its font size, which the system scales less the larger it
+ * is, so converting the line height itself would come out short.
+ */
+@Composable
+private fun lineHeight(style: TextStyle): Dp =
+    with(LocalDensity.current) { style.fontSize.toDp() } * (style.lineHeight.value / style.fontSize.value)
 
 /**
  * The art, drawn by [art], or the open panel in its place under an optional [panelHeader]: a panel
@@ -568,9 +768,12 @@ private fun PanelInPlaceOfArt(parts: NowPlayingParts, panelDrag: PanelDrag, head
         val pagerState = rememberPagerState(initialPage = (parts.openPanel ?: NowPlayingPanel.Lyrics).ordinal) {
             NowPlayingPanel.entries.size
         }
-        SyncPager(pagerState, NowPlayingPanel.entries, parts.openPanel) { parts.onOpenPanelChange(it) }
+        SyncPager(pagerState, parts.openPanel) { parts.onOpenPanelChange(it) }
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), key = { it }) { page ->
-            parts.panels.Panel(NowPlayingPanel.entries[page], Modifier.fillMaxSize())
+            val panel = NowPlayingPanel.entries[page]
+            // Rows keep 16 of their own: with 8 more they line up with the header and controls at 24.
+            val inset = if (panel == NowPlayingPanel.Lyrics) 0.dp else SegueSpacing.sm
+            parts.panels.Panel(panel, Modifier.fillMaxSize().padding(horizontal = inset))
         }
     }
 }
@@ -649,8 +852,13 @@ private fun PhoneLandscapeLayout(parts: NowPlayingParts) {
                     .weight(1f)
                     .fillMaxHeight(),
             ) {
-                parts.TopBar()
-                parts.MetadataControlsAndBottomRow(Modifier.weight(1f))
+                // Lined up with the controls under it, not the column.
+                parts.TopBar(
+                    Modifier
+                        .widthIn(max = CONTENT_WIDTH)
+                        .align(Alignment.CenterHorizontally),
+                )
+                parts.MetadataControlsAndBottomRow(Modifier.weight(1f).fillMaxWidth())
             }
             // The panel keeps its full width while its area grows or shrinks, so its pager never
             // lays out at a sliver of a page.
@@ -659,12 +867,12 @@ private fun PhoneLandscapeLayout(parts: NowPlayingParts) {
             Box(
                 Modifier
                     .width(animatedPanelWidth)
-                    .fillMaxHeight()
-                    .clipToBounds(),
+                    .fillMaxHeight(),
             ) {
                 SidePanel(
                     parts = parts,
                     modifier = Modifier
+                        .clipToBounds()
                         .wrapContentWidth(Alignment.Start, unbounded = true)
                         .width(laidOutWidth)
                         .fillMaxHeight(),
@@ -687,7 +895,7 @@ private fun SidePanel(parts: NowPlayingParts, modifier: Modifier = Modifier) {
         var shown by remember { mutableStateOf(parts.openPanel ?: NowPlayingPanel.Lyrics) }
         if (parts.openPanel != null) shown = parts.openPanel
         val pagerState = rememberPagerState(initialPage = shown.ordinal) { NowPlayingPanel.entries.size }
-        SyncPager(pagerState, NowPlayingPanel.entries, parts.openPanel) { parts.onOpenPanelChange(it) }
+        SyncPager(pagerState, parts.openPanel) { parts.onOpenPanelChange(it) }
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -701,104 +909,135 @@ private fun SidePanel(parts: NowPlayingParts, modifier: Modifier = Modifier) {
 }
 
 /**
- * Art and controls on the left, the panels as tabs on the right. The tab shown is the open panel, the
- * same one the other layouts show, or Queue when none is open; choosing a tab opens that panel.
+ * Art and controls on the left, the panels as tabs on the right, in the order of the other layouts'
+ * buttons. The tab shown is the open panel, the same one the other layouts show, or Queue when none is
+ * open; choosing a tab opens that panel.
  */
 @Composable
 private fun TwoPaneLayout(parts: NowPlayingParts) {
-    val tabs = TWO_PANE_TABS
-    val shown = NowPlayingLayout.TwoPane.shownPanel(parts.openPanel) ?: tabs.first()
-    val pagerState = rememberPagerState(initialPage = tabs.indexOf(shown)) { tabs.size }
+    val tabs = NowPlayingPanel.entries
+    val shown = NowPlayingLayout.TwoPane.shownPanel(parts.openPanel) ?: NowPlayingPanel.Queue
+    val pagerState = rememberPagerState(initialPage = shown.ordinal) { tabs.size }
     // A swipe to another tab opens it; settling on Queue with no panel open leaves none open.
-    SyncPager(pagerState, tabs, parts.openPanel) { settled -> if (settled != shown) parts.onOpenPanelChange(settled) }
-    Row(
-        Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-    ) {
-        Column(Modifier.weight(ART_PANE_WEIGHT)) {
-            parts.TopBar()
-            // Art, metadata and controls stay together, centered, instead of the art floating in a
-            // tall pane far from its title and controls.
-            BoxWithConstraints(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                val artHeight = min(maxWidth - SegueSpacing.xl, maxHeight - METADATA_ALLOWANCE - CONTROLS_ALLOWANCE)
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                    parts.Art(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(artHeight),
-                    )
-                    parts.Metadata()
-                    parts.Controls()
-                }
-            }
-            Spacer(Modifier.height(SegueSpacing.lg))
-        }
-        Column(
+    SyncPager(pagerState, parts.openPanel) { settled -> if (settled != shown) parts.onOpenPanelChange(settled) }
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(Modifier.fillMaxSize()) {
+        Row(
             Modifier
-                .weight(1f - ART_PANE_WEIGHT)
-                .windowInsetsPadding(WindowInsets.statusBars),
+                .fillMaxSize()
+                .navigationBarsPadding(),
         ) {
-            PrimaryTabRow(
-                selectedTabIndex = pagerState.currentPage,
-                containerColor = Color.Transparent,
-                contentColor = SegueTheme.colors.onArt,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(pagerState.currentPage, matchContentSize = false),
-                        width = Dp.Unspecified,
-                        height = INDICATOR_HEIGHT,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = SegueShapes.xs,
-                    )
-                },
-                divider = {},
-            ) {
-                tabs.forEachIndexed { index, panel ->
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { parts.onOpenPanelChange(panel) },
-                        selectedContentColor = SegueTheme.colors.onArt,
-                        unselectedContentColor = SegueTheme.colors.onArtMuted,
-                        text = { Text(stringResource(panel.label), style = MaterialTheme.typography.labelLarge) },
-                    )
-                }
+            Column(Modifier.weight(ART_PANE_WEIGHT)) {
+                parts.TopBar()
+                ArtPane(
+                    parts,
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
             }
-            HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), key = { it }) { page ->
-                parts.panels.Panel(tabs[page], Modifier.fillMaxSize())
+            Column(
+                Modifier
+                    .weight(1f - ART_PANE_WEIGHT)
+                    .padding(top = statusBar),
+            ) {
+                PrimaryTabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    containerColor = Color.Transparent,
+                    contentColor = SegueTheme.colors.onArt,
+                    indicator = {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(pagerState.currentPage, matchContentSize = false),
+                            width = Dp.Unspecified,
+                            height = INDICATOR_HEIGHT,
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = SegueShapes.xs,
+                        )
+                    },
+                    divider = {},
+                ) {
+                    tabs.forEachIndexed { index, panel ->
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { parts.onOpenPanelChange(panel) },
+                            selectedContentColor = SegueTheme.colors.onArt,
+                            unselectedContentColor = SegueTheme.colors.onArtMuted,
+                            text = { Text(stringResource(panel.label), style = MaterialTheme.typography.labelLarge) },
+                        )
+                    }
+                }
+                HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), key = { it }) { page ->
+                    // The header rows keep clear of the tab indicator; lyrics fade out under it.
+                    val top = if (tabs[page] == NowPlayingPanel.Lyrics) 0.dp else SegueSpacing.sm
+                    parts.panels.Panel(tabs[page], Modifier.fillMaxSize().padding(top = top))
+                }
             }
         }
     }
 }
 
-/** The art pager: swipe to skip, tap to open Lyrics, double-tap to favorite, long-press for the menu. */
+/**
+ * The left pane's art, metadata and controls, together and centered, instead of the art floating in a
+ * tall pane far from its title and controls.
+ */
 @Composable
-private fun NowPlayingParts.Art(modifier: Modifier = Modifier) {
+private fun ArtPane(parts: NowPlayingParts, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val compact = maxHeight < COMPACT_MAX_HEIGHT - SegueSizes.topBar
+        val art = min(maxWidth - SegueSpacing.xl * 2, SegueSizes.nowPlayingArtMax) + SegueSpacing.xl
+        val stackedControls = controlsHeight(compact, withBottomRow = false, stacked = true)
+        val stacked = isLargeText() && maxHeight - stackedControls - SegueSpacing.xl >= MIN_STACKED_ART
+        val controls = if (stacked) stackedControls else controlsHeight(compact, withBottomRow = false)
+        val gaps = playerGaps(maxHeight - art - controls, compact)
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            parts.Art(
+                Modifier
+                    .weight(1f, fill = false)
+                    .height(art)
+                    .fillMaxWidth(),
+            )
+            parts.Metadata(CONTENT_WIDTH, stacked)
+            parts.Controls(gaps, compact, CONTENT_WIDTH)
+        }
+    }
+}
+
+/** The art pager: swipe to skip, tap to play or pause, double-tap to favorite, long-press for the song's context sheet. */
+@Composable
+private fun NowPlayingParts.Art(modifier: Modifier = Modifier, maxSide: Dp = SegueSizes.nowPlayingArtMax) {
     ArtPager(
         track = track,
         previous = state.previous,
         next = state.next,
         onSkipTo = actions.onSkipTo,
-        onClick = { onOpenPanelChange(NowPlayingPanel.Lyrics) },
-        onLongClick = onMenuClick,
+        isPlaying = state.isPlaying,
+        seekTarget = { seekDrag.target },
+        durationMillis = state.durationMillis,
+        onPlayPause = actions.onPlayPause,
+        onLongClick = onSongMenu,
         onFavorite = actions.onFavorite,
         modifier = modifier,
+        maxSide = maxSide,
     )
 }
 
-/** The title, artists, album and heart. */
+/** The title, artists, album and heart, at most [maxWidth] wide. [stacked] gives the album its own line. */
 @Composable
-private fun NowPlayingParts.Metadata() {
+private fun NowPlayingParts.Metadata(maxWidth: Dp, stacked: Boolean) {
     TrackMetadata(
         track = track,
         onArtistClick = actions.onArtistClick,
         onAlbumClick = actions.onAlbumClick,
         onFavoriteClick = actions.onToggleFavorite,
-        modifier = Modifier.padding(start = SegueSpacing.xl, end = SegueSpacing.sm),
+        stacked = stacked,
+        // The heart's 48 target reaches past its icon, whose edge lines up with the art's at 24.
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .padding(start = SegueSpacing.xl, end = SegueSpacing.md),
     )
 }
 
@@ -808,19 +1047,32 @@ private fun NowPlayingParts.Metadata() {
  */
 @Composable
 private fun NowPlayingParts.MetadataControlsAndBottomRow(modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Metadata()
-            Controls()
+    BoxWithConstraints(modifier) {
+        val compact = maxHeight < COMPACT_CONTROLS_MAX_HEIGHT
+        val stackedSpare = maxHeight - controlsHeight(compact, stacked = true)
+        val stacked = isLargeText() && stackedSpare >= MIN_STACKED_GAPS
+        val gaps = playerGaps(if (stacked) stackedSpare else maxHeight - controlsHeight(compact), compact)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Metadata(CONTENT_WIDTH, stacked)
+                Controls(gaps, compact, CONTENT_WIDTH)
+            }
+            BottomRow(CONTENT_WIDTH)
         }
-        BottomRow()
     }
 }
 
-/** Seekbar and transport, pinned under the art or panels. */
+/** Seekbar and transport, pinned under the art or panels, spaced by [gaps]. */
 @Composable
-private fun NowPlayingParts.Controls() {
-    Column(Modifier.fillMaxWidth()) {
+private fun NowPlayingParts.Controls(gaps: PlayerGaps, compact: Boolean, maxWidth: Dp) {
+    // Rotating or closing the player mid-drag must not leave the art dimmed.
+    DisposableEffect(seekDrag) { onDispose { seekDrag.target = null } }
+    Column(Modifier.widthIn(max = maxWidth).fillMaxWidth()) {
+        Spacer(Modifier.height(gaps.aboveSeekbar))
         NowPlayingSeekbar(
             positionMillis = positionMillis,
             durationMillis = state.durationMillis,
@@ -828,8 +1080,10 @@ private fun NowPlayingParts.Controls() {
             isPlaying = state.isPlaying && !state.isBuffering,
             quality = state.quality,
             onSeek = actions.onSeek,
-            modifier = Modifier.padding(horizontal = SegueSpacing.xl, vertical = SegueSpacing.xs),
+            onDrag = { seekDrag.target = it },
+            modifier = Modifier.padding(horizontal = SegueSpacing.xl),
         )
+        Spacer(Modifier.height(gaps.belowTimes))
         TransportRow(
             isPlaying = state.isPlaying,
             isBuffering = state.isBuffering,
@@ -838,25 +1092,31 @@ private fun NowPlayingParts.Controls() {
             onPlayPauseClick = actions.onPlayPause,
             onNextClick = actions.onNext,
             onRepeatClick = actions.onCycleRepeat,
-            modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm),
+            sleepTimer = state.sleepTimer,
+            onSleepTimerClick = onSleepTimerClick,
+            compact = compact,
+            modifier = Modifier.padding(horizontal = SegueSpacing.md),
         )
+        Spacer(Modifier.height(gaps.belowTransport))
     }
 }
 
 /** Lyrics · Queue · Related · ⋮: tapping the open panel's button closes it. */
 @Composable
-private fun NowPlayingParts.BottomRow() {
+private fun NowPlayingParts.BottomRow(maxWidth: Dp) {
     PanelBar(
         openPanel = openPanel,
         moreBadge = state.moreBadge,
         onPanelClick = { panel -> onOpenPanelChange(if (panel == openPanel) null else panel) },
         onMoreClick = onMenuClick,
-        modifier = Modifier.padding(bottom = SegueSpacing.sm),
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .padding(start = SegueSpacing.md, end = SegueSpacing.md, bottom = SegueSpacing.sm),
     )
 }
 
 @Composable
-private fun NowPlayingParts.TopBar() {
+private fun NowPlayingParts.TopBar(modifier: Modifier = Modifier) {
     val source = state.source
     NowPlayingTopBar(
         sourceLabel = stringResource(source.overline),
@@ -865,6 +1125,7 @@ private fun NowPlayingParts.TopBar() {
         onMoreClick = onMenuClick,
         onSourceClick = source.opens?.let { opens -> { actions.onSourceClick(opens) } },
         sourceClickLabel = source.name?.let { stringResource(R.string.feature_nowplaying_open_source, it) },
+        modifier = modifier,
         moreBadge = state.moreBadge,
         status = state.sleepTimer?.let { timer -> { SleepTimerChip(timer, onClick = onSleepTimerClick) } },
     )
@@ -891,36 +1152,52 @@ private fun NothingPlaying(onCollapse: () -> Unit) {
 
 /** Keeps a panel pager and the open panel in step, both ways. */
 @Composable
-private fun SyncPager(
-    pagerState: PagerState,
-    order: List<NowPlayingPanel>,
-    openPanel: NowPlayingPanel?,
-    onSettle: (NowPlayingPanel) -> Unit,
-) {
+private fun SyncPager(pagerState: PagerState, openPanel: NowPlayingPanel?, onSettle: (NowPlayingPanel) -> Unit) {
     val reduceMotion = LocalReduceMotion.current
     LaunchedEffect(openPanel) {
-        val page = openPanel?.let(order::indexOf) ?: return@LaunchedEffect
+        val page = openPanel?.ordinal ?: return@LaunchedEffect
         if (pagerState.currentPage != page) pagerState.showPanelPage(page, reduceMotion)
     }
     val latestOnSettle by rememberUpdatedState(onSettle)
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { latestOnSettle(order[it]) }
+        snapshotFlow { pagerState.settledPage }.collect { latestOnSettle(NowPlayingPanel.entries[it]) }
     }
 }
 
-private val TWO_PANE_TABS = persistentListOf(NowPlayingPanel.Queue, NowPlayingPanel.Lyrics, NowPlayingPanel.Related)
-
 private val INDICATOR_HEIGHT = 2.dp
 
-/** Room under the art for the title, artists and heart. */
-private val METADATA_ALLOWANCE = 72.dp
+/** The art at its largest with its 24 margins: past this the controls stay under the art, centered. */
+private val CONTENT_WIDTH = SegueSizes.nowPlayingArtMax + SegueSpacing.xl * 2
 
-/** Room for the seekbar and transport row under the art in the two-pane layout. */
-private val CONTROLS_ALLOWANCE = 180.dp
+/** Under this height, less the system bars, the stacked layout has a shorter transport and panel header. */
+private val COMPACT_MAX_HEIGHT = 620.dp
+
+/** The same for the controls' own column beside or below the art. */
+private val COMPACT_CONTROLS_MAX_HEIGHT = 320.dp
+
+/** What stands around the metadata's and the seekbar times' lines. */
+private val METADATA_PADDING = 4.dp
+private val TIMES_PADDING = 8.dp
+
+/** From this text size the artist and the album get a line each where the window has the height. */
+private const val LARGE_FONT_SCALE = 1.5f
+
+/** What the gaps around the seekbar and transport need at least, for the album's line to fit beside the art. */
+private val MIN_STACKED_GAPS = 40.dp
+private val SEEK_SLOT_HEIGHT = 32.dp
+
+/** The panel buttons' icons with the space around them; a label stands under each. */
+private val PANEL_BAR_ICONS_HEIGHT = 40.dp
 private const val ART_PANE_WEIGHT = 0.45f
 
 /** How much a panel fades when pulled down its whole height. */
 private const val PANEL_DRAG_FADE = 0.5f
+private const val PANEL_SHADE_ALPHA = 0.35f
+
+/** Where the top shade has faded out, as a share of the window's height. */
+private const val TOP_SHADE_END = 0.5f
+private const val MIN_ON_ART_LUMINANCE = 0.4f
+private const val LIGHTEN_STEP = 0.1f
 private const val TONAL_ON_ART_ALPHA = 0.16f
 private const val OUTLINE_ON_ART_ALPHA = 0.32f
 

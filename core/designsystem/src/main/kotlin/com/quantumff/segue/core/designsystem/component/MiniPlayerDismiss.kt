@@ -40,8 +40,23 @@ internal enum class SwipeDirection {
     /** Dismisses. */
     Down,
 
-    /** Reserved for a swipe up to expand; does nothing yet. */
+    /** Pulls Now Playing open: [MiniPlayerPull]. */
     Up,
+}
+
+/** What a swipe up on the mini player pulls open under the finger: Now Playing. Distances are in px, up. */
+@Stable
+interface MiniPlayerPull {
+    fun start()
+
+    /** The finger moved up by [upPx], or down if negative. */
+    fun dragBy(upPx: Float)
+
+    /** The finger lifted, moving up at [upPxPerSecond]: open, or fall back. */
+    fun release(upPxPerSecond: Float)
+
+    /** The system took the gesture away: fall back. */
+    fun cancel()
 }
 
 /** The direction of a finger that has moved by [drag], or null while it is within [slopPx] of its start. */
@@ -89,58 +104,105 @@ internal class MiniPlayerDismiss(private val scope: CoroutineScope, private val 
      * Watches in the initial pass, so a swipe that starts on a button is taken before the button
      * clicks. Horizontal drags are left for the track swipe below.
      */
-    suspend fun AwaitPointerEventScope.awaitSwipe(flingPx: Float, reduceMotion: () -> Boolean, onDismiss: () -> Unit) {
+    suspend fun AwaitPointerEventScope.awaitSwipe(
+        flingPx: Float,
+        reduceMotion: () -> Boolean,
+        onDismiss: (() -> Unit)?,
+        pull: MiniPlayerPull?,
+    ) {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (dismissed) return consumeUntilUp(down)
         longPressed = false
-        val start = lockedDown(down) ?: return
-        val velocity = VelocityTracker().apply {
-            addPointerInputChange(down)
-            addPointerInputChange(start)
+        val (start, direction) = lockedSwipe(down) ?: return
+        when {
+            direction == SwipeDirection.Up && pull != null -> awaitPull(down, start, pull)
+
+            direction == SwipeDirection.Down && onDismiss != null ->
+                awaitDismiss(down, start, flingPx, reduceMotion, onDismiss)
         }
+        consumeUntilUp()
+    }
+
+    private suspend fun AwaitPointerEventScope.awaitDismiss(
+        down: PointerInputChange,
+        start: PointerInputChange,
+        flingPx: Float,
+        reduceMotion: () -> Boolean,
+        onDismiss: () -> Unit,
+    ) {
         val heightPx = size.height.toFloat()
         var released = false
         try {
             settleJob?.cancel()
             draggedPx = offset.value
             dragBy((start.position.y - down.position.y - viewConfiguration.touchSlop).coerceAtLeast(0f), heightPx)
-            var change = start
-            while (change.pressed) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                change = event.changes.firstOrNull { it.id == down.id } ?: return
-                // Already consumed here means the system cancelled the gesture: that is no release.
-                if (change.isConsumed) return
-                velocity.addPointerInputChange(change)
-                dragBy(change.position.y - change.previousPosition.y, heightPx)
-                event.consume()
-            }
+            val velocity = trackDrag(down, start) { dragBy(it, heightPx) } ?: return
             released = true
-            release(velocity.calculateVelocity().y, heightPx, flingPx, reduceMotion, onDismiss)
+            release(velocity, heightPx, flingPx, reduceMotion, onDismiss)
         } finally {
             if (!released) springBack(0f)
         }
-        consumeUntilUp()
     }
 
-    /** The change that made the finger of [down] start dragging down, or null for any other gesture. */
-    private suspend fun AwaitPointerEventScope.lockedDown(down: PointerInputChange): PointerInputChange? {
+    private suspend fun AwaitPointerEventScope.awaitPull(
+        down: PointerInputChange,
+        start: PointerInputChange,
+        pull: MiniPlayerPull,
+    ) {
+        var released = false
+        try {
+            pull.start()
+            pull.dragBy((down.position.y - start.position.y - viewConfiguration.touchSlop).coerceAtLeast(0f))
+            val velocity = trackDrag(down, start) { pull.dragBy(-it) } ?: return
+            released = true
+            pull.release(-velocity)
+        } finally {
+            if (!released) pull.cancel()
+        }
+    }
+
+    /**
+     * Reports each vertical move of the finger of [down] after [start] until it lifts, and returns its
+     * velocity then, or null if the gesture was taken away.
+     */
+    private suspend fun AwaitPointerEventScope.trackDrag(
+        down: PointerInputChange,
+        start: PointerInputChange,
+        onDrag: (Float) -> Unit,
+    ): Float? {
+        val velocity = VelocityTracker().apply {
+            addPointerInputChange(down)
+            addPointerInputChange(start)
+        }
+        var change = start
+        while (change.pressed) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            change = event.changes.firstOrNull { it.id == down.id } ?: return null
+            // Already consumed here means the system cancelled the gesture: that is no release.
+            if (change.isConsumed) return null
+            velocity.addPointerInputChange(change)
+            onDrag(change.position.y - change.previousPosition.y)
+            event.consume()
+        }
+        return velocity.calculateVelocity().y
+    }
+
+    /** The change that made the finger of [down] start dragging up or down, or null for any other gesture. */
+    private suspend fun AwaitPointerEventScope.lockedSwipe(
+        down: PointerInputChange,
+    ): Pair<PointerInputChange, SwipeDirection>? {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: return null
             if (!change.pressed || longPressed) return null
-            when (lockSwipeDirection(change.position - down.position, viewConfiguration.touchSlop)) {
+            when (val direction = lockSwipeDirection(change.position - down.position, viewConfiguration.touchSlop)) {
                 null -> Unit
 
                 SwipeDirection.Horizontal -> return null
 
-                SwipeDirection.Up -> {
-                    consumeUntilUp(change)
-                    return null
-                }
-
-                SwipeDirection.Down -> {
+                SwipeDirection.Up, SwipeDirection.Down -> {
                     event.consume()
-                    return change
+                    return change to direction
                 }
             }
         }
@@ -213,16 +275,24 @@ internal fun rememberMiniPlayerDismiss(): MiniPlayerDismiss {
     return remember(scope, haptics) { MiniPlayerDismiss(scope, haptics) }
 }
 
-/** Swiping down calls [onDismiss]; everything after this modifier follows the finger. */
+/**
+ * Swiping down calls [onDismiss], and everything after this modifier follows the finger. Swiping up
+ * pulls [pull] open. Without either, that direction does nothing.
+ */
 @Composable
-internal fun Modifier.swipeDownToDismiss(dismiss: MiniPlayerDismiss, onDismiss: () -> Unit): Modifier {
+internal fun Modifier.verticalSwipes(
+    dismiss: MiniPlayerDismiss,
+    onDismiss: (() -> Unit)?,
+    pull: MiniPlayerPull?,
+): Modifier {
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val latestPull by rememberUpdatedState(pull)
     val latestReduceMotion by rememberUpdatedState(LocalReduceMotion.current)
     // The pointer input sits outside the layer, so its coordinates hold still while the layer moves.
     val gestures = pointerInput(dismiss) {
         val flingPx = DISMISS_FLING_DP_PER_SECOND.dp.toPx()
         awaitEachGesture {
-            with(dismiss) { awaitSwipe(flingPx, { latestReduceMotion }, { latestOnDismiss() }) }
+            with(dismiss) { awaitSwipe(flingPx, { latestReduceMotion }, latestOnDismiss, latestPull) }
         }
     }
     return with(dismiss) { gestures.followSwipe() }

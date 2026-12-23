@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// Wide and tall enough for two grid columns and a whole album menu.
+// Wide and tall enough for three grid columns and a whole album menu.
 @Config(qualifiers = "w411dp-h891dp")
 @RunWith(RobolectricTestRunner::class)
 class LibrarySelectionTest {
@@ -73,7 +73,7 @@ class LibrarySelectionTest {
         compose.onNodeWithText(albums[0].name).performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MILLIS)
-            // Two columns: the second album is beside the first, the third under it.
+            // Three columns: the second and third albums are beside the first.
             moveTo(center + (third.center - first.center))
             up()
         }
@@ -92,15 +92,15 @@ class LibrarySelectionTest {
         compose.onNodeWithText(albums[0].name).performTouchInput {
             pinch(center - PINCH_NEAR, center - PINCH_FAR, center + PINCH_NEAR, center + PINCH_FAR)
         }
-        // Two columns are usual here; spreading far zooms in to one, one fewer than usual.
-        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-1)))
+        // Three columns are usual here; spreading far zooms in to one, two fewer than usual.
+        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-2)))
 
         events.clear()
         compose.onNodeWithText(albums[0].name).performTouchInput {
             pinch(center - PINCH_FAR, center - PINCH_NEAR, center + PINCH_FAR, center + PINCH_NEAR)
         }
         // Closing as far zooms out all the way, to eight columns.
-        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(6)))
+        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(5)))
         // Lets the cards settle: a test torn down mid-spring stalls the next one's paging.
         compose.waitForIdle()
     }
@@ -127,7 +127,7 @@ class LibrarySelectionTest {
         grid.performCustomAction("Larger cards")
         compose.waitForIdle()
 
-        // Two columns are usual here: three, then back to two.
+        // Three columns are usual here: four, then back to three.
         assertThat(events).containsExactly(
             LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(1)),
             LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize.Default),
@@ -150,7 +150,7 @@ class LibrarySelectionTest {
         state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[2], albums[0])))
         show()
 
-        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 selected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Play selected").performClick()
         compose.onNodeWithContentDescription("Clear selection").performClick()
 

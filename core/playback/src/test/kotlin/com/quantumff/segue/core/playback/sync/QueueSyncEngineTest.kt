@@ -31,12 +31,22 @@ class QueueSyncEngineTest {
 
     private fun remoteQueue(by: String = "Feishin", changedAt: Long = 5_000) = RemotePlayQueue(
         songs = listOf("r1", "r2").map {
-            Song(id = it, title = "Title $it", albumId = null, album = null, artist = null, artistId = null)
+            Song(id = it, title = "Title $it", albumId = null, album = null, artist = "Artist $it", artistId = null)
         }.toImmutableList(),
         currentIndex = 1,
         positionMillis = 3_000,
         changedAt = changedAt,
         changedBy = by,
+    )
+
+    /** What [remoteQueue] is offered as. */
+    private val offer = RemoteQueueOffer(
+        "Feishin",
+        trackCount = 2,
+        currentTitle = "Title r2",
+        positionMillis = 3_000,
+        changedAt = 5_000,
+        currentArtist = "Artist r2",
     )
 
     // --- Upload and snapshot ----------------------------------------------------------------
@@ -142,9 +152,7 @@ class QueueSyncEngineTest {
         val engine = engine()
         engine.checkRemote(isPlayingLocally = false)
 
-        assertThat(
-            engine.remoteOffer.value,
-        ).isEqualTo(RemoteQueueOffer("Feishin", 2, "Title r2", positionMillis = 3_000, changedAt = 5_000))
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
     }
 
     @Test
@@ -349,7 +357,6 @@ class QueueSyncEngineTest {
         assertThat(engine.syncForResume(canNotify = true)).isFalse()
         runCurrent()
 
-        val offer = RemoteQueueOffer("Feishin", 2, "Title r2", positionMillis = 3_000, changedAt = 5_000)
         assertThat(engine.remoteOffer.value).isEqualTo(offer)
         assertThat(engine.notificationOffer.value).isEqualTo(offer)
         assertThat(engine.takeAdoption()).isNull()

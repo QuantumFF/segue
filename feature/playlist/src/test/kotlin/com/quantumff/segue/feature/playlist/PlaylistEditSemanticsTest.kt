@@ -1,5 +1,8 @@
 package com.quantumff.segue.feature.playlist
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -7,10 +10,19 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
@@ -28,6 +40,10 @@ class PlaylistEditSemanticsTest {
 
     private val moves = mutableListOf<Pair<Int, Int>>()
     private val removed = mutableListOf<String>()
+    private val played = mutableListOf<Int>()
+    private val trackActions = mutableListOf<MediaAction>()
+    private var editBacks = 0
+    private var saves = 0
 
     private val songs = listOf(TestData.song("a"), TestData.song("b"), TestData.song("c"))
     private val editing = PlaylistUiState(
@@ -77,6 +93,65 @@ class PlaylistEditSemanticsTest {
         rowNodes().assertCountEquals(0)
     }
 
+    @Test
+    fun `each edit row has a visible Remove button`() {
+        show(editing)
+
+        compose.onNodeWithContentDescription("Remove ${songs[1].title}").performClick()
+
+        assertThat(removed).containsExactly(editing.entries[1].key)
+    }
+
+    @Test
+    fun `an edit row is laid out as a queue row, with its handle's space at the left`() {
+        show(editing)
+
+        val row = row(1).getUnclippedBoundsInRoot()
+        val remove = compose.onNodeWithContentDescription("Remove ${songs[1].title}").getUnclippedBoundsInRoot()
+        // The row's own 16 margin is inside the handle's 48.
+        assertThat(row.left).isEqualTo(32.dp)
+        assertThat(remove.right).isEqualTo(360.dp)
+        assertThat(remove.width).isEqualTo(48.dp)
+    }
+
+    @Test
+    fun `Back is the one way to leave without saving, beside Save`() {
+        show(editing.copy(hasChanges = true))
+
+        compose.onNodeWithContentDescription("Cancel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Save").performClick()
+
+        assertThat(editBacks).isEqualTo(1)
+        assertThat(saves).isEqualTo(1)
+    }
+
+    @Test
+    fun `editing folds the hero to the title bar, and leaving it brings the hero back`() {
+        var state by mutableStateOf(editing.copy(isEditing = false))
+        show { state }
+        val heroTop = compose.onNodeWithText("PLAYLIST").getUnclippedBoundsInRoot().top
+
+        state = editing
+        compose.onNodeWithText("PLAYLIST").assertDoesNotExist()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        assertThat(row(0).getUnclippedBoundsInRoot().top).isEqualTo(56.dp)
+
+        state = editing.copy(isEditing = false)
+        assertThat(compose.onNodeWithText("PLAYLIST").getUnclippedBoundsInRoot().top).isEqualTo(heroTop)
+    }
+
+    @Test
+    fun `Play in a song's menu plays the playlist from it, as a tap does`() {
+        show(editing.copy(isEditing = false))
+
+        compose.onAllNodesWithContentDescription("More options")[1].performClick()
+        compose.onNodeWithText("Play").performClick()
+
+        assertThat(played).containsExactly(1)
+        assertThat(trackActions).isEmpty()
+    }
+
     /** The edit rows: the nodes carrying a Remove custom action. */
     private fun rowNodes() = compose.onAllNodes(
         SemanticsMatcher("has a Remove custom action") { node ->
@@ -95,23 +170,24 @@ class PlaylistEditSemanticsTest {
         compose.runOnIdle { action.action() }
     }
 
-    private fun show(state: PlaylistUiState) {
+    private fun show(state: PlaylistUiState) = show { state }
+
+    private fun show(state: () -> PlaylistUiState) {
         compose.setContent {
             SegueTheme {
                 PlaylistScreenContent(
-                    uiState = state,
+                    uiState = state(),
                     onBackClick = {},
                     onPlayClick = {},
                     onShuffleClick = {},
-                    onShuffleAlbumsClick = {},
-                    onTrackClick = {},
-                    onTrackAction = { _, _, _ -> },
+                    onTrackClick = { played += it },
+                    onTrackAction = { _, _, action -> trackActions += action },
                     onTrackSwipe = { _, _ -> },
                     onPlaylistAction = {},
                     onEditClick = {},
                     onCancelEditClick = {},
-                    onSaveClick = {},
-                    onEditBack = {},
+                    onSaveClick = { saves++ },
+                    onEditBack = { editBacks++ },
                     onKeepEditingClick = {},
                     onMove = { from, to -> moves += from to to },
                     onRemoveEntry = { removed += it },

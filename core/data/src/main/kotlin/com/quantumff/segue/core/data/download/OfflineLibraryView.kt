@@ -10,6 +10,7 @@ import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
+import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.Playlist
@@ -85,6 +86,11 @@ class OfflineLibraryView @Inject constructor(
         if (pinned == null) playlists else playlists.filter { it.id in pinned }.toImmutableList()
     }
 
+    /** The genres to list: offline only those of downloaded music, counting what is downloaded. */
+    val genres: Flow<ImmutableList<Genre>> = isOffline.flatMapLatest { offline ->
+        if (offline) libraryRepository.downloadedGenres else libraryRepository.genres
+    }
+
     /** The Artists tab in [sort] order, narrowed by [filter]: offline only artists of downloaded music. */
     fun artists(sort: ArtistSortOrder, filter: ArtistFilter): Flow<PagingData<Artist>> =
         isOffline.flatMapLatest { offline -> artistRepository.artists(sort, shownFilter(filter, offline)) }
@@ -106,6 +112,10 @@ class OfflineLibraryView @Inject constructor(
     /** The Songs tab in [sort] order, narrowed by [filter]: offline only downloaded songs. */
     fun songs(sort: SongSortOrder, filter: SongFilter): Flow<PagingData<Song>> =
         isOffline.flatMapLatest { offline -> libraryRepository.songs(sort, shownFilter(filter, offline)) }
+
+    /** Every song of [songs] right now, in the same order. */
+    suspend fun allSongs(sort: SongSortOrder, filter: SongFilter): ImmutableList<Song> =
+        libraryRepository.allSongs(sort, shownFilter(filter, isOffline.value))
 
     /** How many [songs] [filter] keeps, following offline mode the same way. */
     fun songCount(filter: SongFilter): Flow<Int> =

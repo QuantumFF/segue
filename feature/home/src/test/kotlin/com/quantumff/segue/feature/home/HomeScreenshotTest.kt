@@ -59,7 +59,7 @@ class HomeScreenshotTest {
     @Test
     fun homeEmpty() = capture("home_empty") { Home(HomeUiState(isLoading = false)) }
 
-    /** The feature card at font scale 2.0: taller than 200 to fit its text, which stays clear of the play button. */
+    /** The feature card at font scale 2.0: taller than usual to fit its text, which stays clear of the play button. */
     @Test
     fun featuredCardLargeFont() = capture("featured_card_font_2") {
         val density = LocalDensity.current

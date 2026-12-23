@@ -13,7 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.quantumff.segue.core.designsystem.component.AlbumCard
-import com.quantumff.segue.core.designsystem.component.AlbumPlayButtons
+import com.quantumff.segue.core.designsystem.component.AlbumPlayActions
 import com.quantumff.segue.core.designsystem.component.ArtistCard
 import com.quantumff.segue.core.designsystem.component.ContextMenuContent
 import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
@@ -27,6 +27,7 @@ import com.quantumff.segue.core.designsystem.component.HeroHeaderSkeleton
 import com.quantumff.segue.core.designsystem.component.HeroHeaderState
 import com.quantumff.segue.core.designsystem.component.MediaRow
 import com.quantumff.segue.core.designsystem.component.MiniPlayer
+import com.quantumff.segue.core.designsystem.component.OfflineFilterChip
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.PickerSheetContent
 import com.quantumff.segue.core.designsystem.component.Pill
@@ -88,7 +89,7 @@ class ComponentScreenshotTest {
                 overline = "Album",
                 title = "In Rainbows",
                 subtitle = "Radiohead",
-                metadata = "2007 · 10 tracks · 42 min",
+                metadata = "2007 · 10 songs · 42 min",
                 coverArtId = null,
             ),
         ) {
@@ -107,7 +108,7 @@ class ComponentScreenshotTest {
                 overline = "Album",
                 title = "In Rainbows",
                 subtitle = "Radiohead",
-                metadata = "2007 · 10 tracks · 42 min",
+                metadata = "2007 · 10 songs · 42 min",
                 coverArtId = null,
             ),
         ) {
@@ -143,7 +144,7 @@ class ComponentScreenshotTest {
                 onPlayPauseClick = {},
                 onNextClick = {},
             )
-            AlbumPlayButtons(
+            AlbumPlayActions(
                 onPlay = { _, _ -> },
                 modifier = Modifier.padding(horizontal = SegueSpacing.lg),
             )
@@ -198,7 +199,7 @@ class ComponentScreenshotTest {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 MediaRow(
                     title = "Road trip",
-                    subtitle = "42 tracks · 2 h 32 m",
+                    subtitle = "42 songs · 2 h 32 min",
                     coverArtId = null,
                     onClick = {},
                     placeholderIcon = SegueIcons.Playlists,
@@ -241,7 +242,7 @@ class ComponentScreenshotTest {
         }
     }
 
-    /** Offline: the status chip, and the Downloaded chip locked on beside an ordinary one. */
+    /** Offline: the status chip, and the one that stands in for the Downloaded filter beside an ordinary filter. */
     @Test
     fun offlineChips() = capture("offline_chips") {
         Column(
@@ -252,7 +253,7 @@ class ComponentScreenshotTest {
             OfflineStatusChip(status = OfflineStatus.ShowingDownloadsInOfflineMode)
             Row(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
                 SegueFilterChip(label = "Favorites", selected = true, onClick = {})
-                SegueFilterChip(label = "Downloaded", selected = false, lockedOffline = true, onClick = {})
+                OfflineFilterChip(OfflineStatus.ShowingDownloads, onRetry = {}, onOpenOfflineModeSetting = {})
             }
         }
     }

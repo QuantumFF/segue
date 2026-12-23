@@ -1,13 +1,12 @@
-package com.quantumff.segue.feature.library
+package com.quantumff.segue.core.designsystem.component
 
-import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.model.GridSize
-import com.quantumff.segue.core.testing.data.TestData
 import org.junit.Test
 
 class DragSelectTest {
-    private val albums = List(8) { LibraryItem.OfAlbum(TestData.album(id = "$it")) }
+    private data class Item(val id: String)
+
+    private val albums = List(8) { Item("$it") }
 
     @Test
     fun `a range grows and shrinks around its anchor, which never changes`() {
@@ -22,7 +21,7 @@ class DragSelectTest {
 
     @Test
     fun `a drag from an unpicked item picks, and what it leaves goes back to how it was`() {
-        val state = DragSelectState()
+        val state = DragSelectState<Item> { it.id }
         state.start(index = 2, id = "2", picked = setOf("4"))
 
         assertThat(state.moveTo(5, albums::getOrNull)).containsExactly(
@@ -38,7 +37,7 @@ class DragSelectTest {
 
     @Test
     fun `a drag from a picked item drops`() {
-        val state = DragSelectState()
+        val state = DragSelectState<Item> { it.id }
         state.start(index = 0, id = "0", picked = setOf("0", "1", "2"))
 
         assertThat(state.moveTo(2, albums::getOrNull)).containsExactly(albums[1] to false, albums[2] to false).inOrder()
@@ -47,9 +46,9 @@ class DragSelectTest {
 
     @Test
     fun `items not loaded yet are picked once they load, and an ended drag picks nothing`() {
-        val state = DragSelectState()
+        val state = DragSelectState<Item> { it.id }
         state.start(index = 0, id = "0", picked = emptySet())
-        val loaded = albums.toMutableList<LibraryItem?>().apply {
+        val loaded = albums.toMutableList<Item?>().apply {
             this[1] = null
             this[3] = null
         }
@@ -68,15 +67,15 @@ class DragSelectTest {
     }
 
     @Test
-    fun `a grid size adds columns to the adaptive count, from one up to eight`() {
-        // 379 wide (a 411dp phone less its margins) fits two 150 cards with a 12 gutter.
-        val columns = (-2..7).map { gridColumns(379.dp, 150.dp, 12.dp, GridSize(it)) }
-        assertThat(columns).containsExactly(1, 1, 2, 3, 4, 5, 6, 7, 8, 8).inOrder()
-        // A tablet's usual count moves the same way, up to eight.
-        assertThat(gridColumns(800.dp, 150.dp, 12.dp, GridSize(2))).isEqualTo(7)
-        assertThat(gridColumns(800.dp, 150.dp, 12.dp, GridSize(4))).isEqualTo(8)
-        // A screen that already fits more than eight keeps them, but zooms no further out.
-        assertThat(gridColumns(1300.dp, 112.dp, 12.dp, GridSize.Default)).isEqualTo(10)
-        assertThat(gridColumns(1300.dp, 112.dp, 12.dp, GridSize(1))).isEqualTo(10)
+    fun `auto-scroll starts near the edges, under whatever covers the top, and speeds up toward them`() {
+        fun fraction(y: Float) = autoScrollFraction(y, top = 100f, bottom = 1000f, edge = 50f)
+
+        assertThat(fraction(151f)).isEqualTo(0f)
+        assertThat(fraction(125f)).isEqualTo(-0.5f)
+        assertThat(fraction(100f)).isEqualTo(-1f)
+        assertThat(fraction(20f)).isEqualTo(-1f)
+        assertThat(fraction(949f)).isEqualTo(0f)
+        assertThat(fraction(975f)).isEqualTo(0.5f)
+        assertThat(fraction(1200f)).isEqualTo(1f)
     }
 }

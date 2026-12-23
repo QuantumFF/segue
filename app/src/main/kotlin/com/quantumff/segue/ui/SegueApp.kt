@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -35,9 +38,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +50,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -56,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.window.core.layout.WindowSizeClass
 import com.quantumff.segue.R
+import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.ContinueFromDeviceBar
@@ -63,12 +71,14 @@ import com.quantumff.segue.core.designsystem.component.ContinueFromDeviceState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.LocalShellSnackbarLift
 import com.quantumff.segue.core.designsystem.component.MiniPlayer
+import com.quantumff.segue.core.designsystem.component.MiniPlayerPull
 import com.quantumff.segue.core.designsystem.component.PlaybackErrorSnackbar
 import com.quantumff.segue.core.designsystem.component.PlayerBar
 import com.quantumff.segue.core.designsystem.component.PlayerBarActions
 import com.quantumff.segue.core.designsystem.component.PlayerBarState
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.ShellSnackbarLift
+import com.quantumff.segue.core.designsystem.component.SongInfoSheet
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
@@ -81,7 +91,11 @@ import com.quantumff.segue.feature.library.navigation.navigateToGenre
 import com.quantumff.segue.feature.login.navigation.LoginRoute
 import com.quantumff.segue.feature.nowplaying.NowPlayingOverlay
 import com.quantumff.segue.feature.nowplaying.NowPlayingPanel
+import com.quantumff.segue.feature.nowplaying.NowPlayingPull
 import com.quantumff.segue.feature.nowplaying.NowPlayingStart
+import com.quantumff.segue.feature.nowplaying.rememberNowPlayingPull
+import com.quantumff.segue.feature.nowplaying.sheet.CurrentSleepTimerSheet
+import com.quantumff.segue.feature.nowplaying.sheet.CurrentSongMenu
 import com.quantumff.segue.feature.playlist.AddToPlaylistSheet
 import com.quantumff.segue.feature.playlist.AddToPlaylistViewModel
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
@@ -104,7 +118,8 @@ import kotlinx.coroutines.flow.collectLatest
 
 /**
  * App shell entry point: picks the layout for the window size (DESIGN.md §3), starts at login
- * when no server is configured, and hosts the add-to-playlist sheet that any screen can raise.
+ * when no server is configured, and hosts the add-to-playlist and song details sheets that any
+ * screen can raise.
  */
 @Composable
 fun SegueApp(
@@ -118,6 +133,7 @@ fun SegueApp(
     appUpdateViewModel: AppUpdateViewModel = hiltViewModel(),
     certificateChangeViewModel: CertificateChangeViewModel = hiltViewModel(),
     addToPlaylistViewModel: AddToPlaylistViewModel = hiltViewModel(),
+    songInfoViewModel: SongInfoViewModel = hiltViewModel(),
 ) {
     val appState = rememberSegueAppState(shellLayout = windowAdaptiveInfo.windowSizeClass.toShellLayout())
     // Only the expanded sidebar lists playlists: other layouts do not observe them.
@@ -133,8 +149,11 @@ fun SegueApp(
     val resources = LocalResources.current
     val update by appUpdateViewModel.availableUpdate.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    LaunchedEffect(update) {
-        val release = update ?: return@LaunchedEffect
+    val destination = appState.currentDestination
+    // Waits for the user to be past login, where it would cover the Connect button.
+    val canOfferUpdate = destination != null && !destination.hasRoute(LoginRoute::class)
+    LaunchedEffect(update, canOfferUpdate) {
+        val release = update?.takeIf { canOfferUpdate } ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
             message = resources.getString(R.string.update_available, release.version),
             actionLabel = resources.getString(R.string.update_view),
@@ -164,7 +183,6 @@ fun SegueApp(
     }
     // Fixed for the NavHost's lifetime; later sign-outs navigate to login instead.
     val startDestination: Any = remember { if (hasServer) HomeGraph else LoginRoute() }
-    val destination = appState.currentDestination
     LaunchedEffect(hasServer, destination) {
         if (!hasServer && destination != null && !destination.hasRoute(LoginRoute::class)) appState.navigateToLogin()
     }
@@ -172,6 +190,22 @@ fun SegueApp(
     LaunchedEffect(openNowPlayingRequest) {
         if (openNowPlayingRequest > 0 && hasServer) appState.openNowPlaying()
     }
+
+    // Collapse first, so back from the album or artist returns to where the user was.
+    val onAlbumClick: (String) -> Unit = remember(appState) {
+        { id ->
+            appState.closeNowPlaying()
+            appState.navigate { navigateToAlbum(id) }
+        }
+    }
+    val onArtistClick: (String) -> Unit = remember(appState) {
+        { id ->
+            appState.closeNowPlaying()
+            appState.navigate { navigateToArtist(id) }
+        }
+    }
+    var currentSongMenu by remember { mutableStateOf(false) }
+    var sleepTimerSheet by remember { mutableStateOf(false) }
 
     SegueApp(
         appState = appState,
@@ -184,20 +218,14 @@ fun SegueApp(
         sidebarPlaylists = sidebarPlaylists,
         onSidebarPlaylistClick = onSidebarPlaylistClick,
         volume = playerViewModel.volume,
-        nowPlaying = {
-            // Collapse first, so back from the album or artist returns to where the user was.
-            val onAlbumClick: (String) -> Unit = { id ->
-                appState.closeNowPlaying()
-                appState.navigate { navigateToAlbum(id) }
-            }
-            val onArtistClick: (String) -> Unit = { id ->
-                appState.closeNowPlaying()
-                appState.navigate { navigateToArtist(id) }
-            }
+        onSongMenu = { currentSongMenu = true },
+        onSleepTimer = { sleepTimerSheet = true },
+        nowPlaying = { pull ->
             NowPlayingOverlay(
                 visible = appState.isNowPlayingOpen,
                 start = appState.nowPlayingStart,
                 opening = appState.nowPlayingOpening,
+                pull = pull,
                 onCollapse = appState::closeNowPlaying,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
@@ -210,16 +238,18 @@ fun SegueApp(
                     appState.navigate { navigateToGenre(genre) }
                 },
                 onAddToPlaylist = { addToPlaylist = it },
-                queueContent = { onInfo ->
+                queueContent = {
                     QueueContent(
-                        menuHost = remember(onInfo) {
+                        menuHost = remember {
                             QueueMenuHost(
                                 onAddToPlaylist = { addToPlaylist = it },
                                 onAlbumClick = onAlbumClick,
                                 onArtistClick = onArtistClick,
-                                onInfo = onInfo,
+                                onInfo = songInfoViewModel::open,
                             )
                         },
+                        // Under the last row, where the panel fades.
+                        contentPadding = PaddingValues(bottom = SegueSpacing.xl),
                     )
                 },
             )
@@ -232,10 +262,32 @@ fun SegueApp(
             modifier = navModifier,
         )
     }
+    if (currentSongMenu) {
+        CurrentSongMenu(
+            host = remember(onAlbumClick, onArtistClick) {
+                MediaActionHost(onAlbumClick, onArtistClick, onAddToPlaylist = { addToPlaylist = it })
+            },
+            onNoSong = {
+                currentSongMenu = false
+                appState.openNowPlaying(NowPlayingStart(openMenu = true))
+            },
+            onDismissRequest = { currentSongMenu = false },
+        )
+    }
+    if (sleepTimerSheet) CurrentSleepTimerSheet(onDismissRequest = { sleepTimerSheet = false })
     addToPlaylist?.let { songIds ->
         AddToPlaylistSheet(
             songIds = remember(songIds) { songIds.toImmutableList() },
             onDismissRequest = { addToPlaylist = null },
+        )
+    }
+    val songInfo by songInfoViewModel.info.collectAsStateWithLifecycle()
+    songInfo?.let { info ->
+        SongInfoSheet(
+            title = info.title,
+            coverArtId = info.coverArtId,
+            details = info.details,
+            onDismissRequest = songInfoViewModel::close,
         )
     }
 }
@@ -263,7 +315,9 @@ fun SegueApp(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     sidebarPlaylists: ImmutableList<SidebarPlaylist> = persistentListOf(),
     onSidebarPlaylistClick: (String) -> Unit = {},
-    nowPlaying: @Composable () -> Unit = {},
+    nowPlaying: @Composable (NowPlayingPull) -> Unit = {},
+    onSongMenu: () -> Unit = {},
+    onSleepTimer: () -> Unit = {},
     volume: ShellVolume = ShellVolume.Fixed,
     navHost: @Composable (Modifier) -> Unit,
 ) {
@@ -321,8 +375,24 @@ fun SegueApp(
     }
 
     val onOpenNowPlaying: (NowPlayingStart) -> Unit = remember(appState) { { appState.openNowPlaying(it) } }
-    val shellPlayer = remember(player, positionMillis, playerActions, onOpenNowPlaying, volume) {
-        ShellPlayer(player, positionMillis, playerActions, onOpenNowPlaying, volume)
+    val pull = rememberNowPlayingPull(
+        open = nowPlayingOpen,
+        onStart = { appState.prepareNowPlaying() },
+        onOpen = appState::finishOpeningNowPlaying,
+    )
+    val latestOnSongMenu by rememberUpdatedState(onSongMenu)
+    val latestOnSleepTimer by rememberUpdatedState(onSleepTimer)
+    val shellPlayer = remember(player, positionMillis, playerActions, onOpenNowPlaying, volume, pull) {
+        ShellPlayer(
+            state = player,
+            positionMillis = positionMillis,
+            actions = playerActions,
+            onOpenNowPlaying = onOpenNowPlaying,
+            volume = volume,
+            pull = pull,
+            onSongMenu = { latestOnSongMenu() },
+            onSleepTimer = { latestOnSleepTimer() },
+        )
     }
 
     Box(
@@ -351,7 +421,7 @@ fun SegueApp(
                 }
             }
         }
-        nowPlaying()
+        nowPlaying(pull)
         // Open, it draws over Now Playing, Now Playing's one host (DESIGN.md §5.7).
         if (nowPlayingOpen) {
             SegueSnackbarHost(
@@ -403,6 +473,23 @@ private data class ShellChrome(
     val continueBar: Boolean,
 )
 
+/**
+ * How tall the docked chrome is at full size: DESIGN.md §3's heights, or more with large text. The
+ * chrome reports its height as it is laid out, and the content's bottom padding follows.
+ */
+@Stable
+private class ShellChromeHeights {
+    var miniPlayer by mutableStateOf(SegueSizes.miniPlayer)
+    var continueBar by mutableStateOf(SegueSizes.miniPlayer)
+}
+
+/** Reports the height this is laid out at, unclipped by [ChromeVisibility]'s animation around it. */
+@Composable
+private fun Modifier.reportHeight(onHeight: (Dp) -> Unit): Modifier {
+    val density = LocalDensity.current
+    return onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
+}
+
 /** Everything the player surfaces need, bundled so each shell layout takes one parameter. */
 @Immutable
 private class ShellPlayer(
@@ -412,6 +499,12 @@ private class ShellPlayer(
     val onOpenNowPlaying: (NowPlayingStart) -> Unit,
     /** Collected only by the player bar: phones have no volume slider. */
     val volume: ShellVolume,
+    /** What a swipe up on the mini player pulls open. */
+    val pull: MiniPlayerPull,
+    /** Opens the current song's context sheet. */
+    val onSongMenu: () -> Unit,
+    /** Opens the sleep timer sheet, from the player bar. */
+    val onSleepTimer: () -> Unit,
 )
 
 @Composable
@@ -423,18 +516,18 @@ private fun CompactShell(
     navHost: @Composable (Modifier) -> Unit,
 ) {
     val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val heights = remember { ShellChromeHeights() }
     Box(Modifier.fillMaxSize()) {
         ShellContent(
             navHost,
             bottomChrome = if (chrome.bottomBar) {
-                bottomChromeHeight(systemBottom, miniPlayer = chrome.miniPlayer, navBar = true, chrome.continueBar)
+                heights.docked(chrome) + navigationBarHeight() + systemBottom
             } else {
                 SegueSpacing.none
             },
         )
         Column(Modifier.align(Alignment.BottomCenter)) {
-            ChromeVisibility(chrome.continueBar) { ShellContinueBar(player) }
-            ChromeVisibility(chrome.miniPlayer, fadeOnly = LocalReduceMotion.current) { ShellMiniPlayer(player) }
+            DockedPlayer(chrome, player, heights)
             ChromeVisibility(chrome.bottomBar) {
                 SegueNavigationBar(currentTab = appState.currentTab, onTabClick = onTabClick)
             }
@@ -451,19 +544,24 @@ private fun MediumShell(
     navHost: @Composable (Modifier) -> Unit,
 ) {
     val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val heights = remember { ShellChromeHeights() }
     Row(Modifier.fillMaxSize()) {
         if (chrome.navigation) SegueNavigationRail(currentTab = appState.currentTab, onTabClick = onTabClick)
         Box(Modifier.weight(1f)) {
             val docked = chrome.miniPlayer || chrome.continueBar
             ShellContent(
                 navHost,
-                bottomChrome = if (docked) {
-                    bottomChromeHeight(systemBottom, chrome.miniPlayer, navBar = false, chrome.continueBar)
+                // With nothing docked, lists still end above the system navigation.
+                bottomChrome = if (docked || chrome.navigation) {
+                    heights.docked(chrome) + systemBottom
                 } else {
                     SegueSpacing.none
                 },
             )
-            Column(
+            DockedPlayer(
+                chrome,
+                player,
+                heights,
                 Modifier
                     .align(Alignment.BottomCenter)
                     .then(
@@ -475,10 +573,7 @@ private fun MediumShell(
                             Modifier
                         },
                     ),
-            ) {
-                ChromeVisibility(chrome.continueBar) { ShellContinueBar(player) }
-                ChromeVisibility(chrome.miniPlayer, fadeOnly = LocalReduceMotion.current) { ShellMiniPlayer(player) }
-            }
+            )
         }
     }
 }
@@ -494,8 +589,11 @@ private fun ExpandedShell(
     playlists: ImmutableList<SidebarPlaylist>,
     onPlaylistClick: (String) -> Unit,
 ) {
+    val docked = chrome.playerBar || chrome.continueBar
+    val systemNavigation = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.weight(1f)) {
+        // A docked bar already covers the system navigation: the sidebar and content end at the bar.
+        Row(Modifier.weight(1f).then(if (docked) Modifier.consumeWindowInsets(systemNavigation) else Modifier)) {
             if (chrome.navigation) {
                 SegueSidebar(
                     currentTab = appState.currentTab,
@@ -504,7 +602,16 @@ private fun ExpandedShell(
                     onPlaylistClick = onPlaylistClick,
                 )
             }
-            Box(Modifier.weight(1f)) { ShellContent(navHost, bottomChrome = SegueSpacing.none) }
+            Box(Modifier.weight(1f)) {
+                ShellContent(
+                    navHost,
+                    bottomChrome = if (chrome.navigation && !docked) {
+                        systemNavigation.asPaddingValues().calculateBottomPadding()
+                    } else {
+                        SegueSpacing.none
+                    },
+                )
+            }
         }
         if (chrome.continueBar) {
             ShellContinueBar(
@@ -525,12 +632,31 @@ private fun ExpandedShell(
     }
 }
 
+/** The "Continue from <device>" bar over the mini player, on compact and medium width. */
 @Composable
-private fun ShellMiniPlayer(player: ShellPlayer, modifier: Modifier = Modifier) {
+private fun DockedPlayer(
+    chrome: ShellChrome,
+    player: ShellPlayer,
+    heights: ShellChromeHeights,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        ChromeVisibility(chrome.continueBar) {
+            ShellContinueBar(player, Modifier.reportHeight { heights.continueBar = it })
+        }
+        ChromeVisibility(chrome.miniPlayer, fadeOnly = LocalReduceMotion.current) {
+            ShellMiniPlayer(player, heights.miniPlayer, Modifier.reportHeight { heights.miniPlayer = it })
+        }
+    }
+}
+
+/** [height]: how tall the mini player was, for the space it leaves behind. */
+@Composable
+private fun ShellMiniPlayer(player: ShellPlayer, height: Dp, modifier: Modifier = Modifier) {
     val state = player.state
     // The queue was just cleared: only the mini player's space is left to close (ChromeVisibility).
     // The next queue gets a new mini player, at rest wherever a swipe left this one.
-    val track = state.current ?: return Spacer(modifier.height(SegueSizes.miniPlayer))
+    val track = state.current ?: return Spacer(Modifier.height(height))
     val actions = player.actions
     val position = player.positionMillis.collectAsStateWithLifecycle()
     MiniPlayer(
@@ -545,6 +671,8 @@ private fun ShellMiniPlayer(player: ShellPlayer, modifier: Modifier = Modifier) 
         onSwipeToPrevious = { state.previous?.let { actions.onSkipTo(it.timelineIndex) } },
         onSwipeToNext = { state.next?.let { actions.onSkipTo(it.timelineIndex) } },
         onStopAndClear = actions.onStopAndClear,
+        pull = player.pull,
+        onLongClick = player.onSongMenu,
         modifier = modifier,
     )
 }
@@ -554,7 +682,10 @@ private fun ShellMiniPlayer(player: ShellPlayer, modifier: Modifier = Modifier) 
 private fun ShellContinueBar(player: ShellPlayer, modifier: Modifier = Modifier) {
     val offer = player.state.remoteOffer ?: return
     ContinueFromDeviceBar(
-        state = ContinueFromDeviceState(deviceName = offer.deviceName, detail = offer.currentTitle.orEmpty()),
+        state = ContinueFromDeviceState(
+            deviceName = offer.deviceName,
+            detail = listOfNotNull(offer.currentTitle, offer.currentArtist).joinToString(" · "),
+        ),
         onContinueClick = player.actions.onContinueRemote,
         onDismissClick = player.actions.onDismissRemote,
         modifier = modifier,
@@ -572,10 +703,11 @@ private fun ShellPlayerBar(player: ShellPlayer, modifier: Modifier = Modifier) {
         repeatMode = state.repeatMode,
         volume = volume.fraction,
         volumeSteps = volume.steps,
+        sleepTimerOn = state.sleepTimerOn,
     )
     val actions = player.actions
     val position = player.positionMillis.collectAsStateWithLifecycle()
-    val barActions = remember(actions, player.onOpenNowPlaying, player.volume) {
+    val barActions = remember(actions, player.onOpenNowPlaying, player.volume, player.onSleepTimer) {
         val open = player.onOpenNowPlaying
         PlayerBarActions(
             onClick = { open(NowPlayingStart.Default) },
@@ -584,11 +716,12 @@ private fun ShellPlayerBar(player: ShellPlayer, modifier: Modifier = Modifier) {
             onNextClick = actions.onNext,
             onRepeatClick = actions.onCycleRepeat,
             onLyricsClick = { open(NowPlayingStart(panel = NowPlayingPanel.Lyrics)) },
-            // The queue is a Now Playing panel: the first tab in its two-pane layout.
+            // The queue is a Now Playing panel, the one its two-pane layout opens on.
             onQueueClick = { open(NowPlayingStart.Default) },
             onMoreClick = { open(NowPlayingStart(openMenu = true)) },
             onVolumeChange = player.volume.onChange,
             onSeek = actions.onSeek,
+            onSleepTimerClick = player.onSleepTimer,
         )
     }
     PlayerBar(
@@ -645,11 +778,10 @@ private fun Modifier.navigationBarsBackground(color: Color): Modifier {
     }
 }
 
-private fun bottomChromeHeight(systemBottom: Dp, miniPlayer: Boolean, navBar: Boolean, continueBar: Boolean): Dp =
-    (if (miniPlayer) SegueSizes.miniPlayer else SegueSpacing.none) +
-        (if (continueBar) SegueSizes.miniPlayer else SegueSpacing.none) +
-        (if (navBar) SegueSizes.navigationBar else SegueSpacing.none) +
-        systemBottom
+/** The height of what [DockedPlayer] shows in [chrome]. */
+private fun ShellChromeHeights.docked(chrome: ShellChrome): Dp =
+    (if (chrome.miniPlayer) miniPlayer else SegueSpacing.none) +
+        (if (chrome.continueBar) continueBar else SegueSpacing.none)
 
 /** Light status-bar icons over dark themes and over art (Now Playing), DESIGN.md §3. */
 @Composable
@@ -665,8 +797,15 @@ private fun SystemBarAppearance(lightStatusIcons: Boolean) {
     }
 }
 
+/**
+ * By width (DESIGN.md §3), except that a window under 480 tall, such as a phone in landscape, never
+ * gets the sidebar and the player bar: with the rail and the mini player more of its height is content.
+ */
 internal fun WindowSizeClass.toShellLayout(): ShellLayout = when {
-    isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) -> ShellLayout.Expanded
+    isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) &&
+        isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) -> ShellLayout.Expanded
+
     isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> ShellLayout.Medium
+
     else -> ShellLayout.Compact
 }

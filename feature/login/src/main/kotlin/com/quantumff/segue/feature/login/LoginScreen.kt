@@ -32,7 +32,6 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +62,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.advanced.AdvancedOptionsEditor
 import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AdvancedOptions
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
@@ -241,7 +242,7 @@ private fun LoginForm(
                     .semantics { contentType = ServerUrlContentType },
             )
             if (uiState.certificate != null) {
-                TextButton(onClick = onReviewCertificateClick) {
+                SegueTextButton(onClick = onReviewCertificateClick) {
                     Text(stringResource(R.string.feature_login_review_certificate))
                 }
             }
@@ -336,7 +337,7 @@ private fun AdvancedSection(
             Text(
                 text = stringResource(R.string.feature_login_advanced),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = SegueTheme.accentText,
                 modifier = Modifier.weight(1f),
             )
             Icon(

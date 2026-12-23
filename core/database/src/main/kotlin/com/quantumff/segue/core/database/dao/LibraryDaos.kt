@@ -16,6 +16,7 @@ import com.quantumff.segue.core.database.model.GenreEntity
 import com.quantumff.segue.core.database.model.PlaylistEntity
 import com.quantumff.segue.core.database.model.PlaylistSongEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.database.util.JsonColumns
 import com.quantumff.segue.core.model.InitialCount
 import kotlinx.coroutines.flow.Flow
 
@@ -552,6 +553,30 @@ abstract class SongDao {
     @Query("SELECT * FROM songs WHERE serverId = :serverId AND albumId = :albumId ORDER BY discNumber, track, sortName")
     abstract fun observeByAlbum(serverId: String, albumId: String): Flow<List<SongEntity>>
 
+    /**
+     * The artist's songs, most played first: the ones they are the artist of, every song of their own albums,
+     * and on albums that only credit them in OpenSubsonic `artists`, the songs whose `artists` hold [credit]
+     * ([JsonColumns.artistCredit]). Both lookups go by an index, so a big library costs no more than the artist does.
+     */
+    @Query(
+        """
+        SELECT * FROM songs WHERE serverId = :serverId AND (
+            artistId = :artistId
+            OR albumId IN (SELECT id FROM albums WHERE serverId = :serverId AND artistId = :artistId)
+            OR (
+                albumId IN (SELECT albumId FROM album_artists WHERE serverId = :serverId AND artistId = :artistId)
+                AND instr(artists, :credit) > 0
+            )
+        )
+        $SONGS_BY_PLAY_COUNT
+        """,
+    )
+    protected abstract fun observeByArtist(serverId: String, artistId: String, credit: String): Flow<List<SongEntity>>
+
+    /** The artist's songs, most played first, with the ones that only credit them. */
+    fun observeByArtist(serverId: String, artistId: String): Flow<List<SongEntity>> =
+        observeByArtist(serverId, artistId, JsonColumns.artistCredit(artistId))
+
     @Query("SELECT * FROM songs WHERE serverId = :serverId AND id = :id")
     abstract fun observe(serverId: String, id: String): Flow<SongEntity?>
 
@@ -609,6 +634,26 @@ abstract class SongDao {
 abstract class GenreDao {
     @Query("SELECT * FROM genres WHERE serverId = :serverId ORDER BY name COLLATE NOCASE")
     abstract fun observeAll(serverId: String): Flow<List<GenreEntity>>
+
+    /**
+     * The genres of albums with a downloaded song, counting only those albums and their downloaded
+     * songs. An album is in a genre as in [ALBUM_FILTER], so a genre's page lists as many.
+     */
+    @Query(
+        """
+        SELECT d.serverId AS serverId, g.genre AS name,
+            COUNT(DISTINCT s.id) AS songCount, COUNT(DISTINCT s.albumId) AS albumCount
+        FROM downloads d
+        INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+        INNER JOIN (
+            SELECT albumId, genre FROM album_genres WHERE serverId = :serverId
+            UNION SELECT id, genre FROM albums WHERE serverId = :serverId AND genre IS NOT NULL AND genre != ''
+        ) g ON g.albumId = s.albumId
+        WHERE d.serverId = :serverId AND d.state = 'Completed'
+        GROUP BY g.genre ORDER BY g.genre COLLATE NOCASE
+        """,
+    )
+    abstract fun observeDownloaded(serverId: String): Flow<List<GenreEntity>>
 
     @Transaction
     open suspend fun replaceAll(serverId: String, genres: List<GenreEntity>) {

@@ -58,7 +58,7 @@ Shuffling happens when music is queued, never to a running queue.
 
 | Area | What you get |
 | --- | --- |
-| **Playback** | Gapless playback, ReplayGain (track/album, −18 or −23 LUFS normalisation, optional boost for quiet tracks), per-network streaming quality, sleep timer (time, end of track, end of album), instant mix, related songs |
+| **Playback** | Gapless playback, ReplayGain (track/album, −18 or −23 LUFS normalization, optional boost for quiet tracks), per-network streaming quality, sleep timer (time, end of track, end of album), instant mix, related songs |
 | **Offline** | Pin albums, playlists or artists. Wi-Fi/charging constraints, a storage limit, and offline mode. Plays and favorites made offline are sent later |
 | **Library** | Multi-select albums, artists or songs to play, queue, favorite or download them together. Favorites, ratings, playlist create/edit/reorder, synced lyrics (OpenSubsonic), scrobbling through Navidrome |
 | **Beyond the phone** | Android Auto (browse, voice search), home-screen widgets, and a tablet layout |

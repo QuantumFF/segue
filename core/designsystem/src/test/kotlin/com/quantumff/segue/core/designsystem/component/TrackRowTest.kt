@@ -48,7 +48,7 @@ class TrackRowTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             SegueTheme {
-                TrackRow(state = current, onClick = {}, selected = true)
+                TrackRow(state = current, onClick = {}, selection = SelectionState.Selected)
             }
         }
 

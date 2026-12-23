@@ -27,7 +27,7 @@ class SleepTimerConfirmations(snackbars: Snackbars) {
     fun takeDown() = slot.takeDown()
 }
 
-/** "Pausing in 45 min", "in 1 h", "in 1 h 30 min", like the sheet's labels, or "at end of track". */
+/** "Pausing in 45 min", "in 1 h", "in 1 h 30 min", like the sheet's labels, or "at end of song". */
 private fun SleepTimerChoice.confirmation(): SnackbarText = when (this) {
     is SleepTimerChoice.Minutes -> {
         val hours = minutes / MINUTES_PER_HOUR

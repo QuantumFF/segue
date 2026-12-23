@@ -73,6 +73,19 @@ internal class PlayerUiStateProjection {
 internal val Player.playsWhenReady: Boolean
     get() = playWhenReady && playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED
 
+/**
+ * Moves the current item to [positionMillis]. It names the item, because a plain [Player.seekTo] is
+ * ignored until the item is prepared, as for the paused queue a restart restores.
+ */
+internal fun Player.seekInCurrentItem(positionMillis: Long) = seekTo(currentMediaItemIndex, positionMillis)
+
+/** Plays the item at [timelineIndex] from its start, whether the player was paused, stopped or playing. */
+internal fun Player.playItem(timelineIndex: Int) {
+    seekTo(timelineIndex, 0)
+    if (playbackState == Player.STATE_IDLE) prepare()
+    play()
+}
+
 /** Media3's repeat mode for this one. */
 internal val RepeatMode.playerRepeatMode: Int
     get() = when (this) {

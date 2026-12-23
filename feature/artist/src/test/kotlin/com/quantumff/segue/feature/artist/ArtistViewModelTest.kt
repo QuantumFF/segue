@@ -13,6 +13,7 @@ import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumPlayRequest
 import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.ArtistInfo
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.HeroPlayback
 import com.quantumff.segue.core.model.InstantMixSeed
@@ -24,6 +25,7 @@ import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
+import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.play.FakePlayerStateSource
@@ -36,7 +38,9 @@ import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakeStarRatingRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -73,6 +77,8 @@ class ArtistViewModelTest {
 
     private val downloads = FakeDownloadRepository()
     private val offlineMode = FakeOfflineModeRepository()
+
+    private fun completed(id: String) = SongDownload(id, DownloadState.Completed, progress = 1f)
 
     private fun seed() {
         artists.artistsState.value = listOf(TestData.artist("artist-1", albumCount = 1))
@@ -145,12 +151,81 @@ class ArtistViewModelTest {
     }
 
     @Test
+    fun withoutTopSongsTheLibrarysMostPlayedStandInAndPlayFromATap() = runTest {
+        seed()
+        val library = persistentListOf(TestData.song("played"), TestData.song("unplayed"))
+        artists.songsByArtist.value = mapOf("artist-1" to library)
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            val state = expectMostRecentItem() as ArtistUiState.Success
+            assertThat(state.areTopSongsFromLibrary).isTrue()
+            assertThat(state.topSongs).containsExactlyElementsIn(library).inOrder()
+
+            viewModel.playTopSong(index = 1)
+            assertThat(play.plays.single().target).isEqualTo(PlayTarget.Songs(library, 1))
+        }
+    }
+
+    @Test
+    fun offlineDownloadedLibrarySongsStandInOnceNoTopSongShownCanPlay() = runTest {
+        seed()
+        artists.topSongs = List(6) { TestData.song("t$it") }
+        artists.songsByArtist.value =
+            mapOf("artist-1" to persistentListOf(TestData.song("streamed"), TestData.song("kept")))
+        // The sixth top song is downloaded, but the page only shows five.
+        downloads.songDownloads.value = persistentMapOf("kept" to completed("kept"), "t5" to completed("t5"))
+        viewModel().uiState.test {
+            assertThat((expectMostRecentItem() as ArtistUiState.Success).areTopSongsFromLibrary).isFalse()
+
+            offlineMode.isOffline.value = true
+            val offline = expectMostRecentItem() as ArtistUiState.Success
+            assertThat(offline.areTopSongsFromLibrary).isTrue()
+            assertThat(offline.topSongs.map { it.id }).containsExactly("kept")
+
+            downloads.songDownloads.value = persistentMapOf("t0" to completed("t0"))
+            val playable = expectMostRecentItem() as ArtistUiState.Success
+            assertThat(playable.areTopSongsFromLibrary).isFalse()
+            assertThat(playable.topSongs).hasSize(6)
+        }
+    }
+
+    @Test
+    fun aTopSongShowsTheHeartTheLibraryHasForIt() = runTest {
+        seed()
+        artists.topSongs = listOf(TestData.song("t1"), TestData.song("t2"))
+        viewModel().uiState.test {
+            fun hearts(state: ArtistUiState) = (state as ArtistUiState.Success).topSongs.map { it.isStarred }
+            assertThat(hearts(expectMostRecentItem())).containsExactly(false, false).inOrder()
+
+            // Favorited elsewhere, such as from the player.
+            artists.songsByArtist.value =
+                mapOf("artist-1" to persistentListOf(TestData.song("t2").copy(starredAt = 1L)))
+            assertThat(hearts(expectMostRecentItem())).containsExactly(false, true).inOrder()
+        }
+    }
+
+    @Test
+    fun whileTheTopSongsLoadNothingStandsInForThem() = runTest {
+        seed()
+        artists.topSongs = listOf(TestData.song("hit"))
+        artists.topSongsDelay = 1.seconds
+        artists.songsByArtist.value = mapOf("artist-1" to persistentListOf(TestData.song("played")))
+        viewModel().uiState.test {
+            assertThat((expectMostRecentItem() as ArtistUiState.Success).topSongs).isEmpty()
+            assertThat((awaitItem() as ArtistUiState.Success).topSongs.map { it.id }).containsExactly("hit")
+        }
+    }
+
+    @Test
     fun theCurrentSongsTopSongRowIsMarkedAndFollowsThePlayer() = runTest {
         seed()
         artists.topSongs = listOf(TestData.song("t1"), TestData.song("t2"))
         viewModel().uiState.test {
             fun marks(state: ArtistUiState) = (state as ArtistUiState.Success).let { success ->
-                success.topSongs.map { success.trackRow(it) }.map { it.isCurrent to it.isPlaying }
+                success.topSongs.map { song ->
+                    val row = success.topSongRows.row(song, asTable = false)
+                    row.isCurrent to row.isPlaying
+                }
             }
             assertThat(marks(awaitItem())).containsExactly(false to false, false to false).inOrder()
 
@@ -452,6 +527,35 @@ class ArtistViewModelTest {
         assertThat(success(viewModel).preparing).isEqualTo(PreparingPlayback.Shuffle)
         gate.complete(Unit)
         assertThat(success(viewModel).preparing).isEqualTo(PreparingPlayback.None)
+    }
+
+    @Test
+    fun playNextAndAddToQueueTakeWhatPlayPlaysAndBusyTheirPills() = runTest {
+        seed()
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val gate = CompletableDeferred<Unit>().also { play.gate = it }
+
+        viewModel.onArtistAction(MediaAction.PlayNext, MediaActionHost())
+        assertThat(success(viewModel).preparing).isEqualTo(PreparingPlayback.PlayNext)
+        viewModel.onArtistAction(MediaAction.AddToQueue, MediaActionHost())
+        gate.complete(Unit)
+        viewModel.onArtistAction(MediaAction.AddToQueue, MediaActionHost())
+
+        assertThat(play.plays.map { it.target }.distinct()).containsExactly(PlayTarget.Artist("artist-1"))
+        assertThat(play.plays.map { it.placement }).containsExactly(QueuePlacement.Next, QueuePlacement.End).inOrder()
+    }
+
+    @Test
+    fun theSelectionIsQueuedInTheOrderPicked() = runTest {
+        val viewModel = viewModel()
+        val picked = listOf(TestData.song("t2"), TestData.song("t1"))
+
+        viewModel.onSelectionAction(picked, MediaAction.AddToQueue, MediaActionHost())
+
+        assertThat(play.plays).containsExactly(
+            RecordingPlayIntents.Play(PlayTarget.Songs(picked), QueuePlacement.End, false),
+        )
     }
 
     private fun success(viewModel: ArtistViewModel) = viewModel.uiState.value as ArtistUiState.Success

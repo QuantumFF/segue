@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import org.junit.Rule
 import org.junit.Test
@@ -48,5 +49,42 @@ class NowPlayingOverlayTest {
         compose.mainClock.autoAdvance = true
 
         compose.onNodeWithText("Showing none").assertExists()
+    }
+
+    @Test
+    fun `a pull past a fifth of the height, or a fling, opens and a fling back down does not`() {
+        assertThat(opensNowPlaying(openFraction = 0.2f, upPxPerSecond = 0f, flingPx = 1000f)).isTrue()
+        assertThat(opensNowPlaying(openFraction = 0.19f, upPxPerSecond = 0f, flingPx = 1000f)).isFalse()
+        assertThat(opensNowPlaying(openFraction = 0.05f, upPxPerSecond = 1200f, flingPx = 1000f)).isTrue()
+        assertThat(opensNowPlaying(openFraction = 0.8f, upPxPerSecond = -1200f, flingPx = 1000f)).isFalse()
+    }
+
+    @Test
+    fun `a pull shows Now Playing under the finger, then opens it or falls back`() {
+        var visible by mutableStateOf(false)
+        lateinit var pull: NowPlayingPull
+        compose.setContent {
+            SegueTheme {
+                pull = rememberNowPlayingPull(open = false, onOpen = { visible = true })
+                NowPlayingOverlay(visible = visible, opening = 1, pull = pull) { Text("Now Playing") }
+            }
+        }
+        compose.onNodeWithText("Now Playing").assertDoesNotExist()
+
+        fun pullTo(fraction: Float) = compose.runOnIdle {
+            pull.start()
+            pull.dragBy(pull.heightPx * fraction)
+        }
+        pullTo(0.1f)
+        compose.onNodeWithText("Now Playing").assertExists()
+        compose.runOnIdle { pull.release(0f) }
+        compose.onNodeWithText("Now Playing").assertDoesNotExist()
+        assertThat(visible).isFalse()
+
+        pullTo(0.5f)
+        compose.runOnIdle { pull.release(0f) }
+        compose.onNodeWithText("Now Playing").assertExists()
+        assertThat(visible).isTrue()
+        assertThat(pull.openFraction).isWithin(0.001f).of(1f)
     }
 }

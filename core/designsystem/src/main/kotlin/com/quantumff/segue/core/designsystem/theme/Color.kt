@@ -43,7 +43,7 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFF242424),
         onSurface = Color(0xFFE1E1E1),
         onSurfaceVariant = Color(0xFF969696),
-        outline = Color(0xFF3B3B3B),
+        outline = Color(0xFF6E6E6E),
         outlineVariant = Color.White.copy(alpha = 0.10f),
         error = Color(0xFFE5484D),
         success = Color(0xFF3DCC5C),
@@ -61,7 +61,7 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFF1A1A1A),
         onSurface = Color(0xFFE1E1E1),
         onSurfaceVariant = Color(0xFF8C8C8C),
-        outline = Color(0xFF2E2E2E),
+        outline = Color(0xFF6B6B6B),
         outlineVariant = Color.White.copy(alpha = 0.08f),
         error = Color(0xFFE5484D),
         success = Color(0xFF3DCC5C),
@@ -79,8 +79,8 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFFD8D8D8),
         onSurface = Color(0xFF191919),
         onSurfaceVariant = Color(0xFF505050),
-        outline = Color(0xFFBDBDBD),
-        outlineVariant = Color.Black.copy(alpha = 0.06f),
+        outline = Color(0xFF858585),
+        outlineVariant = Color.Black.copy(alpha = 0.14f),
         error = Color(0xFFD93025),
         success = Color(0xFF1E8E3E),
         scrim = Color.Black.copy(alpha = 0.40f),
@@ -99,6 +99,12 @@ object SegueAlpha {
     /** A multi-selected row's fill: `primary` @ 16%, like the indicator pill (DESIGN.md §5.10). */
     const val SELECTED = 0.16f
 
+    /** The dark disc behind a small mark on art, such as a favorite's heart: the same in every theme. */
+    const val ART_MARK = 0.60f
+
+    /** The unplayed part of the player bar's seek line, and the rest of its volume bar. */
+    const val SEEK_TRACK = 0.20f
+
     /** Secondary text over art. */
     const val ON_ART_MUTED = 0.70f
 
@@ -110,8 +116,8 @@ object SegueAlpha {
     const val NOW_PLAYING_SHADE_TOP = 0.30f
     const val NOW_PLAYING_SHADE_BOTTOM = 0.85f
 
-    /** Now Playing top bar shade: black behind the top bar, fading out at its bottom edge. */
-    const val NOW_PLAYING_TOP_BAR_SHADE = 0.70f
+    /** Now Playing top bar shade: black behind the top bar, over the backdrop, fading out down the window. */
+    const val NOW_PLAYING_TOP_BAR_SHADE = 0.55f
 
     /** Anti-banding noise over art backdrops. */
     const val ART_NOISE = 0.04f
@@ -146,12 +152,20 @@ data class AccentColors(
 data class SegueExtendedColors(
     /** Download done, success states. */
     val success: Color,
+    /** Filled rating stars: amber, as in Feishin, so they don't read as an accent or a favorite. */
+    val rating: Color,
     /** Primary text and icons drawn over album art (Now Playing, feature carousel). */
     val onArt: Color,
     /** Secondary text over album art. */
     val onArtMuted: Color,
+    /** Fill of the main play buttons: white, or black in the light theme (Feishin, DESIGN.md §2.1). */
+    val play: Color,
+    /** Icons on [play]. */
+    val onPlay: Color,
     /** Gradient end for art backdrops. */
     val artShade: Color,
+    /** The disc behind a small mark on art (the empty selection circle, a favorite's heart). */
+    val artMark: Color,
     /** Base color of the four allowed shadows (DESIGN.md §2.4); apply the per-shadow alpha. */
     val shadow: Color,
     /** Containers for chips, banners and rows drawn over art, under [onArt] content. */
@@ -187,19 +201,32 @@ private fun NeutralPalette.artContainers(): ArtContainerColors {
 internal val LocalSegueColors = staticCompositionLocalOf {
     SegueExtendedColors(
         success = SeguePalettes.Dark.success,
+        rating = RATING_ON_DARK,
         onArt = Color.White,
         onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
+        play = Color.White,
+        onPlay = Color.Black,
         artShade = Color.Black,
+        artMark = Color.Black.copy(alpha = SegueAlpha.ART_MARK),
         shadow = Color.Black,
         artContainers = SeguePalettes.Dark.artContainers(),
     )
 }
 
+private val RATING_ON_DARK = Color(0xFFFCC419)
+
+/** Darker, for 3:1 against the light theme's hero tints. */
+private val RATING_ON_LIGHT = Color(0xFFA85D00)
+
 internal fun NeutralPalette.extendedColors() = SegueExtendedColors(
     success = success,
+    rating = if (isDark) RATING_ON_DARK else RATING_ON_LIGHT,
     onArt = Color.White,
     onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
+    play = if (isDark) Color.White else Color.Black,
+    onPlay = if (isDark) Color.Black else Color.White,
     artShade = Color.Black,
+    artMark = Color.Black.copy(alpha = SegueAlpha.ART_MARK),
     shadow = Color.Black,
     artContainers = artContainers(),
 )
@@ -216,12 +243,14 @@ internal fun NeutralPalette.colorScheme(accent: AccentColors): ColorScheme {
     val tintedContainer = accent.primary.copy(alpha = containerAccentAlpha).compositeOver(background)
     val errorContainer = error.copy(alpha = containerAccentAlpha).compositeOver(background)
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    // Snackbars: a light chip on dark themes, a dark chip on the light theme.
+    val inverseSurface = if (isDark) onSurface else SeguePalettes.Dark.surfaceContainerHigh
     return base.copy(
         primary = accent.primary,
         onPrimary = accent.onPrimary,
         primaryContainer = accent.primaryContainer ?: tintedContainer,
         onPrimaryContainer = accent.onPrimaryContainer ?: onSurface,
-        inversePrimary = accent.primary,
+        inversePrimary = accent.primary.readableAsTextOn(inverseSurface),
         secondary = accent.secondary,
         onSecondary = accent.onSecondary,
         // M3 uses secondaryContainer for the navigation indicator pill: primary @ 16%.
@@ -238,8 +267,7 @@ internal fun NeutralPalette.colorScheme(accent: AccentColors): ColorScheme {
         surfaceVariant = surfaceContainerHighest,
         onSurfaceVariant = onSurfaceVariant,
         surfaceTint = accent.primary,
-        // Snackbars: a light chip on dark themes, a dark chip on the light theme.
-        inverseSurface = if (isDark) onSurface else SeguePalettes.Dark.surfaceContainerHigh,
+        inverseSurface = inverseSurface,
         inverseOnSurface = if (isDark) SeguePalettes.Light.onSurface else SeguePalettes.Dark.onSurface,
         error = error,
         onError = Color.White,

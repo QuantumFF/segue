@@ -33,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.window.core.layout.WindowSizeClass
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.R
 import com.quantumff.segue.core.data.snackbar.SnackbarAction
@@ -217,24 +218,21 @@ class SegueAppShellTest {
     fun `back at another tab's root goes to Home`() {
         setShell(ShellLayout.Compact)
 
-        tab("Playlists").performClick()
-        compose.onNodeWithText("Open a sample playlist").assertExists()
+        tab("Library").performClick()
+        compose.onNodeWithText("Open a sample artist").assertExists()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
         compose.onNodeWithText("Open a sample album").assertExists()
     }
 
     @Test
-    fun `Home's See all on playlists opens the Playlists tab at its root`() {
+    fun `Home's See all on playlists opens the Library and asks for the Playlists tab`() {
         setShell(ShellLayout.Compact)
-        tab("Playlists").performClick()
-        compose.onNodeWithText("Open a sample playlist").performClick()
-        tab("Home").performClick()
 
         compose.onNodeWithText("See all playlists").performClick()
 
-        compose.onNodeWithText("Open a sample playlist").assertExists()
-        tab("Playlists").assertIsSelected()
+        compose.onNodeWithText("Library asked to show Playlists").assertExists()
+        tab("Library").assertIsSelected()
     }
 
     @Test
@@ -345,6 +343,7 @@ class SegueAppShellTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h640dp")
     fun `the player bar's volume slider is labelled and sets the volume`() {
         setShell(ShellLayout.Expanded)
 
@@ -356,10 +355,22 @@ class SegueAppShellTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h640dp")
     fun `the player bar's volume slider announces its level`() {
         setShell(ShellLayout.Expanded, volume = MediaVolume(fraction = 0.5f, steps = 14))
 
         compose.onNode(hasContentDescription("Volume")).assert(hasStateDescription("50%"))
+    }
+
+    @Test
+    fun `a phone in landscape gets the rail and mini player, whatever its width`() {
+        fun layoutOf(width: Int, height: Int) = WindowSizeClass(width, height).toShellLayout()
+
+        assertThat(layoutOf(915, 411)).isEqualTo(ShellLayout.Medium)
+        assertThat(layoutOf(915, 479)).isEqualTo(ShellLayout.Medium)
+        assertThat(layoutOf(915, 480)).isEqualTo(ShellLayout.Expanded)
+        assertThat(layoutOf(700, 411)).isEqualTo(ShellLayout.Medium)
+        assertThat(layoutOf(411, 915)).isEqualTo(ShellLayout.Compact)
     }
 
     @Test
@@ -498,12 +509,15 @@ class SegueAppShellTest {
                     positionMillis = remember { MutableStateFlow(0L) },
                     playerActions = ShellPlayerActions.None,
                     snackbars = snackbars,
-                    sidebarPlaylists = persistentListOf(SidebarPlaylist("p1", "Road trip")),
+                    sidebarPlaylists = persistentListOf(
+                        SidebarPlaylist("p1", "Road trip", coverArtId = null, songCount = 24),
+                    ),
                     onSidebarPlaylistClick = { opened = it },
                 ) { TestNavHost(appState, it) }
             }
         }
 
+        compose.onNodeWithText("24 songs").assertExists()
         compose.onNodeWithText("Road trip").performClick()
 
         assertThat(opened).isEqualTo("p1")

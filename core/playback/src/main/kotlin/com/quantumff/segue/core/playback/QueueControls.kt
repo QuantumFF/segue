@@ -8,7 +8,8 @@ import com.quantumff.segue.core.model.RemotePlayQueue
  * ([com.quantumff.segue.core.model.QueueItem.timelineIndex]).
  */
 interface QueueControls {
-    fun skipTo(timelineIndex: Int)
+    /** Plays the item at [timelineIndex] from its start, also when playback was paused. */
+    fun playItem(timelineIndex: Int)
 
     fun move(from: Int, to: Int)
 

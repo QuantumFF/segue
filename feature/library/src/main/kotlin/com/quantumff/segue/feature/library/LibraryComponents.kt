@@ -1,14 +1,8 @@
 package com.quantumff.segue.feature.library
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -19,48 +13,37 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.quantumff.segue.core.designsystem.component.AlbumCard
 import com.quantumff.segue.core.designsystem.component.AlbumCardPlaceholder
+import com.quantumff.segue.core.designsystem.component.AlbumGridCells
+import com.quantumff.segue.core.designsystem.component.ChipLabel
 import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
-import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.SelectionState
 import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.model.toCardState
-import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
-import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
-import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.DownloadStatus
-import com.quantumff.segue.core.model.Genre
-import java.text.NumberFormat
-import kotlin.math.abs
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 
 /**
- * Paged album grid (DESIGN.md §4.2): `GridCells.Adaptive(150)` unless [columns] says otherwise,
- * gutter 12, side margin 16. Placeholders keep the scroll position stable while pages load.
+ * Paged album grid (DESIGN.md §4.2): [AlbumGridCells] unless [columns] says otherwise,
+ * gutter 12, side margin 16. Every card keeps room for a two-line title. Placeholders keep the scroll position stable while pages load.
  * [selected] albums carry multi-select's mark. [artDisplaySize] should match the cell width. A
  * [zoom] glides the cards to their new places when a pinch changes the columns.
  */
@@ -75,7 +58,7 @@ internal fun PagedAlbumGrid(
     state: LazyGridState = rememberLazyGridState(),
     selected: ImmutableSet<String> = persistentSetOf(),
     onAlbumLongClickLabel: String? = null,
-    columns: GridCells = GridCells.Adaptive(SegueSizes.albumGridCell),
+    columns: GridCells = AlbumGridCells,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(SegueSpacing.gutter),
     artDisplaySize: Dp = SegueSizes.albumGridCell,
     zoom: GridZoom? = null,
@@ -86,7 +69,7 @@ internal fun PagedAlbumGrid(
         state = state,
         contentPadding = contentPadding,
         horizontalArrangement = horizontalArrangement,
-        verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
         modifier = modifier,
     ) {
         items(
@@ -105,7 +88,7 @@ internal fun PagedAlbumGrid(
                     onClick = { onAlbumClick(album) },
                     onLongClick = onAlbumLongClick?.let { { it(index, album) } },
                     artDisplaySize = artDisplaySize,
-                    selected = album.id in selected,
+                    selection = SelectionState.of(selected.isNotEmpty(), album.id in selected),
                     onLongClickLabel = onAlbumLongClickLabel,
                     modifier = if (firstItemFocus == null) placement else placement.focusIfFirst(index, firstItemFocus),
                 )
@@ -124,13 +107,13 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        label = { ChipLabel(label) },
         trailingIcon = {
             Icon(
                 imageVector = SegueIcons.ChevronDown,
                 contentDescription = null,
                 tint = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -139,10 +122,10 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
         },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
@@ -152,96 +135,6 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
             borderWidth = SegueSizes.hairline,
             selectedBorderWidth = SegueSizes.hairline,
         ),
-        modifier = modifier.height(SegueSizes.chip),
+        modifier = modifier.heightIn(min = SegueSizes.chip),
     )
-}
-
-/**
- * Genre tile (DESIGN.md §4.2): 72 tall, radius `md`, background hashed from the genre name and
- * clamped like a hero tint, name in `titleSmall`, counts in `bodySmall`, plus a "Shuffle albums" button.
- */
-@Composable
-internal fun GenreTile(
-    genre: Genre,
-    onClick: () -> Unit,
-    onShuffleAlbumsClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val count = NumberFormat.getIntegerInstance().format(genre.albumCount)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(GENRE_TILE_HEIGHT)
-            .clip(SegueShapes.md)
-            .background(genreTint(genre.name, SegueTheme.isDark))
-            .clickable(onClick = onClick)
-            .padding(start = SegueSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = genre.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = pluralStringResource(R.plurals.feature_library_album_count, genre.albumCount, count),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        SegueIconButton(
-            icon = SegueIcons.ShuffleAlbums,
-            contentDescription = stringResource(R.string.feature_library_shuffle_genre_albums, genre.name),
-            onClick = onShuffleAlbumsClick,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-internal val GENRE_TILE_HEIGHT = SegueSizes.mediaRow + SegueSpacing.sm
-
-/**
- * A stable color per genre name, clamped like a hero tint (DESIGN.md §2.1): saturation at most
- * 0.55, lightness 0.18–0.30 on dark themes and 0.82–0.90 on light.
- */
-internal fun genreTint(name: String, isDark: Boolean): Color {
-    val hash = name.trim().lowercase().hashCode()
-    val hue = abs(hash % HUE_RANGE).toFloat()
-    val saturation = MIN_SATURATION + fraction(hash, SATURATION_SHIFT) * (MAX_SATURATION - MIN_SATURATION)
-    val lightness = if (isDark) {
-        DARK_LIGHTNESS.start + fraction(hash, LIGHTNESS_SHIFT) * (DARK_LIGHTNESS.endInclusive - DARK_LIGHTNESS.start)
-    } else {
-        LIGHT_LIGHTNESS.start + fraction(hash, LIGHTNESS_SHIFT) * (LIGHT_LIGHTNESS.endInclusive - LIGHT_LIGHTNESS.start)
-    }
-    return Color.hsl(hue, saturation, lightness)
-}
-
-private fun fraction(hash: Int, shift: Int): Float = (hash ushr shift and BYTE_MASK) / BYTE_MASK.toFloat()
-
-private const val HUE_RANGE = 360
-private const val MIN_SATURATION = 0.30f
-private const val MAX_SATURATION = 0.55f
-private val DARK_LIGHTNESS = 0.18f..0.30f
-private val LIGHT_LIGHTNESS = 0.82f..0.90f
-private const val SATURATION_SHIFT = 9
-private const val LIGHTNESS_SHIFT = 17
-private const val BYTE_MASK = 0xFF
-
-@PreviewSegueThemes
-@Composable
-private fun GenreTilePreview() {
-    SeguePreview {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-            modifier = Modifier.padding(SegueSpacing.lg),
-        ) {
-            persistentListOf(Genre("Rock", 120, 12), Genre("Electronic", 80, 9), Genre("Jazz", 40, 1)).forEach {
-                GenreTile(genre = it, onClick = {}, onShuffleAlbumsClick = {})
-            }
-        }
-    }
 }

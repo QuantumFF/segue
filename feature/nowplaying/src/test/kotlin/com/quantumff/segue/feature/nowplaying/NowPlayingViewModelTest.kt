@@ -5,6 +5,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.play.MediaActionHost
+import com.quantumff.segue.core.data.play.SongInfoRequests
 import com.quantumff.segue.core.data.repository.LyricsRepository
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
@@ -13,6 +15,7 @@ import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Lyrics
 import com.quantumff.segue.core.model.LyricsSize
+import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
@@ -20,6 +23,7 @@ import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.playback.PlaybackController
+import com.quantumff.segue.core.playback.QueueControls
 import com.quantumff.segue.core.playback.media.isStarred
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.FavoriteToggle
@@ -30,6 +34,7 @@ import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.play.FakePlayerStateSource
 import com.quantumff.segue.core.testing.play.RecordingPlayIntents
+import com.quantumff.segue.core.testing.play.mediaActionHandler
 import com.quantumff.segue.core.testing.repository.FakeArtistRepository
 import com.quantumff.segue.core.testing.repository.FakeLibraryRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
@@ -39,6 +44,7 @@ import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -70,6 +76,8 @@ class NowPlayingViewModelTest {
     private val playlists = FakePlaylistRepository()
 
     private val snackbars = Snackbars()
+    private val songInfo = SongInfoRequests()
+    private val queueControls = FakeQueueTransferControls()
     private val starRatings = FakeStarRatingRepository()
 
     /** The playback service's player, on "s1"; [player] shows its hearts. */
@@ -90,6 +98,7 @@ class NowPlayingViewModelTest {
     private val viewModel by lazy {
         NowPlayingViewModel(
             player = player,
+            queueControls = queueControls,
             playback = PlaybackController(
                 ApplicationProvider.getApplicationContext<Context>(),
                 QueueSyncEngine(NoRemoteQueue, NoSnapshot, preferences, TestScope()),
@@ -106,6 +115,8 @@ class NowPlayingViewModelTest {
             snackbars = snackbars,
             offlineView = offlineLibraryView(artists = artists, library = library, playlists = playlists),
             preferences = preferences,
+            mediaActions = mediaActionHandler(stars = starRatings, snackbars = snackbars, songInfo = songInfo),
+            songInfo = songInfo,
         )
     }
 
@@ -167,11 +178,11 @@ class NowPlayingViewModelTest {
     }
 
     @Test
-    fun `a running sleep timer badges the more button at normal speed`() = runTest {
+    fun `a running sleep timer, which has its own button, doesn't badge the more button`() = runTest {
         player.state.value = TestData.playerOn("s1").copy(sleepTimer = SleepTimer.EndOfTrack)
         backgroundScope.launchCollecting(viewModel.uiState)
 
-        assertThat(viewModel.uiState.value.moreBadge).isTrue()
+        assertThat(viewModel.uiState.value.moreBadge).isFalse()
     }
 
     @Test
@@ -235,7 +246,146 @@ class NowPlayingViewModelTest {
         assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Small)
     }
 
+    @Test
+    fun `a related song favorited from its menu shows it, and a failed change is taken back`() = runTest {
+        library.songsState.value = listOf(TestData.song("s1", artistId = "ar"))
+        artists.similarSongs = listOf(TestData.song("r1"))
+        backgroundScope.launchCollecting(viewModel.uiState)
+        backgroundScope.launchCollecting(viewModel.related)
+        viewModel.setVisiblePanels(setOf(NowPlayingPanel.Related))
+        fun related() = (viewModel.related.value as RelatedUiState.Loaded).songs.single()
+
+        viewModel.onSongAction(related(), MediaAction.Favorite, MediaActionHost())
+        assertThat(related().isStarred).isTrue()
+        assertThat(starRatings.starred).containsExactly(MediaKind.Song to "r1", true)
+
+        starRatings.error = RemoteException.Unreachable(IOException())
+        viewModel.onSongAction(related(), MediaAction.Unfavorite, MediaActionHost())
+        assertThat(related().isStarred).isTrue()
+        assertThat(snackbars.current.value).isNotNull()
+    }
+
+    @Test
+    fun `loading the server's queue over songs offers it, and replaces them once confirmed`() = runTest {
+        player.state.update { it.copy(queue = persistentListOf(checkNotNull(it.currentItem))) }
+        queueControls.saved = savedQueue
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.loadQueueFromServer()
+        assertThat(viewModel.uiState.value.queueLoadOffer)
+            .isEqualTo(QueueLoadOffer(songCount = 2, deviceName = "Feishin"))
+        assertThat(queueControls.adopted).isEmpty()
+
+        viewModel.confirmQueueLoad()
+        assertThat(viewModel.uiState.value.queueLoadOffer).isNull()
+        assertThat(queueControls.adopted).containsExactly(savedQueue)
+        assertThat(shownSnackbar()).isEqualTo("Loaded 2 songs from the server")
+    }
+
+    @Test
+    fun `a declined load leaves the queue`() = runTest {
+        player.state.update { it.copy(queue = persistentListOf(checkNotNull(it.currentItem))) }
+        queueControls.saved = savedQueue
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.loadQueueFromServer()
+        viewModel.cancelQueueLoad()
+
+        assertThat(viewModel.uiState.value.queueLoadOffer).isNull()
+        assertThat(queueControls.adopted).isEmpty()
+        assertThat(snackbars.current.value).isNull()
+    }
+
+    @Test
+    fun `saving and loading the server's queue say how they went`() = runTest {
+        viewModel.saveQueueToServer()
+        assertThat(shownSnackbar()).isEqualTo("Saved the queue to the server")
+
+        viewModel.loadQueueFromServer()
+        assertThat(shownSnackbar()).isEqualTo("No queue is saved on the server")
+
+        queueControls.error = RemoteException.Unreachable(IOException())
+        viewModel.saveQueueToServer()
+        assertThat(shownSnackbar()).isEqualTo("Could not save the queue to the server")
+        viewModel.loadQueueFromServer()
+        assertThat(shownSnackbar()).isEqualTo("Could not load the queue from the server")
+    }
+
+    @Test
+    fun `a load confirmed while a save runs replaces the queue once the save is done`() = runTest {
+        player.state.update { it.copy(queue = persistentListOf(checkNotNull(it.currentItem))) }
+        queueControls.saved = savedQueue
+        backgroundScope.launchCollecting(viewModel.uiState)
+        viewModel.loadQueueFromServer()
+
+        val upload = CompletableDeferred<Unit>()
+        queueControls.upload = upload
+        viewModel.saveQueueToServer()
+        viewModel.confirmQueueLoad()
+        assertThat(queueControls.adopted).isEmpty()
+
+        upload.complete(Unit)
+        assertThat(queueControls.adopted).containsExactly(savedQueue)
+    }
+
+    private val savedQueue = RemotePlayQueue(
+        songs = persistentListOf(TestData.song("q1"), TestData.song("q2")),
+        currentIndex = 0,
+        positionMillis = 0,
+        changedAt = null,
+        changedBy = "Feishin",
+    )
+
+    /** The snackbar on screen, which this then dismisses for the next. */
+    private fun shownSnackbar(): String {
+        val message = checkNotNull(snackbars.current.value)
+        snackbars.onDismiss(message)
+        return message.text.resolve(ApplicationProvider.getApplicationContext<Context>().resources)
+    }
+
+    @Test
+    fun `Info opens the current song's details`() = runTest {
+        backgroundScope.launchCollecting(viewModel.uiState)
+
+        viewModel.showInfo()
+
+        assertThat(songInfo.songId.value).isEqualTo("s1")
+    }
+
     private fun CoroutineScope.launchCollecting(flow: Flow<*>) = launch(UnconfinedTestDispatcher()) { flow.collect {} }
+
+    /** The server's queue: [saved], or [error] for every request. */
+    private class FakeQueueTransferControls : QueueControls {
+        var saved: RemotePlayQueue? = null
+        var error: RemoteException? = null
+        val adopted = mutableListOf<RemotePlayQueue>()
+
+        /** An upload lasts until this completes. */
+        var upload = CompletableDeferred(Unit)
+
+        override suspend fun uploadQueue(): Boolean {
+            upload.await()
+            return error?.let { throw it } ?: true
+        }
+
+        override suspend fun fetchRemoteQueue(): RemotePlayQueue? = error?.let { throw it } ?: saved
+
+        override suspend fun adoptDownloadedQueue(queue: RemotePlayQueue): Boolean = adopted.add(queue)
+
+        override fun playItem(timelineIndex: Int) = Unit
+
+        override fun move(from: Int, to: Int) = Unit
+
+        override fun remove(timelineIndex: Int) = Unit
+
+        override fun undoRemove() = Unit
+
+        override fun toggleFavorite(songId: String?) = Unit
+
+        override fun adoptRemoteQueue() = Unit
+
+        override fun dismissRemoteQueue() = Unit
+    }
 
     private object NoLyrics : LyricsRepository {
         override suspend fun lyrics(songId: String): ImmutableList<Lyrics> = persistentListOf()

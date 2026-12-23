@@ -17,6 +17,9 @@ import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.LibrarySyncRepository
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
+import com.quantumff.segue.core.data.snackbar.SnackbarText
+import com.quantumff.segue.core.data.snackbar.Snackbars
+import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumFilter
 import com.quantumff.segue.core.model.AlbumOrder
@@ -62,6 +65,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -111,15 +115,21 @@ sealed interface LibraryItem {
 sealed interface LibrarySelection {
     val ids: ImmutableSet<String>
 
+    /** Whether every pick is a favorite, so the toolbar's heart removes them instead. */
+    val allFavorites: Boolean
+
     data class Albums(val albums: PersistentList<Album>) : LibrarySelection {
+        override val allFavorites: Boolean get() = albums.all { it.isStarred }
         override val ids: ImmutableSet<String> = albums.map { it.id }.toImmutableSet()
     }
 
     data class Artists(val artists: PersistentList<Artist>) : LibrarySelection {
+        override val allFavorites: Boolean get() = artists.all { it.isStarred }
         override val ids: ImmutableSet<String> = artists.map { it.id }.toImmutableSet()
     }
 
     data class Songs(val songs: PersistentList<Song>) : LibrarySelection {
+        override val allFavorites: Boolean get() = songs.all { it.isStarred }
         override val ids: ImmutableSet<String> = songs.map { it.id }.toImmutableSet()
     }
 
@@ -198,8 +208,8 @@ data class LibraryUiState(
     val syncProgress: SyncProgress = SyncProgress.Idle,
     val isRefreshing: Boolean = false,
     val message: LibraryMessage? = null,
-    /** Offline (no network or offline mode): tabs show downloaded music only. */
-    val isOffline: Boolean = false,
+    /** Offline (no network or Offline mode), every tab shows downloaded music only, and a chip says why. */
+    val offlineStatus: OfflineStatus = OfflineStatus.Online,
     /** Pin status of pinned albums, artists and playlists, for card and row badges. */
     val pinnedAlbums: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
     val pinnedArtists: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
@@ -235,9 +245,7 @@ data class LibraryUiState(
         )
     }
 
-    /** Offline, every tab shows downloaded music only, and the status chip says so. */
-    val offlineStatus: OfflineStatus
-        get() = if (isOffline) OfflineStatus.ShowingDownloads else OfflineStatus.Online
+    val isOffline: Boolean get() = offlineStatus.isShowingDownloads
 
     /** The [tab]'s grid or list; null for a tab without the view toggle. */
     fun viewMode(tab: LibraryTab): LibraryViewMode? = when (tab) {
@@ -301,6 +309,7 @@ class LibraryViewModel @Inject constructor(
     private val playIntents: PlayIntents,
     private val mediaActions: MediaActionHandler,
     private val preferences: UserPreferencesRepository,
+    private val snackbars: Snackbars,
     player: PlayerStateSource,
 ) : ViewModel() {
 
@@ -341,6 +350,7 @@ class LibraryViewModel @Inject constructor(
     private val isRefreshing = MutableStateFlow(false)
     private val message = MutableStateFlow<LibraryMessage?>(null)
     private val selection = MutableStateFlow<LibrarySelection?>(null)
+    private var startingSongs: Job? = null
 
     val albums: Flow<PagingData<Album>> = combine(albumSort.filterNotNull(), effectiveAlbumFilter, ::Pair)
         .flatMapLatest { (sort, filter) -> albumRepository.albums(sort, filter) }
@@ -404,7 +414,7 @@ class LibraryViewModel @Inject constructor(
     ) { albums, artists, songs, allSongs, sections -> Counts(albums, artists, songs, allSongs, sections) }
 
     private val downloads = combine(
-        offlineView.isOffline,
+        offlineView.offlineStatus,
         offlineView.pinStatuses,
         downloadRepository.songDownloads,
     ) { offline, pinned, songs ->
@@ -412,7 +422,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     private val browse = combine(
-        libraryRepository.genres,
+        offlineView.genres,
         albumRepository.albumYears,
         offlineView.playlists,
     ) { genres, years, playlists -> Browse(genres, years, playlists) }
@@ -437,7 +447,7 @@ class LibraryViewModel @Inject constructor(
         combine(downloads, currentSong, ::Pair),
     ) { settings, counts, browse, status, (downloads, currentSong) ->
         LibraryUiState(
-            isOffline = downloads.isOffline,
+            offlineStatus = downloads.offlineStatus,
             pinnedAlbums = downloads.albums,
             pinnedArtists = downloads.artists,
             pinnedPlaylists = downloads.playlists,
@@ -597,8 +607,12 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    /** Schedules a library sync; progress shows through [LibraryUiState.syncProgress]. */
+    /**
+     * Schedules a library sync; progress shows through [LibraryUiState.syncProgress]. Offline it waits for
+     * the network, and "You're offline" says why nothing happens yet.
+     */
     fun refresh() {
+        if (offlineView.isOffline.value) snackbars.post(SnackbarText.offline)
         viewModelScope.launch {
             isRefreshing.value = true
             try {
@@ -632,6 +646,20 @@ class LibraryViewModel @Inject constructor(
     }
 
     /**
+     * The whole Songs tab in the order it shows, from the top: its sort and filters, limited to downloaded
+     * songs while offline. A tap while the songs of the last one are still being read does nothing.
+     */
+    fun playSongs() {
+        val sort = songSort.value ?: return
+        if (startingSongs?.isActive == true) return
+        val filter = SongFilter(songChips.favorites.value, songChips.downloaded.value)
+        startingSongs = viewModelScope.launch {
+            val songs = offlineView.allSongs(sort, filter)
+            playIntents.play(PlayTarget.Songs(songs), source = QueueSource.Library(shuffled = false))
+        }
+    }
+
+    /**
      * "Play albums" ([AlbumOrder.InOrder]) or "Shuffle albums" of exactly what the Albums tab
      * shows: its sort and filters, limited to downloaded albums while offline.
      */
@@ -648,12 +676,6 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { playIntents.playAlbums(AlbumPlayRequest(view, order, placement), source) }
     }
 
-    /** A genre's "Shuffle albums". */
-    fun shuffleGenreAlbums(genre: String) {
-        val request = AlbumPlayRequest(AlbumSource.Genre(genre), AlbumOrder.Shuffled)
-        viewModelScope.launch { playIntents.playAlbums(request, QueueSource.Genre(genre)) }
-    }
-
     /** A tap on a song row plays that song alone. */
     fun playSong(song: Song) {
         viewModelScope.launch { playIntents.play(PlayTarget.Songs(listOf(song))) }
@@ -665,8 +687,10 @@ class LibraryViewModel @Inject constructor(
     fun onArtistAction(artist: Artist, action: MediaAction, host: MediaActionHost) =
         menuAction { mediaActions.artist(artist, action, host) }
 
-    fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) =
-        menuAction { mediaActions.song(song, action, host) }
+    /** A song's menu. Its Play is a tap on the song's row. */
+    fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
+        if (action == MediaAction.Play) playSong(song) else menuAction { mediaActions.song(song, action, host) }
+    }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
     fun onSongSwipe(song: Song, placement: QueuePlacement) {
@@ -706,7 +730,7 @@ class LibraryViewModel @Inject constructor(
     private data class Sections(val albums: SectionIndex?, val artists: SectionIndex?, val songs: SectionIndex?)
 
     private data class Downloads(
-        val isOffline: Boolean,
+        val offlineStatus: OfflineStatus,
         val albums: ImmutableMap<String, DownloadStatus>,
         val artists: ImmutableMap<String, DownloadStatus>,
         val playlists: ImmutableMap<String, DownloadStatus>,

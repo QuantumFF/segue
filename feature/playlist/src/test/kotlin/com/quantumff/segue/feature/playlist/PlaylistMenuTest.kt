@@ -2,7 +2,7 @@ package com.quantumff.segue.feature.playlist
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,7 +59,8 @@ class PlaylistMenuTest {
         assertThat(editClicks).isEqualTo(1)
     }
 
-    private fun openMenu() = compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
+    /** The top bar's ⋮, which comes after the rows' own. */
+    private fun openMenu() = compose.onAllNodesWithContentDescription("More options").onLast().performClick()
 
     private fun show(readonly: Boolean) {
         val state = PlaylistUiState(
@@ -74,7 +75,6 @@ class PlaylistMenuTest {
                     onBackClick = {},
                     onPlayClick = {},
                     onShuffleClick = {},
-                    onShuffleAlbumsClick = {},
                     onTrackClick = {},
                     onTrackAction = { _, _, _ -> },
                     onTrackSwipe = { _, _ -> },

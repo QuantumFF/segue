@@ -2,8 +2,11 @@ package com.quantumff.segue.core.database
 
 import androidx.paging.PagingSource
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.database.model.AlbumArtistCrossRef
+import com.quantumff.segue.core.database.model.ArtistRefList
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.InitialCount
 import com.quantumff.segue.core.model.nameInitial
@@ -50,6 +53,34 @@ class SongDaoTest {
 
     @After
     fun tearDown() = db.close()
+
+    @Test
+    fun `an artist's songs are theirs, their albums' and the ones that credit them, most played first`() = runTest {
+        fun credits(vararg ids: String) = ArtistRefList(ids.map { ArtistRef(it, "Name of $it") })
+        db.albumDao().upsertAll(
+            listOf(album("own", artistId = "a", serverId = "s4"), album("shared", artistId = "b", serverId = "s4")),
+        )
+        db.albumDao().replaceAlbumArtists(
+            "s4",
+            listOf("shared"),
+            listOf(AlbumArtistCrossRef("s4", "shared", "a", position = 1)),
+        )
+        fun track(id: String, albumId: String, artistId: String, plays: Long?) =
+            song(id, albumId = albumId, serverId = "s4").copy(artistId = artistId, playCount = plays)
+        dao.upsertAll(
+            listOf(
+                track("unplayed", "own", "a", plays = null),
+                track("guest on theirs", "own", "guest", plays = 9),
+                track("theirs elsewhere", "other", "a", plays = 40),
+                track("credited", "shared", "b", plays = 5).copy(artists = credits("b", "a")),
+                track("not credited", "shared", "b", plays = 90).copy(artists = credits("b", "ab")),
+                track("someone else's", "other", "b", plays = 90),
+            ),
+        )
+
+        assertThat(dao.observeByArtist("s4", "a").first().map { it.id })
+            .containsExactly("theirs elsewhere", "guest on theirs", "credited", "unplayed").inOrder()
+    }
 
     @Test
     fun `title sorts by sort name, ignoring case`() = runTest {

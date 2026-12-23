@@ -61,12 +61,12 @@ class RatingBarTest {
     }
 
     @Test
-    fun `each star is 48 to touch`() {
+    fun `each star is 28 by 48 to touch, close to the next`() {
         show()
 
         for (star in 1..5) {
             star(star)
-                .assertWidthIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(28.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
     }

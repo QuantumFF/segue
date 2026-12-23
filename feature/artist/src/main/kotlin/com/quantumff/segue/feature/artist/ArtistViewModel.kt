@@ -23,8 +23,6 @@ import com.quantumff.segue.core.data.remoteOutcome
 import com.quantumff.segue.core.data.repository.ArtistRepository
 import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.snackbar.Snackbars
-import com.quantumff.segue.core.designsystem.component.TrackRowState
-import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumPlayRequest
@@ -64,7 +62,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Artist detail (DESIGN.md §4.4). The artist and its albums come from Room; top songs and
- * `getArtistInfo2` are fetched on entry and are optional: their sections hide when they fail.
+ * `getArtistInfo2` are fetched on entry and are optional: without top songs the library's most played stand
+ * in for them, and the other sections hide.
  */
 @HiltViewModel
 class ArtistViewModel @Inject constructor(
@@ -92,7 +91,7 @@ class ArtistViewModel @Inject constructor(
 
     val uiState: StateFlow<ArtistUiState> = combine(
         artistRepository.artist(artistId),
-        artistRepository.artistAlbums(artistId),
+        combine(artistRepository.artistAlbums(artistId), artistRepository.artistSongs(artistId), ::Pair),
         combine(remote, refresh, ::Pair),
         combine(message, busy, player, ::Triple),
         combine(
@@ -101,17 +100,24 @@ class ArtistViewModel @Inject constructor(
             offlineView.offlineStatus,
             ::Triple,
         ),
-    ) { artist, albums, (remote, refresh), (message, busy, player), (download, availability, offlineStatus) ->
+    ) { artist, (albums, library), (remote, refresh), (message, busy, player), offline ->
+        val (download, availability, offlineStatus) = offline
         when {
             artist != null -> {
                 val grouped = ArtistAlbums.of(artistId, albums)
+                val showsTopSongs = showsTopSongs(remote.topSongs, availability)
                 ArtistUiState.Success(
                     artist = artist,
                     albums = grouped.albums.toImmutableList(),
                     epsAndSingles = grouped.epsAndSingles.toImmutableList(),
                     compilations = grouped.compilations.toImmutableList(),
                     appearsOn = grouped.appearsOn.toImmutableList(),
-                    topSongs = remote.topSongs,
+                    topSongs = if (showsTopSongs) {
+                        remote.topSongs.orEmpty().asIn(library).toImmutableList()
+                    } else {
+                        artistSongs(top = emptyList(), library, availability)
+                    },
+                    areTopSongsFromLibrary = !showsTopSongs,
                     similarArtists = remote.info?.similarArtists ?: persistentListOf(),
                     biography = remote.info?.biography,
                     trackCount = albums.sumOf { it.songCount },
@@ -162,7 +168,11 @@ class ArtistViewModel @Inject constructor(
      * no top songs. [shuffle] shuffles the tracks. Ignored while another play is being prepared.
      */
     fun play(shuffle: Boolean) = preparing(if (shuffle) PreparingPlayback.Shuffle else PreparingPlayback.Play) {
-        playIntents.play(PlayTarget.Artist(artistId), shuffle = shuffle, source = queueSource())
+        playIntents.play(
+            PlayTarget.Artist(artistId),
+            shuffle = shuffle,
+            source = artistRepository.queueSource(artistId),
+        )
     }
 
     /**
@@ -174,23 +184,25 @@ class ArtistViewModel @Inject constructor(
         transport.heroPlay(success.heroPlayback) { play(shuffle = false) }
     }
 
-    /** Plays the top song at [index] and the rest of the top songs after it. */
+    /** Plays the song at [index] of [ArtistUiState.Success.topSongs] and the rest of them after it. */
     fun playTopSong(index: Int) {
-        val songs = remote.value.topSongs
+        val songs = (uiState.value as? ArtistUiState.Success)?.topSongs ?: return
         if (index !in songs.indices) return
-        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs, index), source = queueSource()) }
+        viewModelScope.launch {
+            playIntents.play(PlayTarget.Songs(songs, index), source = artistRepository.queueSource(artistId))
+        }
     }
 
-    /** The hero's "Shuffle albums": the floating Shuffle pill's tap. */
+    /** The hero's "Shuffle albums". */
     fun shuffleAlbums() = playAlbums(AlbumOrder.Shuffled, QueuePlacement.Replace)
 
     /**
-     * "Play albums" or "Shuffle albums" of the artist's albums, in the order the page shows them:
+     * "Play albums" (the ⋮ menu's) or "Shuffle albums" of the artist's albums, in the order the page shows them:
      * their own albums newest first, then the ones they appear on.
      */
     fun playAlbums(order: AlbumOrder, placement: QueuePlacement) {
         val request = AlbumPlayRequest(AlbumSource.Artist(artistId), order, placement)
-        viewModelScope.launch { playIntents.playAlbums(request, queueSource()) }
+        viewModelScope.launch { playIntents.playAlbums(request, artistRepository.queueSource(artistId)) }
     }
 
     /** Plays songs similar to the artist (`getSimilarSongs2`), topped up with their top songs. */
@@ -199,13 +211,10 @@ class ArtistViewModel @Inject constructor(
         playIntents.instantMix(InstantMixSeed.OfArtist(artistId, name))
     }
 
-    /** The artist, as the queue source their plays record; unknown while the library does not have them. */
-    private suspend fun queueSource(): QueueSource =
-        artistRepository.artist(artistId).first()?.let { QueueSource.Artist(it.id, it.name) } ?: QueueSource.Unknown
-
     /**
-     * The artist's ⋮ menu ([MediaActionHandler]). Its Play and Shuffle are prepared as the hero's
-     * buttons are, and are ignored while another play is being prepared.
+     * The artist's ⋮ menu and the hero's Play next and Add to queue pills ([MediaActionHandler]), which
+     * all take the songs Play plays. Those that queue them are prepared as the hero's Play and Shuffle
+     * are, and are ignored while another play is being prepared.
      */
     fun onArtistAction(action: MediaAction, host: MediaActionHost) {
         val artist = (uiState.value as? ArtistUiState.Success)?.artist ?: return
@@ -213,13 +222,28 @@ class ArtistViewModel @Inject constructor(
         when (action) {
             MediaAction.Play -> preparing(PreparingPlayback.Play, run)
             MediaAction.Shuffle -> preparing(PreparingPlayback.Shuffle, run)
+            MediaAction.PlayNext -> preparing(PreparingPlayback.PlayNext, run)
+            MediaAction.AddToQueue -> preparing(PreparingPlayback.AddToQueue, run)
             else -> viewModelScope.launch { run() }
         }
     }
 
     /** A top song's ⋮ menu. */
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
-        viewModelScope.launch { mediaActions.song(song, action, host)?.let { message.value = it } }
+        viewModelScope.launch { finish(mediaActions.song(song, action, host), action, listOf(song)) }
+    }
+
+    /** The multi-selection's toolbar or ⋮ menu, on top [songs] in the order they were picked. */
+    fun onSelectionAction(songs: List<Song>, action: MediaAction, host: MediaActionHost) {
+        viewModelScope.launch { finish(mediaActions.songs(songs, action, host), action, songs) }
+    }
+
+    private fun finish(failure: MediaActionFailure?, action: MediaAction, songs: List<Song>) {
+        if (failure == null) {
+            remote.update { it.copy(topSongs = it.topSongs?.afterAction(action, songs)) }
+        } else {
+            message.value = failure
+        }
     }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
@@ -284,7 +308,8 @@ class ArtistViewModel @Inject constructor(
     }
 
     private data class RemoteSections(
-        val topSongs: ImmutableList<Song> = persistentListOf(),
+        /** Null until the first fetch is over, however it went. */
+        val topSongs: ImmutableList<Song>? = null,
         val info: ArtistInfo? = null,
     )
 
@@ -311,6 +336,7 @@ sealed interface ArtistUiState {
         val albums: ImmutableList<Album>,
         /** Albums by others that credit this artist (OpenSubsonic `artists`), newest first. */
         val appearsOn: ImmutableList<Album>,
+        /** The server's top songs, or the library's in their place ([areTopSongsFromLibrary]). */
         val topSongs: ImmutableList<Song>,
         val similarArtists: ImmutableList<Artist>,
         val biography: String?,
@@ -320,7 +346,7 @@ sealed interface ArtistUiState {
          * songs are available; online, a refresh that could not reach the server leaves the cached artist.
          */
         val offlineStatus: OfflineStatus = OfflineStatus.Online,
-        /** Which of Play, Shuffle or Instant mix is fetching songs, if any. */
+        /** Which of the pills, Shuffle or Instant mix is fetching songs, if any. */
         val preparing: PreparingPlayback = PreparingPlayback.None,
         /** A failed menu, Favorite or Download action, for the snackbar. */
         val message: MediaActionFailure? = null,
@@ -336,26 +362,40 @@ sealed interface ArtistUiState {
         val epsAndSingles: ImmutableList<Album> = persistentListOf(),
         /** This artist's own compilations, newest first. */
         val compilations: ImmutableList<Album> = persistentListOf(),
+        /**
+         * The server has no top songs, or none that can play offline: [topSongs] are the artist's songs in the
+         * library, most played first, and offline only the downloaded ones.
+         */
+        val areTopSongsFromLibrary: Boolean = false,
     ) : ArtistUiState {
-        /** Play, Shuffle or Instant mix is fetching songs: they are disabled until it plays. */
+        /** A pill, Shuffle or Instant mix is fetching songs: they are disabled until it is done. */
         val isPreparingPlayback: Boolean get() = preparing != PreparingPlayback.None
 
         val albumCount: Int get() = maxOf(artist.albumCount, albums.size + epsAndSingles.size + compilations.size)
 
-        /** Whether any album section shows, so the floating Play and Shuffle albums buttons do. */
+        /** Whether any album section shows, so the ⋮ menu can play them. */
         val hasAlbums: Boolean
             get() = albums.isNotEmpty() || epsAndSingles.isNotEmpty() || compilations.isNotEmpty() ||
                 appearsOn.isNotEmpty()
 
-        /** [song]'s top song row: its download badge, whether it is available, and whether it is playing. */
-        fun trackRow(song: Song): TrackRowState = song.toTrackRowState(availability, currentSong)
+        /** The album groups that have any, in the order the page shows them. */
+        val albumSections: ImmutableList<ArtistAlbumSection>
+            get() = ArtistAlbums(albums, epsAndSingles, compilations, appearsOn).sections()
+
+        internal val topSongRows: TopSongRows get() = TopSongRows(artist.name, availability, currentSong)
     }
 }
+
+/** The artist, as the queue source their plays record; unknown while the library does not have them. */
+internal suspend fun ArtistRepository.queueSource(artistId: String): QueueSource =
+    artist(artistId).first()?.let { QueueSource.Artist(it.id, it.name) } ?: QueueSource.Unknown
 
 /** The artist page's button whose play intent is resolving: it shows a spinner, and the others wait. */
 enum class PreparingPlayback {
     None,
     Play,
+    PlayNext,
+    AddToQueue,
     Shuffle,
     InstantMix,
 }

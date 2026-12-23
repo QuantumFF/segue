@@ -24,6 +24,8 @@ import com.quantumff.segue.core.data.repository.ArtistRepository
 import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.TrackRowState
+import com.quantumff.segue.core.designsystem.component.isSaidByHero
+import com.quantumff.segue.core.designsystem.component.withoutDoneCheck
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumOrder
@@ -204,6 +206,10 @@ class AlbumViewModel @Inject constructor(
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) =
         menuAction { mediaActions.song(song, action, host) }
 
+    /** The multi-selection's toolbar or ⋮ menu, on [songs] in the order they were picked. */
+    fun onSelectionAction(songs: List<Song>, action: MediaAction, host: MediaActionHost) =
+        menuAction { mediaActions.songs(songs, action, host) }
+
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
     fun onSongSwipe(song: Song, placement: QueuePlacement) {
         viewModelScope.launch { mediaActions.swipeSong(song, placement) }
@@ -282,8 +288,20 @@ sealed interface AlbumUiState {
     ) : AlbumUiState {
         val showDiscHeaders: Boolean get() = discs.size > 1
 
-        /** [song]'s track row: its download badge, whether it is available, and whether it is playing. */
-        fun trackRow(song: Song): TrackRowState = song.toTrackRowState(availability, currentSong)
+        /** Every track is downloaded, which the hero's check says, so the rows have none of their own. */
+        internal val areChecksInHero: Boolean = availability.isSaidByHero(download, songs)
+
+        /**
+         * [song]'s track row: its download badge, whether it is available, and whether it is playing. The
+         * artist is blank when it is the album's own, which the hero already names; screen readers still say it.
+         */
+        fun trackRow(song: Song): TrackRowState {
+            val row = song.toTrackRowState(availability, currentSong)
+                .let { if (areChecksInHero) it.withoutDoneCheck() else it }
+            if (!row.artist.equals(album.artist, ignoreCase = true)) return row
+            return row.copy(artist = "", spokenArtist = row.artist.ifEmpty { null })
+        }
+
         val trackCount: Int get() = if (songs.isEmpty()) album.songCount else songs.size
         val durationSeconds: Long
             get() = if (songs.isEmpty()) album.durationSeconds.toLong() else songs.sumOf { it.durationSeconds.toLong() }

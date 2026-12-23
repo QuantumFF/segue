@@ -13,13 +13,13 @@ import kotlinx.collections.immutable.toImmutableList
 private val SpeedPresets = UserPreferences.PLAYBACK_SPEEDS.toImmutableList()
 
 /**
- * The ⋮ menu's Speed sheet (DESIGN.md §4.7): radio rows of the preset speeds, the current one
+ * The ⋮ menu's Playback speed sheet (DESIGN.md §4.7): radio rows of the preset speeds, the current one
  * selected. Choosing one applies it at once and closes the sheet.
  */
 @Composable
 internal fun SpeedSheet(speed: Float, onSelect: (Float) -> Unit, onDismissRequest: () -> Unit) {
     PickerSheet(
-        title = stringResource(R.string.feature_nowplaying_speed_title),
+        title = stringResource(R.string.feature_nowplaying_speed),
         options = SpeedPresets,
         selected = speed,
         label = { speedLabel(it) },

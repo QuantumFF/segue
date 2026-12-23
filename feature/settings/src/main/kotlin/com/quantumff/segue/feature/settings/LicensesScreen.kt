@@ -4,13 +4,9 @@ import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,8 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
-import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
-import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
@@ -68,26 +62,28 @@ internal val Licenses: ImmutableList<LicenseEntry> = persistentListOf(
 @Composable
 fun LicensesScreen(onBackClick: () -> Unit, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    val bottom = LocalShellContentPadding.current.calculateBottomPadding()
-    Column(modifier.fillMaxSize()) {
-        SubScreenTopBar(title = stringResource(R.string.feature_settings_licenses_title), onBackClick = onBackClick)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + SegueSpacing.lg)) {
-            items(Licenses, key = { it.name }, contentType = { "license" }) { entry ->
-                val isExpanded = expanded == entry.name
-                Column {
-                    SettingsRow(
-                        title = entry.name,
-                        summary = stringResource(entry.licenseName),
-                        modifier = Modifier.clickable { expanded = if (isExpanded) null else entry.name },
-                        trailing = {
-                            Icon(
-                                imageVector = if (isExpanded) SegueIcons.ChevronDown else SegueIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    SettingsList(
+        title = stringResource(R.string.feature_settings_licenses_title),
+        onBackClick = onBackClick,
+        modifier = modifier,
+    ) {
+        item(key = "licenses", contentType = "group") {
+            SettingsColumn {
+                SettingsCard {
+                    Licenses.forEach { entry ->
+                        val isExpanded = expanded == entry.name
+                        Column(Modifier.settingsRowSurface().fillMaxWidth()) {
+                            SettingsRow(
+                                title = entry.name,
+                                summary = stringResource(entry.licenseName),
+                                modifier = Modifier.clickable { expanded = if (isExpanded) null else entry.name },
+                                trailing = {
+                                    EndIcon(if (isExpanded) SegueIcons.ChevronDown else SegueIcons.ChevronRight)
+                                },
                             )
-                        },
-                    )
-                    if (isExpanded) LicenseText(entry)
+                            if (isExpanded) LicenseText(entry)
+                        }
+                    }
                 }
             }
         }
@@ -106,7 +102,7 @@ private fun LicenseText(entry: LicenseEntry) {
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm),
+            modifier = Modifier.padding(start = SegueSpacing.lg, end = SegueSpacing.lg, bottom = SegueSpacing.lg),
         )
     }
 }

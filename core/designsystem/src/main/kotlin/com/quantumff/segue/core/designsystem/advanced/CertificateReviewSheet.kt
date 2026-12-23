@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,6 +25,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import com.quantumff.segue.core.designsystem.R
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
+import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
@@ -56,6 +57,7 @@ fun CertificateReviewSheet(
         shape = SegueShapes.sheetTop,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = SegueSizes.noElevation,
+        dragHandle = { SheetDragHandle() },
         modifier = modifier,
     ) {
         CertificateReviewContent(
@@ -108,7 +110,7 @@ private fun CertificateReviewContent(
         ) {
             Text(stringResource(R.string.ds_certificate_trust))
         }
-        TextButton(
+        SegueTextButton(
             onClick = onCancelClick,
             modifier = Modifier
                 .fillMaxWidth()

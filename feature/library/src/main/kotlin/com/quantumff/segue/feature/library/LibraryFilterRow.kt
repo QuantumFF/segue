@@ -1,42 +1,51 @@
 package com.quantumff.segue.feature.library
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.quantumff.segue.core.designsystem.component.AlbumPlayActions
+import com.quantumff.segue.core.designsystem.component.OfflineFilterChip
 import com.quantumff.segue.core.designsystem.component.PickerSheet
+import com.quantumff.segue.core.designsystem.component.PlayButton
 import com.quantumff.segue.core.designsystem.component.SegueFilterChip
+import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSortChip
+import com.quantumff.segue.core.designsystem.component.albumPlayActionsWidth
+import com.quantumff.segue.core.designsystem.component.fadeTrailingEdge
+import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
-import com.quantumff.segue.core.designsystem.theme.SegueShapes
+import com.quantumff.segue.core.designsystem.theme.SegueBreakpoints
+import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.tabularNumbers
+import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.LibraryTab
+import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.SongSortOrder
 import java.text.NumberFormat
 import kotlinx.collections.immutable.ImmutableList
@@ -49,9 +58,11 @@ internal enum class LibraryPicker {
 }
 
 /**
- * The 48-tall filter row (DESIGN.md §4.2): chips on the left, the item count on the right in its own slot.
- * The chips scroll inside 16dp margins when they don't fit, fading out at their trailing edge before
- * the count; when they all fit, nothing scrolls or fades.
+ * Filter row (DESIGN.md §4.2): the tab's sort and filter chips, the item count and shuffle and play, on
+ * Albums for the albums shown (§5.9) and on Songs for every song and the ones shown.
+ *
+ * On a wide window it is one toolbar row. A phone has no room for that, so there the chips take the
+ * whole width and the rest goes on its own line under them. A tab without chips has only that line.
  */
 @Composable
 internal fun FilterRow(
@@ -60,81 +71,187 @@ internal fun FilterRow(
     onPickerClick: (LibraryPicker) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scroll = rememberScrollState()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(SegueSizes.touchTarget),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fadeTrailingEdge(scroll)
-                .horizontalScroll(scroll)
-                .padding(horizontal = SegueSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when (state.tab) {
-                LibraryTab.Albums -> AlbumFilterChips(state, onEvent, onPickerClick)
-
-                LibraryTab.Artists -> {
-                    SortChip(state, onClick = { onPickerClick(LibraryPicker.Sort) })
-                    FavoritesDownloadedChips(state, LibraryTab.Artists, onEvent)
-                }
-
-                LibraryTab.Songs -> {
-                    // First, so the tab's main action never scrolls out of sight on a narrow screen.
-                    if (state.showsShuffleAll) {
-                        ActionChip(
-                            label = stringResource(R.string.feature_library_shuffle_all),
-                            icon = SegueIcons.Shuffle,
-                            onClick = { onEvent(LibraryEvent.ShuffleAll) },
-                        )
-                    }
-                    SortChip(state, onClick = { onPickerClick(LibraryPicker.Sort) })
-                    FavoritesDownloadedChips(state, LibraryTab.Songs, onEvent)
-                }
-
-                else -> Unit
+    val count = itemCountLabel(state)
+    val play = playActions(state, onEvent)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val margin = screenMargin(maxWidth)
+        val hasChips = tabSort(state) != null
+        if (hasChips && maxWidth >= SegueBreakpoints.medium) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChips(state, onEvent, onPickerClick, margin, Modifier.weight(1f))
+                // Nothing keeps the buttons' place while selecting: the count moves to the margin instead.
+                val showsPlay = play != null && state.selection == null
+                if (count != null) ItemCount(count, Modifier.padding(end = if (showsPlay) SegueSpacing.sm else margin))
+                if (showsPlay) Box(Modifier.padding(end = margin - play.inset)) { play.content() }
+            }
+        } else {
+            Column {
+                if (hasChips) FilterChips(state, onEvent, onPickerClick, margin, Modifier.fillMaxWidth())
+                if (count != null) CountLine(count, margin, play?.inset ?: SegueSpacing.none, play?.content)
             }
         }
-        itemCountLabel(state)?.let { count ->
-            Text(
-                text = count,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                // No start gap: the chips fade out before they reach the count.
-                modifier = Modifier.padding(end = SegueSpacing.lg),
+    }
+}
+
+/** The buttons at the end of a count line, and how far the last one's target stands out past the margin. */
+private class PlayActions(val inset: Dp, val content: @Composable () -> Unit)
+
+/** The buttons of the tab on show; null for a tab without them, or with nothing to play. */
+private fun playActions(state: LibraryUiState, onEvent: (LibraryEvent) -> Unit): PlayActions? {
+    val visible = state.selection == null
+    return when {
+        state.tab == LibraryTab.Albums && (state.albumCount ?: 0) > 0 -> PlayActions(ICON_BUTTON_INSET) {
+            FadingAlbumPlayActions(
+                visible = visible,
+                onPlay = { order, placement -> onEvent(LibraryEvent.PlayAlbums(order, placement)) },
             )
+        }
+
+        // Shuffle all ignores the filters, so it stays when they match nothing and only Play has nothing to do.
+        state.tab == LibraryTab.Songs && state.showsShuffleAll -> PlayActions(PLAY_BUTTON_INSET) {
+            FadingInPlace(visible = visible, width = SegueSizes.touchTarget * 2) {
+                SongPlayActions(
+                    canPlay = (state.songCount ?: 0) > 0,
+                    onShuffleAllClick = { onEvent(LibraryEvent.ShuffleAll) },
+                    onPlayClick = { onEvent(LibraryEvent.PlaySongs) },
+                )
+            }
+        }
+
+        else -> null
+    }
+}
+
+/** "Shuffle all" and Play for the Songs tab, in the order and look of [AlbumPlayActions]. */
+@Composable
+private fun SongPlayActions(canPlay: Boolean, onShuffleAllClick: () -> Unit, onPlayClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SegueIconButton(
+            icon = SegueIcons.Shuffle,
+            contentDescription = stringResource(R.string.feature_library_shuffle_all),
+            onClick = onShuffleAllClick,
+        )
+        Box(Modifier.size(SegueSizes.touchTarget), contentAlignment = Alignment.Center) {
+            PlayButton(onClick = onPlayClick, size = SegueSizes.detailTopBarPlay, enabled = canPlay)
         }
     }
 }
 
 /**
- * Fades the content out toward its trailing edge while [scroll] can go further, so chips cut off by the
- * edge read as more to scroll to. The fade shortens as the end comes into view and is gone once there.
+ * The [count] line above a list, ending in the list's [play] buttons when it has them, whose target stands
+ * out [playInset] past the margin. Without them it is only as tall as a line of text needs.
  */
-private fun Modifier.fadeTrailingEdge(scroll: ScrollState): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val fade = minOf(FILTER_ROW_FADE.toPx(), (scroll.maxValue - scroll.value).toFloat())
-        if (fade <= 0f) return@drawWithContent
-        val (start, end) = if (layoutDirection == LayoutDirection.Ltr) {
-            size.width - fade to size.width
-        } else {
-            fade to 0f
-        }
-        drawRect(
-            brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = start, endX = end),
-            blendMode = BlendMode.DstIn,
-        )
+@Composable
+internal fun CountLine(
+    count: String,
+    margin: Dp,
+    playInset: Dp = ICON_BUTTON_INSET,
+    play: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (play == null) COUNT_LINE_HEIGHT else SegueSizes.touchTarget)
+            .padding(start = margin, end = if (play == null) margin else margin - playInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ItemCount(count, Modifier.weight(1f))
+        play?.invoke()
     }
+}
 
-private val FILTER_ROW_FADE = SegueSpacing.xl
+/** [AlbumPlayActions] that fades but keeps its place while not [visible], so the list below never moves. */
+@Composable
+internal fun FadingAlbumPlayActions(
+    visible: Boolean,
+    onPlay: (order: AlbumOrder, placement: QueuePlacement) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FadingInPlace(visible, albumPlayActionsWidth(), modifier) { AlbumPlayActions(onPlay = onPlay) }
+}
+
+/** Buttons [width] wide that fade but keep their place while not [visible]. */
+@Composable
+private fun FadingInPlace(
+    visible: Boolean,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    buttons: @Composable () -> Unit,
+) {
+    Box(modifier.size(width = width, height = SegueSizes.touchTarget)) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(SegueMotion.medium()),
+            exit = fadeOut(SegueMotion.medium()),
+        ) {
+            buttons()
+        }
+    }
+}
+
+/** From the edge of a 48 button to its 24 icon: takes it off the margin so the icon itself sits there. */
+internal val ICON_BUTTON_INSET = (SegueSizes.touchTarget - SegueSizes.icon) / 2
+
+/** The same for the round play button. */
+private val PLAY_BUTTON_INSET = (SegueSizes.touchTarget - SegueSizes.detailTopBarPlay) / 2
+
+/** A count line with no buttons. */
+private val COUNT_LINE_HEIGHT = 40.dp
+
+@Composable
+private fun ItemCount(count: String, modifier: Modifier = Modifier) {
+    Text(
+        text = count,
+        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+/** The chips of the tab on show, scrolling sideways when they don't fit. */
+@Composable
+private fun FilterChips(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onPickerClick: (LibraryPicker) -> Unit,
+    margin: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    Row(
+        modifier = modifier
+            .heightIn(min = SegueSizes.touchTarget)
+            .fadeTrailingEdge(scroll)
+            .horizontalScroll(scroll)
+            .padding(horizontal = margin),
+        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Offline it stands in for the Downloaded chip, and comes first so it is always in view.
+        OfflineFilterChip(
+            status = state.offlineStatus,
+            onRetry = { onEvent(LibraryEvent.Refresh) },
+            onOpenOfflineModeSetting = { onEvent(LibraryEvent.OpenOfflineModeSetting) },
+        )
+        when (state.tab) {
+            LibraryTab.Albums -> AlbumFilterChips(state, onEvent, onPickerClick)
+
+            LibraryTab.Artists -> {
+                SortChip(state, onClick = { onPickerClick(LibraryPicker.Sort) })
+                FavoritesDownloadedChips(state, LibraryTab.Artists, onEvent)
+            }
+
+            LibraryTab.Songs -> {
+                SortChip(state, onClick = { onPickerClick(LibraryPicker.Sort) })
+                FavoritesDownloadedChips(state, LibraryTab.Songs, onEvent)
+            }
+
+            else -> Unit
+        }
+    }
+}
 
 @Composable
 private fun RowScope.AlbumFilterChips(
@@ -165,8 +282,8 @@ private fun SortChip(state: LibraryUiState, onClick: () -> Unit) {
 
 /**
  * The Favorites and Downloaded chips of [tab], shared by every tab that has them (DESIGN.md §4.2).
- * Each cycles through on, inverted and off; offline locks Downloaded on, since only downloaded
- * music plays.
+ * Each cycles through on, inverted and off. Offline only downloaded music plays, so there an
+ * [OfflineFilterChip] takes Downloaded's place.
  */
 @Composable
 private fun FavoritesDownloadedChips(state: LibraryUiState, tab: LibraryTab, onEvent: (LibraryEvent) -> Unit) {
@@ -177,40 +294,12 @@ private fun FavoritesDownloadedChips(state: LibraryUiState, tab: LibraryTab, onE
         excluded = chips.favorites == false,
         onClick = { onEvent(LibraryEvent.CycleFavorites(tab)) },
     )
+    if (chips.isOffline) return
     SegueFilterChip(
         label = stringResource(R.string.feature_library_filter_downloaded),
-        selected = chips.shownDownloaded != null,
-        excluded = chips.shownDownloaded == false,
-        lockedOffline = chips.isOffline,
+        selected = chips.downloaded != null,
+        excluded = chips.downloaded == false,
         onClick = { onEvent(LibraryEvent.CycleDownloaded(tab)) },
-    )
-}
-
-/** A one-shot action in the filter row ("Shuffle all"), shaped like the filter chips. */
-@Composable
-private fun ActionChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AssistChip(
-        onClick = onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-        leadingIcon = {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-        },
-        shape = SegueShapes.full,
-        colors = AssistChipDefaults.assistChipColors(
-            labelColor = MaterialTheme.colorScheme.onSurface,
-            leadingIconContentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        border = AssistChipDefaults.assistChipBorder(
-            enabled = true,
-            borderColor = MaterialTheme.colorScheme.outlineVariant,
-            borderWidth = SegueSizes.hairline,
-        ),
-        modifier = modifier.height(SegueSizes.chip),
     )
 }
 

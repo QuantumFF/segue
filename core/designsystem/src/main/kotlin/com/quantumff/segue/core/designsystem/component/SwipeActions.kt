@@ -55,7 +55,7 @@ class SwipeAction(val icon: ImageVector, val tint: Color, val label: String, val
  * Symfonium's row swipes. Swiping right past [SWIPE_THRESHOLD] of the width runs [onStart]; swiping
  * left runs [onEnd]. A haptic ticks at the threshold. A null action leaves that direction alone.
  * Offsets are read in the draw phase only, so dragging does not recompose. Accessibility services
- * get both actions as custom actions.
+ * get both actions as custom actions, and [moreActions] after them.
  */
 @Composable
 fun SwipeActionBox(
@@ -65,6 +65,7 @@ fun SwipeActionBox(
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    moreActions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
@@ -95,7 +96,7 @@ fun SwipeActionBox(
                     customActions = listOfNotNull(
                         start?.let { CustomAccessibilityAction(it.label) { latestOnStart().let { true } } },
                         end?.let { CustomAccessibilityAction(it.label) { latestOnEnd().let { true } } },
-                    )
+                    ) + moreActions
                 }
             }
             .draggable(

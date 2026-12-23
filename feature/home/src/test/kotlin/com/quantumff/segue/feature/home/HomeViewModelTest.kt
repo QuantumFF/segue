@@ -9,6 +9,7 @@ import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.DownloadOverview
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
@@ -60,10 +61,9 @@ class HomeViewModelTest {
 
     private fun viewModel() = HomeViewModel(
         albums,
-        library,
         servers,
         sync,
-        offlineLibraryView(offline, downloads, playlists = playlists),
+        offlineLibraryView(offline, downloads, library = library, playlists = playlists),
         play,
         mediaActionHandler(play, downloads, stars, albums, snackbars = snackbars),
         snackbars,
@@ -337,6 +337,27 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun offlineASectionWithTheAlbumsOfOneAboveItIsLeftOut() = runTest {
+        downloads.downloadedLibrary.value = DownloadedLibrary(albumIds = setOf("a", "b"))
+        val both = listOf(TestData.album("a"), TestData.album("b"))
+        albums.lists.value = mapOf(
+            AlbumListType.Recent to both,
+            AlbumListType.Newest to both.reversed(),
+            AlbumListType.Frequent to both.take(1) + TestData.album("online"),
+        )
+
+        viewModel().uiState.test {
+            assertThat(expectMostRecentItem().recentlyAdded).hasSize(2)
+
+            offline.isOffline.value = true
+            val state = expectMostRecentItem()
+            assertThat(state.recentlyPlayed.map { it.id }).containsExactly("a", "b").inOrder()
+            assertThat(state.recentlyAdded).isEmpty()
+            assertThat(state.mostPlayed.map { it.id }).containsExactly("a")
+        }
+    }
+
+    @Test
     fun goingBackOnlineShowsTheWholeLibraryAgain() = runTest {
         offline.isOffline.value = true
         albums.lists.value = mapOf(AlbumListType.Random to listOf(TestData.album("r1")))
@@ -445,6 +466,34 @@ class HomeViewModelTest {
 
         assertThat(play.plays.single().target).isEqualTo(PlayTarget.Album("a1"))
         assertThat(play.plays.single().source).isEqualTo(QueueSource.Album("a1", "Album a1"))
+    }
+
+    @Test
+    fun offlineGenresAreThoseOfDownloadedMusic() = runTest {
+        library.genresState.value = listOf(TestData.genre("Jazz"), TestData.genre("Rock"))
+        library.downloadedGenresState.value = listOf(TestData.genre("Rock"))
+
+        viewModel().uiState.test {
+            assertThat(expectMostRecentItem().genres.map { it.name }).containsExactly("Jazz", "Rock")
+            offline.isOffline.value = true
+            assertThat(expectMostRecentItem().genres.map { it.name }).containsExactly("Rock")
+        }
+    }
+
+    @Test
+    fun cardsKnowWhatIsDownloaded() = runTest {
+        downloads.overview.value = DownloadOverview(
+            pins = persistentListOf(
+                PinnedDownload(PinKind.Album, "a1", "a1", null, 1, 1, 0, 0, 1f, 1),
+                PinnedDownload(PinKind.Playlist, "p1", "p1", null, 1, 1, 0, 0, 1f, 1),
+            ),
+        )
+
+        viewModel().uiState.test {
+            val state = expectMostRecentItem()
+            assertThat(state.albumDownloads).containsExactly("a1", DownloadStatus.Downloaded)
+            assertThat(state.playlistDownloads).containsExactly("p1", DownloadStatus.Downloaded)
+        }
     }
 
     @Test

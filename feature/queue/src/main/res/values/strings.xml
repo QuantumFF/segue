@@ -1,40 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="feature_queue_subtitle">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
-    </plurals>
+    <!-- The current track's place in the queue, then the queue's total time: "3 of 11 · 48 min". -->
+    <string name="feature_queue_place">%1$d of %2$d · %3$s</string>
+    <!-- The clock time the queue ends: "Ends 21:40". -->
+    <string name="feature_queue_ends">Ends %1$s</string>
+    <string name="feature_queue_minutes">%1$d min</string>
+    <string name="feature_queue_hours_minutes">%1$d h %2$d min</string>
     <plurals name="feature_queue_played">
         <item quantity="one">%d played</item>
         <item quantity="other">%d played</item>
     </plurals>
     <string name="feature_queue_history_expanded">Expanded</string>
     <string name="feature_queue_history_collapsed">Collapsed</string>
-    <string name="feature_queue_scroll_to_current">Jump to current track</string>
-    <string name="feature_queue_upload">Upload queue</string>
-    <string name="feature_queue_download">Download queue</string>
-    <string name="feature_queue_uploaded">Queue uploaded to the server</string>
-    <string name="feature_queue_upload_failed">Could not upload the queue</string>
-    <plurals name="feature_queue_downloaded">
-        <item quantity="one">Downloaded %d track from the server</item>
-        <item quantity="other">Downloaded %d tracks from the server</item>
-    </plurals>
-    <string name="feature_queue_nothing_to_download">No queue is saved on the server</string>
-    <string name="feature_queue_download_failed">Could not download the queue</string>
-    <string name="feature_queue_download_title">Replace the queue?</string>
-    <plurals name="feature_queue_download_message">
-        <item quantity="one">%1$d track saved by %2$s will replace the queue on this device.</item>
-        <item quantity="other">%1$d tracks saved by %2$s will replace the queue on this device.</item>
-    </plurals>
-    <string name="feature_queue_download_confirm">Replace</string>
+    <string name="feature_queue_scroll_to_current">Jump to current song</string>
     <string name="feature_queue_reorder">Reorder</string>
+    <string name="feature_queue_move_up">Move up</string>
+    <string name="feature_queue_move_down">Move down</string>
     <string name="feature_queue_play_next">Play next</string>
     <string name="feature_queue_remove">Remove</string>
     <string name="feature_queue_menu_remove">Remove from queue</string>
-    <string name="feature_queue_menu_info">Info</string>
     <string name="feature_queue_removed">Removed %s</string>
     <string name="feature_queue_empty_title">Nothing queued</string>
     <string name="feature_queue_empty_message">Play an album, a playlist or a song to fill the queue</string>
-    <string name="feature_queue_cancel">Cancel</string>
     <string name="feature_queue_just_now">Just now</string>
 </resources>

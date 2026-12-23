@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,7 +56,7 @@ class OfflineStatusChipTest {
         status = OfflineStatus.ShowingDownloads
         show()
 
-        compose.onNodeWithText("Offline · showing downloads").performClick()
+        compose.onNodeWithText("Offline · downloads only").performClick()
 
         assertThat(taps).containsExactly("retry")
     }
@@ -75,7 +76,7 @@ class OfflineStatusChipTest {
         status = OfflineStatus.ShowingDownloadsInOfflineMode
         show()
 
-        compose.onNodeWithText("Offline mode · showing downloads").performClick()
+        compose.onNodeWithText("Offline mode · downloads only").performClick()
 
         assertThat(taps).containsExactly("settings")
     }
@@ -85,7 +86,7 @@ class OfflineStatusChipTest {
         status = OfflineStatus.ShowingDownloads
         show()
 
-        compose.onNodeWithText("Offline · showing downloads").assertIsButtonLabelled("Retry")
+        compose.onNodeWithText("Offline · downloads only").assertIsButtonLabelled("Retry")
     }
 
     @Test
@@ -101,7 +102,35 @@ class OfflineStatusChipTest {
         status = OfflineStatus.ShowingDownloadsInOfflineMode
         show()
 
-        compose.onNodeWithText("Offline mode · showing downloads").assertIsButtonLabelled("Open settings")
+        compose.onNodeWithText("Offline mode · downloads only").assertIsButtonLabelled("Open settings")
+    }
+
+    @Test
+    fun `as a filter it is on while offline, and a tap still retries or opens settings`() {
+        compose.setContent {
+            SegueTheme {
+                OfflineFilterChip(
+                    status = status,
+                    onRetry = { taps += "retry" },
+                    onOpenOfflineModeSetting = { taps += "settings" },
+                )
+            }
+        }
+        compose.onNodeWithText("Offline", substring = true).assertDoesNotExist()
+
+        listOf(
+            OfflineStatus.ShowingDownloads to ("Offline · downloads only" to "Retry"),
+            OfflineStatus.ShowingDownloadsInOfflineMode to ("Offline mode · downloads only" to "Open settings"),
+        ).forEach { (shown, copy) ->
+            status = shown
+            val chip = compose.onNodeWithText(copy.first)
+            chip.assertIsSelected()
+            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On while offline"))
+            chip.assertIsButtonLabelled(copy.second)
+            chip.performClick()
+        }
+
+        assertThat(taps).containsExactly("retry", "settings").inOrder()
     }
 
     private fun SemanticsNodeInteraction.assertIsButtonLabelled(clickLabel: String) {

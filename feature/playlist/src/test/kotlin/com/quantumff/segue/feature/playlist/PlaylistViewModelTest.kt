@@ -612,11 +612,77 @@ class PlaylistViewModelTest {
     }
 
     @Test
+    fun theHerosPlayNextAndAddToQueueTakeTheRowsAsShownAndConfirm() = runTest {
+        val viewModel = viewModel()
+        viewModel.removeAt(0)
+        val shownSongs = viewModel.uiState.value.songs
+
+        viewModel.queue(QueuePlacement.Next)
+        viewModel.queue(QueuePlacement.End)
+
+        val source = QueueSource.Playlist("p1", "Playlist p1")
+        assertThat(shownSongs.map { it.id }).containsExactly("b", "c").inOrder()
+        assertThat(play.plays).containsExactly(
+            RecordingPlayIntents.Play(PlayTarget.Songs(shownSongs), QueuePlacement.Next, false, source),
+            RecordingPlayIntents.Play(PlayTarget.Songs(shownSongs), QueuePlacement.End, false, source),
+        ).inOrder()
+    }
+
+    @Test
+    fun aSelectionIsQueuedInTheOrderPickedEachCopyOfASongOnItsOwn() = runTest {
+        playlists.songsByPlaylist.value = mapOf("p1" to listOf("x", "a", "x").map(TestData::song))
+        val viewModel = viewModel()
+        val keys = viewModel.uiState.value.entries.map { it.key }
+
+        viewModel.onSelectionAction(listOf(keys[2], keys[1], keys[0]), MediaAction.PlayNext, MediaActionHost())
+
+        val played = play.plays.single()
+        assertThat((played.target as PlayTarget.Songs).songs.map { it.id }).containsExactly("x", "a", "x").inOrder()
+        assertThat(played.placement).isEqualTo(QueuePlacement.Next)
+    }
+
+    @Test
+    fun removingASelectionHidesItsRowsWithOneUndoAndOneWrite() = runTest {
+        playlists.songsByPlaylist.value = mapOf("p1" to listOf("x", "a", "b", "x").map(TestData::song))
+        val viewModel = viewModel()
+        val keys = viewModel.uiState.value.entries.map { it.key }
+
+        viewModel.onSelectionAction(listOf(keys[3], keys[1]), MediaAction.RemoveFromPlaylist, MediaActionHost())
+
+        assertThat(viewModel.songIds).containsExactly("x", "b").inOrder()
+        assertThat(shown.text).isEqualTo(SnackbarText.plural(R.plurals.feature_playlist_removed_songs, 2, 2))
+        snackbars.onAction(shown)
+        assertThat(viewModel.songIds).containsExactly("x", "a", "b", "x").inOrder()
+        assertThat(playlists.removed).isEmpty()
+
+        viewModel.onSelectionAction(listOf(keys[3], keys[1]), MediaAction.RemoveFromPlaylist, MediaActionHost())
+        snackbars.onDismiss(shown)
+
+        assertThat(playlists.removed).containsExactly("p1" to listOf(3, 1))
+        assertThat(viewModel.songIds).containsExactly("x", "b").inOrder()
+    }
+
+    @Test
+    fun aRemovalAfterASelectionsFindsItsSongOnceTheFirstIsWritten() = runTest {
+        playlists.songsByPlaylist.value = mapOf("p1" to listOf("x", "a", "x", "x").map(TestData::song))
+        val viewModel = viewModel()
+        val keys = viewModel.uiState.value.entries.map { it.key }
+
+        viewModel.onSelectionAction(listOf(keys[0], keys[2]), MediaAction.RemoveFromPlaylist, MediaActionHost())
+        viewModel.removeAt(1)
+        assertThat(viewModel.songIds).containsExactly("a")
+        snackbars.onDismiss(shown)
+
+        assertThat(playlists.removed).containsExactly("p1" to listOf(0, 2), "p1" to listOf(1)).inOrder()
+        assertThat(playlists.songsByPlaylist.value["p1"]!!.map { it.id }).containsExactly("a")
+    }
+
+    @Test
     fun playAndShuffleAlbumsNameThePlaylistAsTheQueueSource() = runTest {
         val viewModel = viewModel()
 
         viewModel.play(shuffle = true)
-        viewModel.shuffleAlbums()
+        viewModel.onPlaylistAction(MediaAction.ShuffleAlbums, MediaActionHost())
 
         val source = QueueSource.Playlist("p1", "Playlist p1")
         assertThat(play.plays.single().source).isEqualTo(source)

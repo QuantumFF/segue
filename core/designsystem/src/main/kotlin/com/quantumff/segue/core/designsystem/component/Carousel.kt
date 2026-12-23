@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +38,10 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import kotlinx.collections.immutable.ImmutableList
 
 /**
- * Horizontal carousel (DESIGN.md §4.1): a `LazyRow` with content padding 16, spacing 12, snap
- * fling, and an optional trailing "See all" tile the size of one item.
+ * Horizontal carousel (DESIGN.md §4.1): a `LazyRow` with the screen's side margin
+ * ([horizontalPadding], see [screenMargin]) as content padding, spacing 12, snap fling, and an
+ * optional trailing "See all" tile the size of one item. A row nobody has scrolled stays at its start as
+ * [items] change.
  */
 @Composable
 fun <T : Any> HorizontalCarousel(
@@ -48,13 +51,20 @@ fun <T : Any> HorizontalCarousel(
     modifier: Modifier = Modifier,
     onSeeAllClick: (() -> Unit)? = null,
     contentType: String = "carouselItem",
+    horizontalPadding: Dp = SegueSpacing.screenMarginCompact,
     itemContent: @Composable (T) -> Unit,
 ) {
     val state = rememberLazyListState()
+    // The row holds on to the item at its start, so items that arrive before that one would leave it scrolled.
+    // An effect runs before the row is measured with them.
+    DisposableEffect(items) {
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+        onDispose {}
+    }
     LazyRow(
         state = state,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = SegueSpacing.lg),
+        contentPadding = PaddingValues(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
         flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
     ) {
@@ -67,7 +77,10 @@ fun <T : Any> HorizontalCarousel(
     }
 }
 
-/** A section header plus a carousel of album cards: the Home section building block. */
+/**
+ * A section header plus a carousel of all of a section's [albums]. The header opens them as a page
+ * ([onSeeAllClick]); a "See all" tile after the last one would only promise albums the row already has.
+ */
 @Composable
 fun AlbumCarouselSection(
     title: String,
@@ -77,15 +90,16 @@ fun AlbumCarouselSection(
     onAlbumLongClick: ((AlbumCardState) -> Unit)? = null,
     onSeeAllClick: (() -> Unit)? = null,
     cardWidth: Dp = SegueSizes.albumCard,
+    horizontalPadding: Dp = SegueSpacing.screenMarginCompact,
 ) {
     Column(modifier) {
-        SectionHeader(title = title, onSeeAllClick = onSeeAllClick)
+        SectionHeader(title = title, onSeeAllClick = onSeeAllClick, horizontalPadding = horizontalPadding)
         HorizontalCarousel(
             items = albums,
             key = { it.id },
             itemWidth = cardWidth,
-            onSeeAllClick = onSeeAllClick,
             contentType = "albumCard",
+            horizontalPadding = horizontalPadding,
         ) { album ->
             AlbumCard(
                 state = album,

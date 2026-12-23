@@ -62,7 +62,7 @@ class HeroActionsTest {
                         overline = "Artist",
                         title = "Radiohead",
                         subtitle = null,
-                        metadata = "9 albums · 30 tracks",
+                        metadata = "9 albums · 30 songs",
                         coverArtId = null,
                         circularArt = true,
                     ),
