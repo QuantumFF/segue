@@ -75,8 +75,8 @@ private fun reselectedTabsFlow() = MutableSharedFlow<TopLevelDestination>(
  * stack, and every tab, Home included, gets its saved stack back. Back at a non-Home tab root goes
  * to Home.
  *
- * Now Playing is not a destination: it opens over the shell, so the screen behind it stays drawn
- * while it slides.
+ * Now Playing is not a destination: it opens over the shell, so the screen behind it stays composed
+ * and is drawn while it slides.
  */
 @Stable
 class SegueAppState(

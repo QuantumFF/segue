@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -295,7 +296,7 @@ fun SegueApp(
 /**
  * The shell: navigation chrome, the player surface, and the nav host. Content draws edge to
  * edge and scrolls under the bottom chrome; screens read [LocalShellContentPadding].
- * [nowPlaying] draws over all of it, which stays in place underneath.
+ * [nowPlaying] draws over all of it, which stays composed underneath but is not drawn while covered.
  *
  * [snackbars] show in [snackbarHostState]'s host, the app's one: above the mini player, or over
  * Now Playing while it is open, so screen readers announce them either way.
@@ -403,7 +404,11 @@ fun SegueApp(
         // Text and icons without an explicit color follow the theme, as under a Surface.
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             // Under open Now Playing the shell is only a backdrop: screen readers skip it.
-            Box(if (appState.isNowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier) {
+            Box(
+                Modifier
+                    .placedUnless { pull.coversShell }
+                    .then(if (appState.isNowPlayingOpen) Modifier.clearAndSetSemantics {} else Modifier),
+            ) {
                 when (appState.shellLayout) {
                     ShellLayout.Compact -> CompactShell(appState, chrome, shellPlayer, onTabClick, shellContent)
 
@@ -432,6 +437,16 @@ fun SegueApp(
             )
         }
     }
+}
+
+/**
+ * Keeps the content composed and measured, but unplaced while [hidden]: what changes in it then, such
+ * as the playing row's equalizer and the mini player's progress, draws no frame (battery). [hidden] is
+ * read during placement, so the content is back in the frame that needs it.
+ */
+internal fun Modifier.placedUnless(hidden: () -> Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { if (!hidden()) placeable.place(0, 0) }
 }
 
 /**

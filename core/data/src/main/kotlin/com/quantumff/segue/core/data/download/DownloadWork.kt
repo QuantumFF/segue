@@ -36,19 +36,26 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Bytes of running downloads by `serverId/songId`. In memory only: Room keeps the states. */
+/**
+ * Bytes of running downloads by `serverId/songId`. In memory only: Room keeps the states. [progress]
+ * emits at most every [REPORT_MILLIS], so a fast download does not redraw the screen for every chunk.
+ */
 @Singleton
 internal class DownloadProgressTracker @Inject constructor() {
     private val state = MutableStateFlow<Map<String, LiveProgress>>(emptyMap())
-    val progress: StateFlow<Map<String, LiveProgress>> = state.asStateFlow()
+    val progress: Flow<Map<String, LiveProgress>> = state.transform {
+        emit(it)
+        delay(REPORT_MILLIS)
+    }
 
     fun update(row: DownloadEntity, bytes: Long, total: Long?) =
         state.update { it + (key(row.serverId, row.songId) to LiveProgress(bytes, total)) }
@@ -56,6 +63,8 @@ internal class DownloadProgressTracker @Inject constructor() {
     fun remove(row: DownloadEntity) = state.update { it - key(row.serverId, row.songId) }
 
     companion object {
+        private const val REPORT_MILLIS = 500L
+
         fun key(serverId: String, songId: String) = "$serverId/$songId"
     }
 }

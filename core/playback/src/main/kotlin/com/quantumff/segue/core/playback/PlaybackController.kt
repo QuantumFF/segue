@@ -148,8 +148,9 @@ class PlaybackController @Inject constructor(
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), PlayerUiState())
 
     /**
-     * [state] plus a position that updates every [POSITION_TICK_MILLIS] while someone observes
-     * and music plays (the battery rule: the ticker runs only for a visible position).
+     * [state] plus a position that updates as each second of the song begins, while someone observes
+     * and music plays (the battery rule: the ticker runs only for a visible position, and only as
+     * often as the time it shows changes).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     override val tickingState: StateFlow<PlayerUiState> = state
@@ -554,14 +555,14 @@ class PlaybackController @Inject constructor(
 
     private fun ticking(controller: MediaController, snapshot: PlayerUiState): Flow<PlayerUiState> = flow {
         while (true) {
-            emit(snapshot.copy(positionMillis = controller.currentPosition))
-            delay(POSITION_TICK_MILLIS)
+            val position = controller.currentPosition
+            emit(snapshot.copy(positionMillis = position))
+            delay(PositionTicks.millisToNext(position, snapshot.speed, moving = controller.isPlaying))
         }
     }
 
     private companion object {
         const val TAG = "PlaybackController"
-        const val POSITION_TICK_MILLIS = 500L
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

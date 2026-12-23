@@ -123,6 +123,20 @@ class LyricSyncTest {
     }
 
     @Test
+    fun linesChangeOnTimeAtAnotherSpeed() = runTest {
+        val samples = MutableSharedFlow<PlaybackSample>(replay = 1)
+        samples.emit(PlaybackSample(positionMillis = 0, isPlaying = true, speed = 2f))
+        LyricSync.activeLines(samples, starts, offsetMillis = 0).test {
+            assertThat(awaitItem()).isEqualTo(-1)
+            assertThat(awaitItem()).isEqualTo(0)
+            assertThat(testScheduler.currentTime).isEqualTo(500)
+            assertThat(awaitItem()).isEqualTo(1)
+            assertThat(testScheduler.currentTime).isEqualTo(1_250)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aNewSampleResynchronises() = runTest {
         val samples = MutableSharedFlow<PlaybackSample>(replay = 1)
         samples.emit(PlaybackSample(positionMillis = 0, isPlaying = true))

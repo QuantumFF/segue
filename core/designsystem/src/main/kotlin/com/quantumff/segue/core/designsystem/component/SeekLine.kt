@@ -1,9 +1,6 @@
 package com.quantumff.segue.core.designsystem.component
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -11,13 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -37,8 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.util.formatDuration
-import kotlin.math.abs
-import kotlinx.coroutines.flow.collectLatest
 
 /**
  * How a [SeekLine] looks: its track and thumb, at rest and while dragging, and its slot. It takes
@@ -93,17 +86,16 @@ data class SeekLineStyle(
  * A seek slider: tap or drag to seek; a drag seeks once, where it ends, so it never fights the
  * position ticker. Screen readers get "Seek", "elapsed of total" (e.g. "1:52 of 4:15"), and a `setProgress` action.
  *
- * Position samples arrive twice a second; between them the line glides linearly to where the next
- * sample will be, so it moves smoothly while only this composable redraws.
+ * The line steps with the position samples, one per second of the song. A step is a few pixels, and
+ * gliding between samples would redraw the screen at the display's full rate for as long as music plays.
  *
- * @param positionMillis read inside this composable only.
+ * @param positionMillis read inside this composable only, in the draw phase and by the semantics.
  * @param onDrag the drag position as a fraction while dragging, null when the drag ends.
  */
 @Composable
 fun SeekLine(
     positionMillis: () -> Long,
     durationMillis: Long,
-    isPlaying: Boolean,
     onSeek: (Long) -> Unit,
     style: SeekLineStyle,
     modifier: Modifier = Modifier,
@@ -115,23 +107,7 @@ fun SeekLine(
         dragFraction = fraction
         latestOnDrag(fraction)
     }
-    val progress = remember { Animatable(0f) }
     val latestPosition by rememberUpdatedState(positionMillis)
-    LaunchedEffect(durationMillis, isPlaying) {
-        snapshotFlow { latestPosition() }.collectLatest { position ->
-            if (durationMillis <= 0) {
-                progress.snapTo(0f)
-                return@collectLatest
-            }
-            val now = (position.toFloat() / durationMillis).coerceIn(0f, 1f)
-            val jumped = abs(now - progress.value) * durationMillis > JUMP_MILLIS
-            if (!isPlaying || jumped) progress.snapTo(now) else progress.snapTo(maxOf(progress.value, now))
-            if (isPlaying) {
-                val ahead = ((position + TICK_MILLIS).toFloat() / durationMillis).coerceIn(0f, 1f)
-                progress.animateTo(ahead, tween(TICK_MILLIS.toInt(), easing = LinearEasing))
-            }
-        }
-    }
     val thumbRadius by animateDpAsState(
         targetValue = if (dragFraction != null) style.thumbDragging / 2 else style.thumb / 2,
         animationSpec = SegueMotion.short(),
@@ -155,17 +131,13 @@ fun SeekLine(
                 Modifier
                     .semantics {
                         contentDescription = seekDescription
-                        // From the position samples, not the per-frame glide, so semantics update per tick.
                         val position = latestPosition()
                         stateDescription = resources.getString(
                             R.string.ds_seek_position,
                             formatDuration(position / MILLIS_PER_SECOND),
                             formatDuration(latestDuration / MILLIS_PER_SECOND),
                         )
-                        progressBarRangeInfo = ProgressBarRangeInfo(
-                            if (latestDuration > 0) (position.toFloat() / latestDuration).coerceIn(0f, 1f) else 0f,
-                            0f..1f,
-                        )
+                        progressBarRangeInfo = ProgressBarRangeInfo(fractionOf(position, latestDuration), 0f..1f)
                         setProgress { fraction ->
                             latestOnSeek((fraction * latestDuration).toLong())
                             true
@@ -193,7 +165,7 @@ fun SeekLine(
                     },
             ),
     ) {
-        val fraction = dragFraction ?: progress.value
+        val fraction = dragFraction ?: fractionOf(latestPosition(), latestDuration)
         val height = trackHeight.toPx()
         val top = (size.height - height) / 2
         val corner = CornerRadius(height / 2)
@@ -209,13 +181,10 @@ fun SeekLine(
     }
 }
 
+private fun fractionOf(positionMillis: Long, durationMillis: Long): Float =
+    if (durationMillis > 0) (positionMillis.toFloat() / durationMillis).coerceIn(0f, 1f) else 0f
+
 /** The player bar's seek line and volume slider. */
 internal val PLAYER_BAR_TRACK = 6.dp
 
 private const val MILLIS_PER_SECOND = 1_000L
-
-/** The position ticker's interval in core:playback. */
-private const val TICK_MILLIS = 500L
-
-/** A sample further than this from the drawn position is a seek: snap instead of gliding. */
-private const val JUMP_MILLIS = 1_500L

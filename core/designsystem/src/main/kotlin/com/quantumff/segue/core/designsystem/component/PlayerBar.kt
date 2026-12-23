@@ -249,7 +249,6 @@ private fun TransportAndSeek(
             SeekLine(
                 positionMillis = positionMillis,
                 durationMillis = state.durationMillis,
-                isPlaying = state.track.isPlaying,
                 onSeek = actions.onSeek,
                 style = SeekLineStyle.playerBar(
                     active = MaterialTheme.colorScheme.onSurface,

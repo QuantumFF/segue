@@ -65,21 +65,45 @@ row and queues a song. The tab pager composes only the page a swipe moves toward
   models in `core:model` are stable through `compose_compiler_config.conf`.
 - Lists and grids use stable keys and `contentType`; cover art requests the `getCoverArt` size
   bucket for its drawn size.
-- Position ticker (500 ms), measured by temporarily adding
-  `SideEffect { Log.d("Recomp", name) }` to the composables below in a debug build, then
-  counting log lines while playing for 20 s:
-
-  | Surface | Before | After |
-  |---------|-------:|------:|
-  | Mini player (progress line is read in draw) | 0 | 0 |
-  | Now Playing screen, controls, seekbar | 0 | 0 |
-  | Now Playing elapsed-time text | 38 | 20 |
-
-  The time texts now recompose once per shown second (`derivedStateOf`) instead of on every
-  tick, the expanded player bar's elapsed text likewise, and the seekbar's accessibility
-  semantics follow the position samples instead of the per-frame glide.
+- The position ticker samples once per second of the song (`PositionTicks`). The time texts recompose
+  once per shown second (`derivedStateOf`); the mini player's line and the seek line read the position
+  in the draw phase, so a sample redraws them without recomposing.
 
 ## Battery audit
+
+### Playing a downloaded album
+
+`scripts/power-probe`, release build, airplane mode, 320 kbps MP3, same steps on both builds. An emulator
+has no battery to measure, so these are the things that drain one: CPU time (ms per second of
+playback) and frames drawn.
+
+| Situation | Measure | Before | After |
+|-----------|---------|-------:|------:|
+| Album page, playing row and mini player on screen | App CPU | 503 ms/s | 28 ms/s |
+| | Compositor CPU | 42 ms/s | 7 ms/s |
+| | Frames | 60/s | 3/s |
+| Now Playing | App CPU | 825 ms/s | 24 ms/s |
+| | Compositor CPU | 50 ms/s | 3 ms/s |
+| | Frames | 60/s | 1/s |
+| Screen off, decoding on the CPU | App and codec CPU | 13 ms/s | 13 ms/s |
+| Downloading a 78 MB album, its page on screen (one run each) | App CPU | 39 ms/MB | 26 ms/MB |
+
+What changed:
+
+- **Nothing on screen animates just because music plays.** The seek line glided between samples and the
+  equalizer animated smoothly; each redrew the screen at the display's full rate. The line now steps with
+  the position, and the equalizer steps twice a second.
+- **The shell is not placed under Now Playing at rest**, so its equalizer and progress line draw nothing.
+- **Download progress reaches the screen at most twice a second**, not for every 512 KB.
+
+Tried and dropped: a 2 s PCM buffer instead of Media3's 0.5 s. With the screen off and no offload it cut
+app and codec CPU by 18% (13.8 to 11.3 ms/s over two alternating runs) and their work bursts from 5.8 to
+2.1 a second, but a new playback speed was heard about 2 s late, and a seek did not flush it.
+
+Streaming plays through the same path. The current track and the next two arrive within seconds, then the
+network stays idle (0 B/s) until the track changes. Paused, the app uses under 1 ms/s and draws nothing.
+
+### Audit
 
 Release build, playing an album from the demo server, stop-when-paused set to 5 minutes.
 
@@ -128,6 +152,10 @@ set to their own emulator (`scripts/agent-emulator` boots it) and skip the expor
 
 ```sh
 export ANDROID_SERIAL=<serial from adb devices>
+
+# CPU, wakeups, frames and network of whatever the app is doing now: 3 windows of 10 s.
+# Needs an emulator image with root (adb root).
+scripts/power-probe "now playing" 10 3
 
 # Regenerate the Baseline Profile and startup profile
 # (writes app/src/release/generated/baselineProfiles/{baseline,startup}-prof.txt)

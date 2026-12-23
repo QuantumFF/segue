@@ -132,7 +132,7 @@ import kotlinx.collections.immutable.persistentListOf
  * @param start the panel and menu shown when it opens.
  */
 @Composable
-fun NowPlayingScreen(
+internal fun NowPlayingScreen(
     onCollapse: () -> Unit,
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
@@ -140,6 +140,7 @@ fun NowPlayingScreen(
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     queueContent: @Composable () -> Unit,
+    dismiss: DismissMotion,
     modifier: Modifier = Modifier,
     start: NowPlayingStart = NowPlayingStart.Default,
     viewModel: NowPlayingViewModel = hiltViewModel(),
@@ -214,6 +215,7 @@ fun NowPlayingScreen(
         modifier = modifier,
         start = start,
         lyricsSize = lyricsSize,
+        dismiss = dismiss,
     )
 }
 
@@ -238,6 +240,7 @@ private enum class NowPlayingSheet {
  *
  * @param start the panel and menu shown when it opens; later changes are ignored.
  * @param posture how the device is held; read from the window, which Now Playing fills.
+ * @param dismiss how far a drag down or the back gesture has moved it.
  */
 @Composable
 internal fun NowPlayingScreen(
@@ -252,6 +255,7 @@ internal fun NowPlayingScreen(
     start: NowPlayingStart = NowPlayingStart.Default,
     posture: Posture = currentPosture(),
     lyricsSize: LyricsSize = LyricsSize.Default,
+    dismiss: DismissMotion = remember { DismissMotion() },
 ) {
     var openPanel by rememberSaveable { mutableStateOf(start.panel) }
     var sheet by rememberSaveable { mutableStateOf(if (start.openMenu) NowPlayingSheet.Menu else null) }
@@ -261,6 +265,7 @@ internal fun NowPlayingScreen(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val layout = nowPlayingLayout(WindowShape(width = maxWidth, height = maxHeight, posture = posture))
         val gestures = rememberDismissGestures(
+            motion = dismiss,
             onDismiss = actions.onCollapse,
             onSwipeUp = { if (openPanel == null) openPanel = NowPlayingPanel.Queue },
             // A drag down over an open phone panel closes the panel, not the player.
@@ -1076,8 +1081,6 @@ private fun NowPlayingParts.Controls(gaps: PlayerGaps, compact: Boolean, maxWidt
         NowPlayingSeekbar(
             positionMillis = positionMillis,
             durationMillis = state.durationMillis,
-            // The bar glides only while the position moves, not while buffering.
-            isPlaying = state.isPlaying && !state.isBuffering,
             quality = state.quality,
             onSeek = actions.onSeek,
             onDrag = { seekDrag.target = it },

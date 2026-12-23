@@ -48,7 +48,6 @@ import com.quantumff.segue.feature.nowplaying.R
 internal fun NowPlayingSeekbar(
     positionMillis: () -> Long,
     durationMillis: Long,
-    isPlaying: Boolean,
     quality: String?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +61,6 @@ internal fun NowPlayingSeekbar(
         SeekLine(
             positionMillis = positionMillis,
             durationMillis = durationMillis,
-            isPlaying = isPlaying,
             onSeek = onSeek,
             style = SeekLineStyle.nowPlaying(active = active, inactive = active.copy(alpha = TRACK_ALPHA)),
             onDrag = { fraction ->
@@ -130,7 +128,7 @@ internal fun Modifier.targetBelow(): Modifier = layout { measurable, constraints
 
 /**
  * Its own scope, so position ticks recompose only this text, and only when the shown second
- * changes (the ticker samples twice a second). Negative values read "−1:23".
+ * changes. Negative values read "−1:23".
  */
 @Composable
 private fun TimeText(millis: () -> Long, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
