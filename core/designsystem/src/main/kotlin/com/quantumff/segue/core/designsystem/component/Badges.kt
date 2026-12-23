@@ -1,10 +1,5 @@
 package com.quantumff.segue.core.designsystem.component
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +12,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,6 +40,7 @@ import com.quantumff.segue.core.designsystem.theme.clampHsl
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SongAvailability
+import kotlinx.coroutines.delay
 
 /**
  * The dot badge at a ⋮'s top end while something in its menu is set, such as the sleep timer or
@@ -131,29 +132,29 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
 }
 
 /**
- * Three-bar equalizer for the playing track. Paused draws static bars. Bar heights are read in
- * the draw phase, so animating does not recompose. Compose only for the visible playing row.
+ * Three-bar equalizer for the playing track. Playing, the bars jump to new heights twice a second, like
+ * an LED meter: a smooth animation would redraw the screen at the display's full rate for as long as
+ * music plays (battery). Paused draws static bars. The step is read in the draw phase, so animating
+ * does not recompose. Compose only for the visible playing row.
  */
 @Composable
 fun EqualizerBars(animating: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
-    val heights: List<State<Float>> = if (animating) {
-        val transition = rememberInfiniteTransition(label = "equalizer")
-        EqualizerTimings.map { duration ->
-            transition.animateFloat(
-                initialValue = EQ_MIN,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(duration), RepeatMode.Reverse),
-                label = "bar",
-            )
+    var step by remember { mutableIntStateOf(0) }
+    if (animating) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(EQ_STEP_MILLIS)
+                // Waits for as long as the app is in the background, where no frames come.
+                withFrameNanos { step++ }
+            }
         }
-    } else {
-        StaticHeights
     }
     Canvas(modifier.size(SegueSizes.iconSmall)) {
+        val heights = if (animating) PlayingHeights[step % PlayingHeights.size] else StaticHeights
         val barWidth = SegueSizes.equalizerBar.toPx()
         val gap = (size.width - barWidth * heights.size) / (heights.size - 1)
         heights.forEachIndexed { index, height ->
-            val barHeight = size.height * height.value
+            val barHeight = size.height * height
             drawRoundRect(
                 color = color,
                 topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
@@ -164,13 +165,18 @@ fun EqualizerBars(animating: Boolean, modifier: Modifier = Modifier, color: Colo
     }
 }
 
-private const val EQ_MIN = 0.25f
-private val EqualizerTimings = listOf(420, 560, 360)
-private val StaticHeights: List<State<Float>> = listOf(0.5f, 0.85f, 0.35f).map {
-    object : State<Float> {
-        override val value = it
-    }
-}
+private const val EQ_STEP_MILLIS = 500L
+private val StaticHeights = listOf(0.5f, 0.85f, 0.35f)
+
+/** Each bar's height at each step: every bar moves at every step, and no two move alike. */
+private val PlayingHeights = listOf(
+    listOf(0.4f, 1f, 0.6f),
+    listOf(0.9f, 0.45f, 0.3f),
+    listOf(0.6f, 0.75f, 1f),
+    listOf(1f, 0.3f, 0.55f),
+    listOf(0.3f, 0.9f, 0.8f),
+    listOf(0.75f, 0.55f, 0.4f),
+)
 
 @PreviewSegueThemes
 @Composable

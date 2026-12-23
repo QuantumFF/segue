@@ -165,7 +165,11 @@ class NowPlayingViewModel @Inject constructor(
             } else {
                 // The next-line timer runs only while the position moves, not while buffering.
                 val samples = player.tickingState.map { state ->
-                    PlaybackSample(state.positionMillis, isPlaying = state.isPlaying && !state.isBuffering)
+                    PlaybackSample(
+                        positionMillis = state.positionMillis,
+                        isPlaying = state.isPlaying && !state.isBuffering,
+                        speed = state.speed,
+                    )
                 }
                 LyricSync.activeLines(samples, synced.starts, synced.offsetMillis)
             }

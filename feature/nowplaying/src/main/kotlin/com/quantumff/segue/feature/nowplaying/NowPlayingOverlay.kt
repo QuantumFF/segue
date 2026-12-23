@@ -3,8 +3,10 @@ package com.quantumff.segue.feature.nowplaying
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -12,7 +14,7 @@ import androidx.compose.ui.layout.onSizeChanged
 /**
  * Now Playing over the shell. It slides up from the bottom with the `player` spring and slides back
  * down when it collapses (DESIGN.md §2.5, §4.7). It is not a destination, so the screen behind it
- * stays drawn while it slides or is dragged down.
+ * stays composed, and is drawn while it slides or is dragged down ([NowPlayingPull.coversShell]).
  *
  * @param onAlbumClick, [onArtistClick], [onPlaylistClick] and [onGenreClick] should collapse Now
  *   Playing before navigating.
@@ -37,7 +39,7 @@ fun NowPlayingOverlay(
     opening: Int = 0,
     pull: NowPlayingPull = rememberNowPlayingPull(open = visible),
 ) {
-    NowPlayingOverlay(visible = visible, opening = opening, modifier = modifier, pull = pull) {
+    NowPlayingOverlay(visible = visible, opening = opening, modifier = modifier, pull = pull) { dismiss ->
         NowPlayingScreen(
             onCollapse = onCollapse,
             onAlbumClick = onAlbumClick,
@@ -47,18 +49,19 @@ fun NowPlayingOverlay(
             onAddToPlaylist = onAddToPlaylist,
             queueContent = queueContent,
             start = start,
+            dismiss = dismiss,
         )
     }
 }
 
-/** [content] sliding in and out, composed afresh for each [opening]. */
+/** [content] sliding in and out, composed afresh for each [opening]. It moves itself by the [DismissMotion] it gets. */
 @Composable
 internal fun NowPlayingOverlay(
     visible: Boolean,
     opening: Int,
     modifier: Modifier = Modifier,
     pull: NowPlayingPull = rememberNowPlayingPull(open = visible),
-    content: @Composable () -> Unit,
+    content: @Composable (DismissMotion) -> Unit,
 ) {
     LaunchedEffect(pull, visible) { pull.settle(visible) }
     Box(modifier.fillMaxSize().onSizeChanged { pull.heightPx = it.height.toFloat() }) {
@@ -69,7 +72,14 @@ internal fun NowPlayingOverlay(
                     alpha = pull.presence
                 },
             ) {
-                key(opening) { content() }
+                key(opening) {
+                    val dismiss = remember { DismissMotion() }
+                    DisposableEffect(pull, dismiss) {
+                        pull.dismiss = dismiss
+                        onDispose { if (pull.dismiss === dismiss) pull.dismiss = null }
+                    }
+                    content(dismiss)
+                }
             }
         }
     }

@@ -45,6 +45,17 @@ class NowPlayingPull internal constructor(
     internal val presence: Float get() = fade.value
     internal val isShown: Boolean by derivedStateOf { pulling || position.value > 0f }
 
+    /** How a gesture has moved the open Now Playing; null while there is none. */
+    internal var dismiss: DismissMotion? by mutableStateOf(null)
+
+    /**
+     * Now Playing rests fully open, so nothing of the shell shows and it need not be drawn. False from
+     * the first pixel of a drag down or the back gesture, in the same frame.
+     */
+    val coversShell: Boolean by derivedStateOf {
+        position.value == 1f && !position.isRunning && fade.value == 1f && dismiss?.isAtRest == true
+    }
+
     override fun start() {
         // One still sliding down from the last opening is caught where it is.
         onStart()

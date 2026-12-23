@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,17 +34,30 @@ import kotlinx.coroutines.launch
 /** Drag-down and predictive-back collapse, drag-up to open Queue, and drag-down to close an open panel. */
 internal class DismissGestures(val modifier: Modifier, val predictiveBack: @Composable () -> Unit)
 
+/** How far a drag down or the back gesture has moved Now Playing off its place, over the shell. */
+@Stable
+internal class DismissMotion {
+    /** Px down. */
+    val drag = Animatable(0f)
+
+    /** The back gesture's progress in [0, 1]. */
+    val back = Animatable(0f)
+
+    val isAtRest: Boolean by derivedStateOf { drag.value == 0f && back.value == 0f }
+}
+
 /** While [panelDrag] is set, a drag down moves the open panel instead of the whole player. */
 @Composable
 internal fun rememberDismissGestures(
+    motion: DismissMotion,
     onDismiss: () -> Unit,
     onSwipeUp: () -> Unit,
     panelDrag: PanelDrag?,
 ): DismissGestures {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val dragOffset = remember { Animatable(0f) }
-    val backProgress = remember { Animatable(0f) }
+    val dragOffset = motion.drag
+    val backProgress = motion.back
     var height by remember { mutableFloatStateOf(0f) }
     var rawDrag by remember { mutableFloatStateOf(0f) }
     val flingPx = with(density) { DISMISS_FLING_DP_PER_SECOND.dp.toPx() }

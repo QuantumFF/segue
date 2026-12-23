@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformLatest
 
 /** Where playback was when the sample was taken; [isPlaying] while the position moves (not while buffering). */
-data class PlaybackSample(val positionMillis: Long, val isPlaying: Boolean)
+data class PlaybackSample(val positionMillis: Long, val isPlaying: Boolean, val speed: Float = 1f)
 
 /** Lyrics as Now Playing shows them: synced lines with start times, or plain lines. */
 @Immutable
@@ -88,7 +88,7 @@ object LyricSync {
             if (!sample.isPlaying) return@transformLatest
             while (true) {
                 val next = nextChangeAt(starts, position, offsetMillis) ?: break
-                delay(next - position)
+                delay(((next - position) / sample.speed).toLong())
                 position = next
                 emit(activeLineIndex(starts, position, offsetMillis))
             }

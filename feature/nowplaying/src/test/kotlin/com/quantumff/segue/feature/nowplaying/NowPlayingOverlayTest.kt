@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,5 +87,40 @@ class NowPlayingOverlayTest {
         compose.onNodeWithText("Now Playing").assertExists()
         assertThat(visible).isTrue()
         assertThat(pull.openFraction).isWithin(0.001f).of(1f)
+    }
+
+    @Test
+    fun `the shell is covered only while Now Playing rests fully open`() {
+        var visible by mutableStateOf(false)
+        lateinit var pull: NowPlayingPull
+        lateinit var dismiss: DismissMotion
+        compose.setContent {
+            SegueTheme {
+                pull = rememberNowPlayingPull(open = visible)
+                NowPlayingOverlay(visible = visible, opening = 1, pull = pull) { dismiss = it }
+            }
+        }
+        compose.runOnIdle { assertThat(pull.coversShell).isFalse() }
+
+        compose.mainClock.autoAdvance = false
+        visible = true
+        compose.mainClock.advanceTimeBy(100)
+        assertThat(pull.coversShell).isFalse()
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertThat(pull.coversShell).isTrue() }
+
+        // A drag down, then the back gesture: either shows the shell from its first pixel.
+        compose.runOnIdle {
+            runBlocking { dismiss.drag.snapTo(1f) }
+            assertThat(pull.coversShell).isFalse()
+            runBlocking { dismiss.drag.snapTo(0f) }
+            assertThat(pull.coversShell).isTrue()
+            runBlocking { dismiss.back.snapTo(0.01f) }
+            assertThat(pull.coversShell).isFalse()
+            runBlocking { dismiss.back.snapTo(0f) }
+        }
+
+        visible = false
+        compose.runOnIdle { assertThat(pull.coversShell).isFalse() }
     }
 }

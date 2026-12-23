@@ -417,7 +417,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - List:
   - Collapsed history row at the top: "N played", tap to expand.
   - Rows have no fill of their own: they sit on Now Playing's background.
-  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, an animated 3-bar equalizer over its art (paused = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
+  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, a 3-bar equalizer over its art that steps twice a second (paused = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
   - Then the upcoming tracks. Every row names only the artist under the title. A narrow panel, or a font size of 150% or more, puts the duration there too. The current track leaves out the favorite heart (§5.2), which would clash with its equalizer.
 - Row actions:
   - Drag handle (Lucide `grip-vertical`) at the start of the row (Symfonium) to reorder. Long-press anywhere on a row also starts a drag.
@@ -626,8 +626,9 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - Lists:
   - Fixed-height rows, stable `key` and `contentType`.
   - No `Modifier.shadow`, `alpha` layers or `clip` on nested layouts inside items. Clip only the image.
-  - Equalizer bars run only for the visible playing row.
-- Position ticker (battery): it runs only while a player surface is composed and at least `STARTED`. Mini player: 1Hz. Now Playing seekbar: 4Hz with `animateFloat` interpolation between ticks. Synced lyrics: next-line timer. Never poll from the background.
+  - Equalizer bars run only for the visible playing row, and step twice a second instead of animating every frame (battery).
+- Position ticker (battery): it runs only while a player surface is composed and at least `STARTED`. It samples once per second of the song, as the shown time changes, for every surface: mini player, seekbar and queue row. Lines step with the samples; never glide them between samples, which redraws the screen at the display's full rate for as long as music plays. Synced lyrics: next-line timer. Never poll from the background.
+- Under Now Playing at rest, the shell is composed but not placed, so nothing under it draws. A drag down or the back gesture places it again in the same frame.
 - Animate with `graphicsLayer` (translation, scale, alpha) only. Never animate layout size in lists. Lyric lines are a `LazyColumn`, and only the 2 lines around the active line animate.
 - Marquee: only on the Now Playing title, and only while the screen is resumed.
 

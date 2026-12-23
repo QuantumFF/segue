@@ -114,7 +114,6 @@ class NowPlayingSeekbarTest {
                 NowPlayingSeekbar(
                     positionMillis = { 112_000L },
                     durationMillis = 255_000L,
-                    isPlaying = false,
                     quality = "FLAC",
                     onSeek = onSeek,
                     onDrag = onDrag,
