@@ -444,7 +444,7 @@ fun SegueApp(
  * as the playing row's equalizer and the mini player's progress, draws no frame (battery). [hidden] is
  * read during placement, so the content is back in the frame that needs it.
  */
-private fun Modifier.placedUnless(hidden: () -> Boolean): Modifier = layout { measurable, constraints ->
+internal fun Modifier.placedUnless(hidden: () -> Boolean): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) { if (!hidden()) placeable.place(0, 0) }
 }

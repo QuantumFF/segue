@@ -135,8 +135,8 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
 /**
  * Three-bar equalizer for the playing track. Playing, the bars jump to new heights twice a second, like
  * an LED meter: a smooth animation would redraw the screen at the display's full rate for as long as
- * music plays (battery). Paused, or with reduce motion on, it draws static bars. The step is read in the draw phase, so animating
- * does not recompose. Compose only for the visible playing row.
+ * music plays (battery). Paused, or with reduce motion on, it draws static bars. The step is read in
+ * the draw phase, so animating does not recompose. Compose only for the visible playing row.
  */
 @Composable
 fun EqualizerBars(animating: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {

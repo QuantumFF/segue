@@ -145,7 +145,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - **Secondary screens** (Settings, Downloads, Queue) use an opaque 56 top bar: back arrow, then the title in `titleMedium` (optional muted subtitle such as "Playing from <source>"), then actions.
 - Bar icons: Lucide outline when unselected, filled or bold when selected. Labels always shown. Indicator pill uses `primary` @ 16%.
 - **Mini player** (compact and medium): 64 tall, full width, `surfaceContainer`. A 2dp progress line sits at its top edge (`primary`, track `outlineVariant`).
-  - Hidden when the queue is empty and while the IME is visible (the nav bar hides then too). Open Now Playing covers it; it stays drawn underneath.
+  - Hidden when the queue is empty and while the IME is visible (the nav bar hides then too). Open Now Playing covers it; it stays composed underneath.
   - Content scrolls under it: lists add bottom padding equal to the height of mini player + nav bar.
 - Foldables: tabletop posture puts Now Playing art in the top half and controls in the bottom half. Book posture gives Now Playing its two panes, whatever the window's width (§4.7).
 - Edge-to-edge everywhere. Hero headers and Now Playing draw behind the status bar. Use light status-bar icons over art, regardless of theme. A Tint hero is not art: its icons follow the theme, because the light-theme tint is light (L 0.82 to 0.90).
@@ -293,7 +293,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 
 ### 4.7 Now Playing (full screen)
 - Opens from the mini player with a `player` spring. The art morphs from the mini thumbnail to full size (shared bounds). Drag down anywhere, or tap the chevron, to collapse.
-- It is an overlay over the whole shell, not a destination (ADR-0007). The screen it collapses to, with its chrome and mini player, stays drawn underneath, so a drag down or the back gesture reveals it.
+- It is an overlay over the whole shell, not a destination (ADR-0007). The screen it collapses to, with its chrome and mini player, stays composed underneath, and is drawn as soon as a drag down or the back gesture reveals it.
 - Background, set by the "Now Playing background" setting:
   - **Blurred art** (default): pre-blurred bitmap, scaled to cover, plus a gradient from black 30% at the top to black 85% at the bottom (Feishin `overlay-header`), plus noise.
   - **Art tint**: a solid tint at the top fading into `background`.
@@ -417,7 +417,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - List:
   - Collapsed history row at the top: "N played", tap to expand.
   - Rows have no fill of their own: they sit on Now Playing's background.
-  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, a 3-bar equalizer over its art that steps twice a second (paused = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
+  - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, a 3-bar equalizer over its art that steps twice a second (paused or reduce motion = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
   - Then the upcoming tracks. Every row names only the artist under the title. A narrow panel, or a font size of 150% or more, puts the duration there too. The current track leaves out the favorite heart (§5.2), which would clash with its equalizer.
 - Row actions:
   - Drag handle (Lucide `grip-vertical`) at the start of the row (Symfonium) to reorder. Long-press anywhere on a row also starts a drag.
