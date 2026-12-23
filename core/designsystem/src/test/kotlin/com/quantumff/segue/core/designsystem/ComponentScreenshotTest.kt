@@ -88,7 +88,7 @@ class ComponentScreenshotTest {
                 overline = "Album",
                 title = "In Rainbows",
                 subtitle = "Radiohead",
-                metadata = "2007 · 10 tracks · 42 min",
+                metadata = "2007 · 10 songs · 42 min",
                 coverArtId = null,
             ),
         ) {
@@ -107,7 +107,7 @@ class ComponentScreenshotTest {
                 overline = "Album",
                 title = "In Rainbows",
                 subtitle = "Radiohead",
-                metadata = "2007 · 10 tracks · 42 min",
+                metadata = "2007 · 10 songs · 42 min",
                 coverArtId = null,
             ),
         ) {
@@ -198,7 +198,7 @@ class ComponentScreenshotTest {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 MediaRow(
                     title = "Road trip",
-                    subtitle = "42 tracks · 2 h 32 m",
+                    subtitle = "42 songs · 2 h 32 min",
                     coverArtId = null,
                     onClick = {},
                     placeholderIcon = SegueIcons.Playlists,

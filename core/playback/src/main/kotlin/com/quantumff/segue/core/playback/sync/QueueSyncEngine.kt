@@ -298,12 +298,14 @@ class QueueSyncEngine @Inject constructor(
     }
 
     private fun showOffer(queue: RemotePlayQueue, inNotification: Boolean) {
+        val current = queue.songs.getOrNull(queue.currentIndex)
         val shown = RemoteQueueOffer(
             deviceName = queue.deviceName,
             trackCount = queue.songs.size,
-            currentTitle = queue.songs.getOrNull(queue.currentIndex)?.title,
+            currentTitle = current?.title,
             positionMillis = queue.positionMillis,
             changedAt = queue.changedAt,
+            currentArtist = current?.artist,
         )
         offeredQueue.value = queue
         offer.value = shown

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.quantumff.segue.core.designsystem.R
+import com.quantumff.segue.core.designsystem.component.SegueSwitch
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
@@ -73,6 +73,6 @@ internal fun LegacyAuthSetting(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        SegueSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

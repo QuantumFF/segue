@@ -26,7 +26,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +53,7 @@ import com.quantumff.segue.core.designsystem.component.MediaRow
 import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.SegueSwitch
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.extraScreenMargin
@@ -397,7 +397,7 @@ private fun OfflineModeRow(forceOffline: Boolean, isOffline: Boolean, onChange: 
                 ),
             )
         },
-        trailingContent = { Switch(checked = forceOffline, onCheckedChange = null) },
+        trailingContent = { SegueSwitch(checked = forceOffline, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
         modifier = Modifier.toggleable(value = forceOffline, role = Role.Switch, onValueChange = onChange),
     )

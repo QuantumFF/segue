@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +67,7 @@ import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SelectableTrack
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
+import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
 import com.quantumff.segue.core.designsystem.component.TrackSelectionState
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
@@ -87,7 +88,6 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.tabularNumbers
-import com.quantumff.segue.core.designsystem.util.formatDuration
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.DiscTitle
 import com.quantumff.segue.core.model.ExplicitStatus
@@ -329,8 +329,9 @@ private fun AlbumContent(
             RatingBar(
                 rating = album.userRating ?: 0,
                 onRatingChange = onRatingChange,
-                // Beside wide art the first star starts where the text and the button above it do.
-                modifier = if (margin == SegueSpacing.screenMarginWide) Modifier.offset(x = -STAR_INSET) else Modifier,
+                // The stars keep less room at their sides than the heart does, so this lines up the first with
+                // the button above it beside wide art, and centers the row under the pills elsewhere.
+                modifier = Modifier.padding(start = STAR_INSET),
             )
             SegueIconButton(
                 icon = if (album.isStarred) SegueIcons.HeartFilled else SegueIcons.Heart,
@@ -339,11 +340,6 @@ private fun AlbumContent(
                 ),
                 onClick = onToggleStar,
                 tint = if (album.isStarred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-            SegueIconButton(
-                icon = SegueIcons.MoreVertical,
-                contentDescription = stringResource(DesignR.string.ds_more_options),
-                onClick = { albumMenuOpen = true },
             )
         },
     ) {
@@ -369,13 +365,8 @@ private fun AlbumContent(
             onSongAction = onSongAction,
             onSongSwipe = onSongSwipe,
         )
-        item(key = "footer", contentType = "footer") {
-            AlbumFooter(
-                year = album.year,
-                trackCount = state.trackCount,
-                durationSeconds = state.durationSeconds,
-                margin = margin,
-            )
+        album.year?.takeIf { it > 0 }?.let { year ->
+            item(key = "footer", contentType = "footer") { AlbumFooter(year, margin) }
         }
         if (state.moreByArtist.isNotEmpty()) {
             item(key = "moreBy", contentType = "carousel") {
@@ -501,14 +492,19 @@ private fun LazyListScope.trackItems(
     }
 }
 
-/** "2019 · 12 tracks · 48 min". */
+/** "2019 · 12 songs · 48 min", or "1 h 12 min" from an hour on. */
 @Composable
 private fun heroMetadata(year: Int?, trackCount: Int, durationSeconds: Long): String {
     val minutes = ((durationSeconds + SECONDS_PER_MINUTE / 2) / SECONDS_PER_MINUTE).toInt()
+    val hours = minutes / MINUTES_PER_HOUR
     return listOfNotNull(
         year?.takeIf { it > 0 }?.toString(),
         pluralStringResource(R.plurals.feature_album_tracks, trackCount, trackCount),
-        pluralStringResource(R.plurals.feature_album_minutes, minutes, minutes),
+        if (hours > 0) {
+            stringResource(R.string.feature_album_hours_minutes, hours, minutes % MINUTES_PER_HOUR)
+        } else {
+            pluralStringResource(R.plurals.feature_album_minutes, minutes, minutes)
+        },
     ).joinToString(" · ")
 }
 
@@ -591,17 +587,11 @@ private fun DiscHeader(number: Int, title: String?, margin: Dp, modifier: Modifi
     }
 }
 
-/** "Released 2019 · 12 tracks, 48:21" (the server gives the year, not the full date). */
+/** "Released 2019" (the server gives the year, not the full date). The hero has the count and length. */
 @Composable
-private fun AlbumFooter(year: Int?, trackCount: Int, durationSeconds: Long, margin: Dp) {
-    val tracks = pluralStringResource(R.plurals.feature_album_tracks, trackCount, trackCount)
-    val duration = formatDuration(durationSeconds)
+private fun AlbumFooter(year: Int, margin: Dp) {
     Text(
-        text = if (year != null && year > 0) {
-            stringResource(R.string.feature_album_released, year, tracks, duration)
-        } else {
-            stringResource(R.string.feature_album_footer, tracks, duration)
-        },
+        text = stringResource(R.string.feature_album_released, year),
         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.lg),
@@ -647,11 +637,13 @@ private fun ShuffleAlbumsSheet(
 }
 
 private const val SECONDS_PER_MINUTE = 60L
+private const val MINUTES_PER_HOUR = 60
 private const val COLUMNS_KEY = "columns"
 private const val TRACK_TYPE = "track"
 
-/** How much further in its button a 20 star is drawn than a 24 icon. */
-private val STAR_INSET = (SegueSizes.icon - SegueSizes.iconSmall) / 2
+/** How much further in its button a 24 icon is drawn than a 20 star is in its slot. */
+private val STAR_INSET =
+    (SegueSizes.touchTarget - SegueSizes.icon) / 2 - (SegueSizes.ratingStar - SegueSizes.iconSmall) / 2
 private val DISC_HEADER_HEIGHT = SegueSizes.touchTarget - SegueSpacing.sm
 
 internal val PreviewAlbumState = run {

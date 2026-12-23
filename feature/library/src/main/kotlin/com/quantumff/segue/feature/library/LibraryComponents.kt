@@ -43,7 +43,7 @@ import kotlinx.collections.immutable.persistentSetOf
 
 /**
  * Paged album grid (DESIGN.md §4.2): [AlbumGridCells] unless [columns] says otherwise,
- * gutter 12, side margin 16. Placeholders keep the scroll position stable while pages load.
+ * gutter 12, side margin 16. Every card keeps room for a two-line title. Placeholders keep the scroll position stable while pages load.
  * [selected] albums carry multi-select's mark. [artDisplaySize] should match the cell width. A
  * [zoom] glides the cards to their new places when a pinch changes the columns.
  */
@@ -69,7 +69,7 @@ internal fun PagedAlbumGrid(
         state = state,
         contentPadding = contentPadding,
         horizontalArrangement = horizontalArrangement,
-        verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
         modifier = modifier,
     ) {
         items(
@@ -80,7 +80,7 @@ internal fun PagedAlbumGrid(
             val album = albums[index]
             val placement = if (zoom == null) Modifier else Modifier.reflow(zoom, index)
             if (album == null) {
-                AlbumCardPlaceholder(placement)
+                AlbumCardPlaceholder(placement, titleLines = 2)
             } else {
                 val download = downloads[album.id]
                 AlbumCard(
@@ -90,6 +90,7 @@ internal fun PagedAlbumGrid(
                     artDisplaySize = artDisplaySize,
                     selection = SelectionState.of(selected.isNotEmpty(), album.id in selected),
                     onLongClickLabel = onAlbumLongClickLabel,
+                    titleLines = 2,
                     modifier = if (firstItemFocus == null) placement else placement.focusIfFirst(index, firstItemFocus),
                 )
             }
@@ -113,7 +114,7 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
                 imageVector = SegueIcons.ChevronDown,
                 contentDescription = null,
                 tint = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -124,8 +125,8 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,

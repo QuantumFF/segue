@@ -27,7 +27,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
 import com.quantumff.segue.core.designsystem.component.PickerSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
+import com.quantumff.segue.core.designsystem.component.SegueSwitch
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
@@ -842,7 +842,7 @@ private fun SwitchRow(
             role = Role.Switch,
             onValueChange = onCheckedChange,
         ),
-        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        trailing = { SegueSwitch(checked = checked, onCheckedChange = null, enabled = enabled) },
     )
 }
 

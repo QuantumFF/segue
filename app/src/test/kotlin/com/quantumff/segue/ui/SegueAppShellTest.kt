@@ -520,7 +520,7 @@ class SegueAppShellTest {
             }
         }
 
-        compose.onNodeWithText("24 tracks").assertExists()
+        compose.onNodeWithText("24 songs").assertExists()
         compose.onNodeWithText("Road trip").performClick()
 
         assertThat(opened).isEqualTo("p1")

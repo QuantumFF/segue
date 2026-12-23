@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -237,8 +238,9 @@ private fun SeekTime(target: () -> Long?, durationMillis: Long, modifier: Modifi
             )
             Text(
                 text = formatDuration(durationMillis / MILLIS_PER_SECOND),
-                style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
-                color = SegueTheme.colors.onArtMuted,
+                // As bright and heavy as the time over it: a muted line gets lost in busy art.
+                style = MaterialTheme.typography.titleLarge.tabularNumbers(),
+                color = SegueTheme.colors.onArt,
                 maxLines = 1,
             )
         }
@@ -392,8 +394,33 @@ internal fun CompactTrackHeader(
     }
 }
 
+/**
+ * What stands over the queue instead of a [CompactTrackHeader], which its first row would repeat: a drag
+ * handle that, tapped or pulled down, returns to the art. 24 tall, but 48 to touch.
+ */
+@Composable
+internal fun PanelHandle(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val backLabel = stringResource(R.string.feature_nowplaying_back_to_art)
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            modifier = Modifier
+                .targetBelow()
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = backLabel }
+                .padding(horizontal = SegueSpacing.xxl, vertical = SegueSpacing.sm),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                Modifier
+                    .size(width = SegueSpacing.xxl, height = SegueSpacing.xs)
+                    .background(SegueTheme.colors.onArtMuted, SegueShapes.full),
+            )
+        }
+    }
+}
+
 private const val MILLIS_PER_SECOND = 1_000L
-private const val SEEK_SHADE_ALPHA = 0.6f
+private const val SEEK_SHADE_ALPHA = 0.7f
 private val SEEK_TIME_SIZE = 56.sp
 private val SEEK_TIME_LINE = 64.sp
 private val SEEK_TIME_MIN_SIZE = 24.sp

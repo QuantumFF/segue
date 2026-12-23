@@ -87,8 +87,9 @@ class ColorTokensTest {
 
     @Test
     fun `the Now Playing overline holds 4_5 to 1 over white art under the top bar shade`() {
-        // Worst case: white art, ignoring the backdrop's own gradient. Only the top bar's shade darkens it.
-        val behindTopBar = Color.Black.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE).compositeOver(Color.White)
+        // Worst case: white art, darkened by the top of the backdrop's own gradient and the top bar's shade.
+        val backdrop = Color.Black.copy(alpha = SegueAlpha.NOW_PLAYING_SHADE_TOP).compositeOver(Color.White)
+        val behindTopBar = Color.Black.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE).compositeOver(backdrop)
         val overline = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED).compositeOver(behindTopBar)
 
         assertThat(contrastRatio(overline, behindTopBar)).isAtLeast(4.5f)

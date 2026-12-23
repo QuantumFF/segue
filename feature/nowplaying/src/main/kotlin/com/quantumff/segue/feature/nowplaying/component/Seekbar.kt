@@ -121,7 +121,7 @@ private fun SeekbarTimes(positionMillis: () -> Long, durationMillis: Long, quali
  * Makes what follows at least 48 tall while it keeps its own height in the layout, the rest hanging
  * below it. Centered on the text, the target would reach into the seek line's.
  */
-private fun Modifier.targetBelow(): Modifier = layout { measurable, constraints ->
+internal fun Modifier.targetBelow(): Modifier = layout { measurable, constraints ->
     val height = measurable.minIntrinsicHeight(constraints.maxWidth)
     val target = SegueSizes.touchTarget.roundToPx()
     val placeable = measurable.measure(constraints.copy(minHeight = target, maxHeight = maxOf(height, target)))

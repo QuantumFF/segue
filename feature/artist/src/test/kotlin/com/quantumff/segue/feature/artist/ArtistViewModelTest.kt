@@ -150,7 +150,10 @@ class ArtistViewModelTest {
         artists.topSongs = listOf(TestData.song("t1"), TestData.song("t2"))
         viewModel().uiState.test {
             fun marks(state: ArtistUiState) = (state as ArtistUiState.Success).let { success ->
-                success.topSongs.map { success.trackRow(it) }.map { it.isCurrent to it.isPlaying }
+                success.topSongs.map { song ->
+                    val row = success.topSongRows.row(song, asTable = false)
+                    row.isCurrent to row.isPlaying
+                }
             }
             assertThat(marks(awaitItem())).containsExactly(false to false, false to false).inOrder()
 

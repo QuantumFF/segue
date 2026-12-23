@@ -44,6 +44,24 @@ class CardPlaceholderTest {
         assertThat(heightOf("artist placeholder")).isEqualTo(heightOf("artist"))
     }
 
+    @Test
+    fun `cards with room for a two-line title are one height, whatever their title takes`() {
+        val short = PreviewData.album.copy(title = "Short")
+        val long = PreviewData.album.copy(title = "A title much too long for one line of a card this narrow")
+        compose.setContent {
+            SegueTheme {
+                Row {
+                    AlbumCard(short, {}, Modifier.width(100.dp).testTag("short"), titleLines = 2)
+                    AlbumCard(long, {}, Modifier.width(100.dp).testTag("long"), titleLines = 2)
+                    AlbumCardPlaceholder(Modifier.width(100.dp).testTag("placeholder"), titleLines = 2)
+                }
+            }
+        }
+
+        assertThat(heightOf("short")).isEqualTo(heightOf("long"))
+        assertThat(heightOf("placeholder")).isEqualTo(heightOf("long"))
+    }
+
     private fun heightOf(tag: String) =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().height
 }

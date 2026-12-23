@@ -32,6 +32,7 @@ import com.quantumff.segue.core.designsystem.component.ChipLabel
 import com.quantumff.segue.core.designsystem.component.PickerSheet
 import com.quantumff.segue.core.designsystem.component.SegueFilterChip
 import com.quantumff.segue.core.designsystem.component.SegueSortChip
+import com.quantumff.segue.core.designsystem.component.albumPlayActionsWidth
 import com.quantumff.segue.core.designsystem.component.fadeTrailingEdge
 import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
@@ -138,7 +139,7 @@ internal fun FadingAlbumPlayActions(
     onPlay: (order: AlbumOrder, placement: QueuePlacement) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.size(width = SegueSizes.touchTarget * ACTION_COUNT, height = SegueSizes.touchTarget)) {
+    Box(modifier.size(width = albumPlayActionsWidth(), height = SegueSizes.touchTarget)) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(SegueMotion.medium()),
@@ -148,9 +149,6 @@ internal fun FadingAlbumPlayActions(
         }
     }
 }
-
-/** Shuffle, play and ⋮. */
-private const val ACTION_COUNT = 3
 
 /** From the edge of a 48 button to its 24 icon: takes it off the margin so the icon itself sits there. */
 private val ICON_BUTTON_INSET = (SegueSizes.touchTarget - SegueSizes.icon) / 2

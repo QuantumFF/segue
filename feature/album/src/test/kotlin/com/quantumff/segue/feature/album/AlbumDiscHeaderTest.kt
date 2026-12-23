@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
@@ -42,7 +43,7 @@ class AlbumDiscHeaderTest {
         }
 
         listOf("Disc 1", "Disc 2 · Bonus").forEach { header ->
-            compose.onNode(hasScrollToKeyAction()).performScrollToNode(hasText(header))
+            compose.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToNode(hasText(header))
             compose.onNodeWithText(header).assert(isHeading())
         }
     }

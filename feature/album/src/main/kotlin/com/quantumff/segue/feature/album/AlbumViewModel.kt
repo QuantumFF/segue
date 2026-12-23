@@ -286,8 +286,16 @@ sealed interface AlbumUiState {
     ) : AlbumUiState {
         val showDiscHeaders: Boolean get() = discs.size > 1
 
-        /** [song]'s track row: its download badge, whether it is available, and whether it is playing. */
-        fun trackRow(song: Song): TrackRowState = song.toTrackRowState(availability, currentSong)
+        /**
+         * [song]'s track row: its download badge, whether it is available, and whether it is playing. The
+         * artist is blank when it is the album's own, which the hero already names; screen readers still say it.
+         */
+        fun trackRow(song: Song): TrackRowState {
+            val row = song.toTrackRowState(availability, currentSong)
+            if (!row.artist.equals(album.artist, ignoreCase = true)) return row
+            return row.copy(artist = "", spokenArtist = row.artist.ifEmpty { null })
+        }
+
         val trackCount: Int get() = if (songs.isEmpty()) album.songCount else songs.size
         val durationSeconds: Long
             get() = if (songs.isEmpty()) album.durationSeconds.toLong() else songs.sumOf { it.durationSeconds.toLong() }

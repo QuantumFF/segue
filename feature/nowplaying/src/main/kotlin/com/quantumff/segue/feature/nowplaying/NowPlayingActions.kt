@@ -2,6 +2,7 @@ package com.quantumff.segue.feature.nowplaying
 
 import androidx.compose.runtime.Immutable
 import com.quantumff.segue.core.model.MediaAction
+import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.Song
 
@@ -41,7 +42,8 @@ class NowPlayingActions(
     val onSongAction: (Song, MediaAction) -> Unit,
     /** Opens the current song's details sheet. */
     val onInfo: () -> Unit,
-    val onAddToQueue: (List<Song>) -> Unit,
+    /** Queues songs next or at the end: the Related panel's. */
+    val onQueue: (List<Song>, QueuePlacement) -> Unit,
     val onSaveQueueAsPlaylist: (String) -> Unit,
     val onClearQueue: () -> Unit,
 ) {
@@ -73,7 +75,7 @@ class NowPlayingActions(
             onPlayRelated = {},
             onSongAction = { _, _ -> },
             onInfo = {},
-            onAddToQueue = {},
+            onQueue = { _, _ -> },
             onSaveQueueAsPlaylist = {},
             onClearQueue = {},
         )

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,16 +48,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,6 +105,7 @@ import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
 import com.quantumff.segue.core.designsystem.component.TrackTableHeader
 import com.quantumff.segue.core.designsystem.component.TrackTableRow
 import com.quantumff.segue.core.designsystem.component.extraScreenMargin
+import com.quantumff.segue.core.designsystem.component.fadeTrailingEdge
 import com.quantumff.segue.core.designsystem.component.rememberFastScrollAdapter
 import com.quantumff.segue.core.designsystem.component.rememberScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.screenMargin
@@ -465,45 +471,87 @@ private fun LibraryTopBar(
 
 /**
  * The Library's tabs, driven by [pager]: the indicator follows the finger, and the row scrolls to
- * keep the tab under it in view. A tap goes to [onSelect], which moves the pager.
+ * keep the tab under it in view. A tap goes to [onSelect], which moves the pager. The tabs spread out to the
+ * screen margins, closer together on a phone so that all of them fit; where they can't, as with large
+ * text, the row fades out at its end while there is more to scroll to.
  */
 @Composable
 private fun LibraryTabRow(pager: PagerState, margin: Dp, onSelect: (LibraryTab) -> Unit) {
     val current = pager.currentPage
-    PrimaryScrollableTabRow(
-        selectedTabIndex = current,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        // With the tabs' own 16 padding, the first label sits on the screen margin.
-        edgePadding = extraScreenMargin(margin),
-        minTabWidth = SegueSpacing.none,
-        indicator = {
-            TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorLayout { measurable, constraints, positions ->
-                    followPager(measurable, constraints, positions, pager, selected = current)
-                },
-                width = Dp.Unspecified,
-                height = TAB_INDICATOR_HEIGHT,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        },
-        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        LibraryTab.entries.forEach { tab ->
-            Tab(
-                selected = tab.ordinal == current,
-                onClick = { onSelect(tab) },
-                selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelLarge) },
-            )
+    val scroll = rememberScrollState()
+    val labels = LibraryTab.entries.map { stringResource(it.label) }
+    BoxWithConstraints {
+        val padding = tabPadding(labels, maxWidth - margin * 2)
+        // Behind the row rather than in it, so the fade leaves the line whole.
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        PrimaryScrollableTabRow(
+            selectedTabIndex = current,
+            scrollState = scroll,
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            // With the tabs' own padding, the first label sits on the screen margin.
+            edgePadding = margin - padding,
+            minTabWidth = SegueSpacing.none,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorLayout { measurable, constraints, positions ->
+                        followPager(measurable, constraints, positions, pager, selected = current, padding = padding)
+                    },
+                    width = Dp.Unspecified,
+                    height = TAB_INDICATOR_HEIGHT,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            },
+            divider = {},
+            modifier = Modifier.fadeTrailingEdge(scroll),
+        ) {
+            LibraryTab.entries.forEach { tab ->
+                // Not the tab's own text slot, whose padding is fixed at 16.
+                Tab(
+                    selected = tab.ordinal == current,
+                    onClick = { onSelect(tab) },
+                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.heightIn(min = SegueSizes.touchTarget),
+                ) {
+                    Text(
+                        text = labels[tab.ordinal],
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = padding, vertical = SegueSpacing.sm),
+                    )
+                }
+            }
         }
     }
 }
 
 /**
+ * The room on each side of a tab's label: what spreads the [labels] over [width], within
+ * [MIN_TAB_PADDING] and [MAX_TAB_PADDING]. Labels that can't fit scroll, with room between them.
+ */
+@Composable
+private fun tabPadding(labels: List<String>, width: Dp): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    return remember(labels, width, style, density, measurer) {
+        val text = with(density) { labels.sumOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() }
+        val padding = (width - text) / ((labels.size - 1) * 2)
+        if (padding < MIN_TAB_PADDING) SCROLLING_TAB_PADDING else minOf(padding, MAX_TAB_PADDING)
+    }
+}
+
+private val MIN_TAB_PADDING = 6.dp
+private val SCROLLING_TAB_PADDING = SegueSpacing.md
+private val MAX_TAB_PADDING = SegueSpacing.lg
+
+/**
  * Lays the tab indicator out under the text of the tab the finger is on, eased toward the neighbour
- * it's moving to. The row places the indicator from its own origin plus half the [selected] tab's
+ * it's moving to: a tab less the [padding] on each side of it. The row places the indicator from its own origin plus half the [selected] tab's
  * width, so the indicator measures as zero wide and draws itself from there.
  */
 private fun MeasureScope.followPager(
@@ -512,6 +560,7 @@ private fun MeasureScope.followPager(
     positions: List<TabPosition>,
     pager: PagerState,
     selected: Int,
+    padding: Dp,
 ): MeasureResult {
     if (positions.isEmpty()) return layout(0, 0) {}
     val page = pager.currentPage.coerceIn(positions.indices)
@@ -519,7 +568,8 @@ private fun MeasureScope.followPager(
     val next = (page + sign(fraction).toInt()).coerceIn(positions.indices)
     val progress = abs(fraction)
     fun centre(index: Int) = (positions[index].left + positions[index].width / 2).toPx()
-    val width = lerp(positions[page].contentWidth.toPx(), positions[next].contentWidth.toPx(), progress).roundToInt()
+    fun textWidth(index: Int) = (positions[index].width - padding * 2).toPx()
+    val width = lerp(textWidth(page), textWidth(next), progress).roundToInt()
     val centre = lerp(centre(page), centre(next), progress)
     val origin = positions[selected.coerceIn(positions.indices)].width.toPx() / 2
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
@@ -747,6 +797,7 @@ private fun TabContent(
                             download = album?.let { state.pinnedAlbums[it.id]?.toBadgeState() },
                             selection = SelectionState.of(selected.isNotEmpty(), target?.id in selected),
                             onLongClickLabel = stringResource(R.string.feature_library_select),
+                            isFavorite = album?.isStarred == true,
                             modifier = Modifier.focusIfFirst(index, firstItemFocus),
                         )
                     }
@@ -940,7 +991,8 @@ private fun ArtistGrid(
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = layout.arrangement,
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+            // Names mostly take one of their two lines, so there is room to spare.
+            verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
             modifier = Modifier
                 .fillMaxSize()
                 .dragToSelect(
@@ -974,7 +1026,7 @@ private fun LazyGridScope.artistItems(
     ) { index ->
         val artist = artists[index]
         if (artist == null) {
-            ArtistCardPlaceholder(Modifier.reflow(zoom, index))
+            ArtistCardPlaceholder(Modifier.reflow(zoom, index), titleLines = 2)
             return@items
         }
         ArtistCard(
@@ -992,6 +1044,7 @@ private fun LazyGridScope.artistItems(
             artDisplaySize = cellWidth,
             selection = SelectionState.of(selected.isNotEmpty(), artist.id in selected),
             onLongClickLabel = stringResource(R.string.feature_library_select),
+            titleLines = 2,
             modifier = Modifier.reflow(zoom, index).focusIfFirst(index, firstItemFocus),
         )
     }
@@ -1042,6 +1095,7 @@ private fun ArtistList(
                 download = artist?.let { downloads[it.id]?.toBadgeState() },
                 selection = SelectionState.of(selected.isNotEmpty(), target?.id in selected),
                 onLongClickLabel = stringResource(R.string.feature_library_select),
+                isFavorite = artist?.isStarred == true,
                 modifier = Modifier.focusIfFirst(index, firstItemFocus),
             )
         }

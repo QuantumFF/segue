@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,16 +37,18 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.art.ArtNoise
 import com.quantumff.segue.core.designsystem.art.BlurredArt
 import com.quantumff.segue.core.designsystem.art.CoverArt
-import com.quantumff.segue.core.designsystem.component.PlayButton
 import com.quantumff.segue.core.designsystem.component.isShortWindow
+import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShadows
@@ -55,9 +61,41 @@ import com.quantumff.segue.core.model.Album
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
+/** How a feature card is laid out: by the width it gets, and whether the window is short. */
+internal enum class FeaturedStyle(val art: Dp) {
+    /** A phone's card: the text beside the art, with room under it for the play button. */
+    Phone(art = 120.dp),
+
+    /** A card with width to spare: larger art, as tall as the card, a larger title and the genre. */
+    Roomy(art = 168.dp),
+
+    /**
+     * In a short window, such as a phone in landscape, the card is a strip: one title line, with the
+     * play button beside the text instead of under it.
+     */
+    Strip(art = 80.dp),
+}
+
+/** [perView] cards of one [style] side by side, with the next one peeking. */
+internal data class FeaturedCards(val style: FeaturedStyle, val perView: Int)
+
+/** The feature cards for a carousel [width] wide with [margin] at its sides. */
+internal fun featuredCards(width: Dp, margin: Dp, short: Boolean): FeaturedCards {
+    val room = width - margin * 2 - SegueSpacing.gutter
+    val min = if (short) STRIP_MIN_WIDTH else ROOMY_MIN_WIDTH
+    val perView = ((room + SegueSpacing.gutter) / (min + SegueSpacing.gutter)).toInt()
+    val style = when {
+        short -> FeaturedStyle.Strip
+        perView >= 1 -> FeaturedStyle.Roomy
+        else -> FeaturedStyle.Phone
+    }
+    return FeaturedCards(style, perView.coerceAtLeast(1))
+}
+
 /**
  * Feishin feature carousel (DESIGN.md §4.1): a pager of random albums on pre-blurred art, at least
- * 200 tall, page spacing 12, the next card peeking 16. No auto-advance. Pager dots below.
+ * 200 tall, page spacing 12, the next card peeking. No auto-advance. One card fills a phone, over pager
+ * dots; a wide window shows two or more whole cards, and like the rows below it needs no dots.
  */
 @Composable
 internal fun FeaturedCarousel(
@@ -68,43 +106,59 @@ internal fun FeaturedCarousel(
     margin: Dp = SegueSpacing.screenMarginCompact,
 ) {
     val pagerState = rememberPagerState { albums.size }
-    Column(modifier.fillMaxWidth()) {
-        HorizontalPager(
-            state = pagerState,
-            key = { albums[it].id },
-            // A single album (one download while Offline) has no next card to make room for.
-            contentPadding = if (albums.size > 1) featuredPadding(margin) else PaddingValues(horizontal = margin),
-            pageSpacing = SegueSpacing.gutter,
-            beyondViewportPageCount = 1,
-        ) { page ->
-            FeaturedCard(album = albums[page], onClick = { onAlbumClick(albums[page]) }, onPlayClick = {
-                onPlayClick(albums[page])
-            })
-        }
-        if (albums.size > 1) {
-            Spacer(Modifier.height(SegueSpacing.sm))
-            PagerDots(
-                count = albums.size,
-                current = { pagerState.currentPage },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+    val short = isShortWindow()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val cards = featuredCards(maxWidth, margin, short)
+        val perView = cards.perView.coerceAtMost(albums.size).coerceAtLeast(1)
+        Column {
+            HorizontalPager(
+                state = pagerState,
+                key = { albums[it].id },
+                // Without a next card, as with one download while Offline, there is none to make room for.
+                contentPadding = if (albums.size > perView) {
+                    featuredPadding(margin)
+                } else {
+                    PaddingValues(horizontal = margin)
+                },
+                pageSize = remember(perView) { CardsPerView(perView) },
+                pageSpacing = SegueSpacing.gutter,
+                beyondViewportPageCount = 1,
+            ) { page ->
+                FeaturedCard(
+                    album = albums[page],
+                    style = cards.style,
+                    onClick = { onAlbumClick(albums[page]) },
+                    onPlayClick = { onPlayClick(albums[page]) },
+                )
+            }
+            if (perView == 1 && albums.size > 1) {
+                Spacer(Modifier.height(SegueSpacing.sm))
+                PagerDots(
+                    count = albums.size,
+                    current = { pagerState.currentPage },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
         }
     }
 }
 
+/** [count] pages side by side, sharing the width. */
+private class CardsPerView(private val count: Int) : PageSize {
+    override fun Density.calculateMainAxisPageSize(availableSpace: Int, pageSpacing: Int): Int =
+        (availableSpace - pageSpacing * (count - 1)) / count
+}
+
 @Composable
-private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> Unit) {
+private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit, onPlayClick: () -> Unit) {
     val onArt = SegueTheme.colors.onArt
     val onArtMuted = SegueTheme.colors.onArtMuted
-    // In a short window, such as a phone in landscape, the card is a strip: one title line, with the
-    // play button beside the text instead of under it, so Home's first shelf shows below.
-    val short = isShortWindow()
-    val artSize = if (short) SHORT_ART_SIZE else ART_SIZE
+    val short = style == FeaturedStyle.Strip
     val artShadow = SegueTheme.colors.shadow.copy(alpha = SegueShadows.FEATURE_CAROUSEL_ART_ALPHA)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = cardHeight(short))
+            .heightIn(min = cardHeight(style))
             .clip(SegueShapes.md)
             // Black under the art in every theme: the card's text is always light (onArt).
             .background(Color.Black)
@@ -132,11 +186,11 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
         ) {
             CoverArt(
                 coverArtId = album.coverArtId,
-                displaySize = artSize,
+                displaySize = style.art,
                 shape = SegueShapes.md,
                 crossfade = false,
                 modifier = Modifier
-                    .size(artSize)
+                    .size(style.art)
                     .shadow(
                         SegueShadows.featureCarouselArt,
                         SegueShapes.md,
@@ -150,6 +204,8 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
                 // full width yet never runs under the button.
                 Modifier
                     .weight(1f)
+                    // The large art fills the card's height: the text starts at its top edge.
+                    .align(if (style == FeaturedStyle.Roomy) Alignment.Top else Alignment.CenterVertically)
                     .then(
                         if (short) {
                             Modifier.padding(end = SegueSizes.touchTarget + SegueSpacing.md)
@@ -164,7 +220,16 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
                     style = MaterialTheme.typography.labelSmall,
                     color = onArtMuted,
                 )
-                FeaturedTitle(album.name, maxLines = if (short) 1 else 2)
+                FeaturedTitle(
+                    name = album.name,
+                    large = style.titleStyle(),
+                    small = if (style == FeaturedStyle.Roomy) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                    maxLines = if (short) 1 else 2,
+                )
                 album.artist?.let {
                     Text(
                         text = it,
@@ -178,30 +243,36 @@ private fun FeaturedCard(album: Album, onClick: () -> Unit, onPlayClick: () -> U
                     text = listOfNotNull(
                         album.year?.toString(),
                         pluralStringResource(R.plurals.feature_home_track_count, album.songCount, album.songCount),
+                        album.genre.takeIf { style == FeaturedStyle.Roomy },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = onArtMuted,
+                    maxLines = if (style == FeaturedStyle.Roomy) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         val playLabel = stringResource(R.string.feature_home_play_album, album.name)
-        PlayButton(
+        // White in every theme, where PlayButton turns black in the light one: the card is always dark.
+        FilledIconButton(
             onClick = onPlayClick,
-            size = SegueSizes.touchTarget,
+            shape = SegueShapes.full,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = onArt, contentColor = Color.Black),
             modifier = Modifier
                 .align(if (short) Alignment.CenterEnd else Alignment.BottomEnd)
                 .padding(SegueSpacing.md)
+                .size(SegueSizes.touchTarget)
                 .semantics { contentDescription = playLabel },
-        )
+        ) {
+            Icon(SegueIcons.PlayFilled, contentDescription = null, modifier = Modifier.size(SegueSizes.icon))
+        }
     }
 }
 
-/** The album's name on up to [maxLines] lines, a size smaller when a word of it is wider than the line. */
+/** The album's name on up to [maxLines] lines, [small] when a word of it is wider than the line at [large]. */
 @Composable
-private fun FeaturedTitle(name: String, maxLines: Int) {
+private fun FeaturedTitle(name: String, large: TextStyle, small: TextStyle, maxLines: Int) {
     val measurer = rememberTextMeasurer()
-    val large = MaterialTheme.typography.titleLarge
-    val small = MaterialTheme.typography.titleMedium
     BoxWithConstraints {
         val width = constraints.maxWidth
         val style = remember(name, width, large, small, measurer) {
@@ -218,6 +289,10 @@ private fun FeaturedTitle(name: String, maxLines: Int) {
         )
     }
 }
+
+@Composable
+private fun FeaturedStyle.titleStyle(): TextStyle =
+    if (this == FeaturedStyle.Roomy) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
 
 @Composable
 private fun PagerDots(count: Int, current: () -> Int, modifier: Modifier = Modifier) {
@@ -242,19 +317,20 @@ private fun PagerDots(count: Int, current: () -> Int, modifier: Modifier = Modif
 internal fun featuredPadding(margin: Dp) = PaddingValues(start = margin, end = margin + SegueSpacing.gutter)
 
 /**
- * [CARD_HEIGHT], or what a two-line title needs at a larger font size; in a [short] window, what the
+ * [CARD_HEIGHT], or what a two-line title needs at a larger font size; for a [FeaturedStyle.Strip], what its
  * smaller art or one title line needs. Every card takes it whatever its own title needs, so
  * neighboring cards are the same height.
  */
 @Composable
-internal fun cardHeight(short: Boolean): Dp {
+internal fun cardHeight(style: FeaturedStyle): Dp {
+    val short = style == FeaturedStyle.Strip
     val type = MaterialTheme.typography
     val text = with(LocalDensity.current) {
-        type.labelSmall.lineHeight.toDp() + type.titleLarge.lineHeight.toDp() * (if (short) 1 else 2) +
+        type.labelSmall.lineHeight.toDp() + style.titleStyle().lineHeight.toDp() * (if (short) 1 else 2) +
             type.bodyMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
     } + SegueSpacing.xxs * 3
     return if (short) {
-        maxOf(SHORT_ART_SIZE, text) + SegueSpacing.md * 2
+        maxOf(style.art, text) + SegueSpacing.md * 2
     } else {
         maxOf(CARD_HEIGHT, text + PLAY_BUTTON_CLEARANCE + SegueSpacing.lg * 2)
     }
@@ -265,8 +341,8 @@ internal val CARD_HEIGHT = 200.dp
 
 /** The play button's inset, its size and a gap, less the text row's own padding. */
 private val PLAY_BUTTON_CLEARANCE = SegueSpacing.md + SegueSizes.touchTarget + SegueSpacing.xs - SegueSpacing.lg
-private val ART_SIZE = 120.dp
-private val SHORT_ART_SIZE = 80.dp
+private val ROOMY_MIN_WIDTH = 440.dp
+private val STRIP_MIN_WIDTH = 320.dp
 private val DOT_SIZE = 6.dp
 private const val BACKDROP_ALPHA = 0.8f
 private const val SHADE_ALPHA = 0.6f

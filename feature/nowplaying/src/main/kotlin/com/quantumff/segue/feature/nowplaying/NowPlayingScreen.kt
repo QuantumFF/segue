@@ -3,14 +3,14 @@ package com.quantumff.segue.feature.nowplaying
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,16 +77,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.NowPlayingTopBar
-import com.quantumff.segue.core.designsystem.component.nowPlayingTopBarShade
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
+import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueBaseColors
 import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
@@ -103,6 +104,7 @@ import com.quantumff.segue.feature.nowplaying.component.CompactTrackHeader
 import com.quantumff.segue.feature.nowplaying.component.NowPlayingBackground
 import com.quantumff.segue.feature.nowplaying.component.NowPlayingSeekbar
 import com.quantumff.segue.feature.nowplaying.component.PanelBar
+import com.quantumff.segue.feature.nowplaying.component.PanelHandle
 import com.quantumff.segue.feature.nowplaying.component.SleepTimerChip
 import com.quantumff.segue.feature.nowplaying.component.TrackMetadata
 import com.quantumff.segue.feature.nowplaying.component.TransportRow
@@ -190,7 +192,7 @@ fun NowPlayingScreen(
             onPlayRelated = viewModel::playRelated,
             onSongAction = { song, action -> viewModel.onSongAction(song, action, menuHost) },
             onInfo = viewModel::showInfo,
-            onAddToQueue = viewModel::addToQueue,
+            onQueue = viewModel::queue,
             onSaveQueueAsPlaylist = viewModel::saveQueueAsPlaylist,
             onClearQueue = viewModel::clearQueue,
         )
@@ -397,7 +399,8 @@ private fun NowPlayingContent(
 ) {
     Box(Modifier.fillMaxSize()) {
         NowPlayingBackground(coverArtId = coverArtId, modifier = Modifier.fillMaxSize())
-        PanelShade(shown = parts?.openPanel != null && layout.panelCoversArt, modifier = Modifier.fillMaxSize())
+        PanelShade(shown = parts != null && layout.shownPanel(parts.openPanel) != null)
+        TopShade()
         when {
             parts == null -> NothingPlaying(onCollapse = onCollapse)
 
@@ -421,35 +424,35 @@ private fun NowPlayingContent(
 }
 
 /**
- * Darkens the backdrop behind an open panel, whose small text needs more contrast than the art's title.
- * It reaches under the navigation bar, past the bounds of a layout padded clear of it, and fades in over
- * [fadeStart] before its start edge, so a pane beside the art has no hard edge.
+ * Darkens the backdrop while a panel is open, as its small text needs more contrast than the art's title.
+ * The whole window, also where the panel takes only part of it: a shade of one side ends in a seam.
  */
 @Composable
-private fun PanelShade(shown: Boolean, modifier: Modifier = Modifier, fadeStart: Dp = 0.dp) {
+private fun PanelShade(shown: Boolean) {
     val alpha by animateFloatAsState(
         targetValue = if (shown) PANEL_SHADE_ALPHA else 0f,
         animationSpec = SegueMotion.medium(),
         label = "panelShade",
     )
     val shade = SegueTheme.colors.artShade
-    val navigationBar = WindowInsets.navigationBars
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(shade, alpha = alpha) })
+}
+
+/**
+ * Shades the status bar and top bar, so the source line reads over bright art. It fades out over half
+ * the window, too slowly to show where it ends.
+ */
+@Composable
+private fun TopShade() {
+    val shade = SegueTheme.colors.artShade.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE)
+    val statusBar = WindowInsets.statusBars
     Box(
-        modifier.drawBehind {
-            if (size.width == 0f) return@drawBehind
-            val mirrored = layoutDirection == LayoutDirection.Rtl
-            val end = with(navigationBar) {
-                if (mirrored) getLeft(this@drawBehind, layoutDirection) else getRight(this@drawBehind, layoutDirection)
-            }
-            val height = size.height + navigationBar.getBottom(this)
-            scale(scaleX = if (mirrored) -1f else 1f, scaleY = 1f) {
-                drawRect(shade, size = Size(size.width + end, height), alpha = alpha)
-                val fade = fadeStart.toPx()
-                if (fade > 0f) {
-                    val brush = Brush.horizontalGradient(*fadeOutStops(shade, from = 0f), startX = 0f, endX = -fade)
-                    drawRect(brush, topLeft = Offset(-fade, 0f), size = Size(fade, height), alpha = alpha)
-                }
-            }
+        Modifier.fillMaxSize().drawWithCache {
+            val end = size.height * TOP_SHADE_END
+            // Full behind the overline; the white name under it needs less.
+            val hold = statusBar.getTop(this) + SegueSizes.topBar.toPx() / 2
+            val brush = Brush.verticalGradient(*fadeOutStops(shade, from = (hold / end).coerceAtMost(1f)), endY = end)
+            onDrawBehind { drawRect(brush, size = Size(size.width, end)) }
         },
     )
 }
@@ -491,7 +494,7 @@ private class PanelContent(
 ) {
     private val relatedActions = RelatedActions(
         onPlay = actions.onPlayRelated,
-        onAddToQueue = actions.onAddToQueue,
+        onQueue = actions.onQueue,
         onSongAction = actions.onSongAction,
         onRetry = actions.onRetryRelated,
     )
@@ -542,12 +545,13 @@ private fun OnArtContent(content: @Composable () -> Unit) {
             surfaceContainer = containers.surfaceContainer,
             surfaceContainerHigh = containers.surfaceContainerHigh,
             surfaceContainerHighest = containers.surfaceContainerHighest,
-            // Tonal buttons (Play all, Retry): a light veil instead of the accent tint.
+            // Tonal buttons (Retry): a light veil instead of the accent tint.
             secondaryContainer = colors.onArt.copy(alpha = TONAL_ON_ART_ALPHA),
             onSecondaryContainer = colors.onArt,
             // The current queue row's title and progress line keep the accent's hue, lightened to hold
-            // contrast on every backdrop.
+            // contrast on every backdrop, which makes a button filled with it take dark content.
             primary = MaterialTheme.colorScheme.primary.readableOnArt(),
+            onPrimary = Color.Black,
             primaryContainer = colors.onArt.copy(alpha = TONAL_ON_ART_ALPHA),
             onPrimaryContainer = colors.onArt,
             outline = colors.onArt.copy(alpha = OUTLINE_ON_ART_ALPHA),
@@ -605,19 +609,7 @@ private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: Play
         parts.ArtOrPanel(
             panelDrag = panelDrag,
             panelHeader = {
-                // In a short window the queue takes its room: its first row is the current track anyway,
-                // and the Queue button, a drag down and back all return to the art.
-                AnimatedVisibility(
-                    visible = !compact || parts.openPanel != NowPlayingPanel.Queue,
-                    enter = fadeIn(SegueMotion.medium()) + expandVertically(SegueMotion.medium()),
-                    exit = fadeOut(SegueMotion.medium()) + shrinkVertically(SegueMotion.medium()),
-                ) {
-                    CompactTrackHeader(
-                        track = parts.track,
-                        onClick = { parts.onOpenPanelChange(null) },
-                        compact = compact,
-                    )
-                }
+                PanelHeader(parts, compact)
             },
             modifier = Modifier
                 .weight(1f)
@@ -634,6 +626,29 @@ private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: Play
         }
         parts.Controls(gaps, compact, CONTENT_WIDTH)
         parts.BottomRow(CONTENT_WIDTH)
+    }
+}
+
+/**
+ * What stands over the open panel and leads back to the art: the current track, or a drag handle over the
+ * queue, whose own rows show that track. It stays as it was while the panel closes.
+ */
+@Composable
+private fun PanelHeader(parts: NowPlayingParts, compact: Boolean) {
+    var shown by remember { mutableStateOf(parts.openPanel) }
+    if (parts.openPanel != null) shown = parts.openPanel
+    val onClick = { parts.onOpenPanelChange(null) }
+    AnimatedContent(
+        targetState = shown == NowPlayingPanel.Queue,
+        transitionSpec = {
+            fadeIn(SegueMotion.medium()) togetherWith fadeOut(SegueMotion.medium()) using
+                SizeTransform(clip = false) { _, _ -> SegueMotion.medium() }
+        },
+        label = "panelHeader",
+        // The handle's target reaches over the queue's own header.
+        modifier = Modifier.zIndex(1f),
+    ) { isQueue ->
+        if (isQueue) PanelHandle(onClick) else CompactTrackHeader(parts.track, onClick, compact = compact)
     }
 }
 
@@ -773,15 +788,6 @@ private fun PhoneLandscapeLayout(parts: NowPlayingParts) {
         val animatedPanelWidth by animateDpAsState(panelWidth, panelSpec, label = "panelWidth")
         // The art gives up to the growing panel only the width the open layout takes from it.
         val artSide = min(closed.art, open.art + open.panel - animatedPanelWidth).coerceAtLeast(open.art)
-        PanelShade(
-            shown = parts.openPanel != null,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(animatedPanelWidth)
-                .fillMaxHeight(),
-            fadeStart = PANE_SHADE_FADE,
-        )
-        TopShade(statusBar)
         Row(Modifier.fillMaxSize()) {
             parts.Art(
                 Modifier
@@ -799,7 +805,6 @@ private fun PhoneLandscapeLayout(parts: NowPlayingParts) {
                     Modifier
                         .widthIn(max = CONTENT_WIDTH)
                         .align(Alignment.CenterHorizontally),
-                    shaded = false,
                 )
                 parts.MetadataControlsAndBottomRow(Modifier.weight(1f).fillMaxWidth())
             }
@@ -823,17 +828,6 @@ private fun PhoneLandscapeLayout(parts: NowPlayingParts) {
             }
         }
     }
-}
-
-/** The top bar's shade across the whole window, where the bar itself spans only a column of it. */
-@Composable
-private fun TopShade(statusBar: Dp) {
-    Spacer(
-        Modifier
-            .fillMaxWidth()
-            .height(statusBar + SegueSizes.topBar)
-            .nowPlayingTopBarShade(),
-    )
 }
 
 /** The phone landscape panel area: the open panel, which crossfades in and out. */
@@ -875,24 +869,13 @@ private fun TwoPaneLayout(parts: NowPlayingParts) {
     SyncPager(pagerState, tabs, parts.openPanel) { settled -> if (settled != shown) parts.onOpenPanelChange(settled) }
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            Spacer(Modifier.weight(ART_PANE_WEIGHT))
-            PanelShade(
-                shown = true,
-                modifier = Modifier
-                    .weight(1f - ART_PANE_WEIGHT)
-                    .fillMaxHeight(),
-                fadeStart = PANE_SHADE_FADE,
-            )
-        }
-        TopShade(statusBar)
         Row(
             Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
         ) {
             Column(Modifier.weight(ART_PANE_WEIGHT)) {
-                parts.TopBar(shaded = false)
+                parts.TopBar()
                 ArtPane(
                     parts,
                     Modifier
@@ -1071,7 +1054,7 @@ private fun NowPlayingParts.BottomRow(maxWidth: Dp) {
 }
 
 @Composable
-private fun NowPlayingParts.TopBar(modifier: Modifier = Modifier, shaded: Boolean = true) {
+private fun NowPlayingParts.TopBar(modifier: Modifier = Modifier) {
     val source = state.source
     NowPlayingTopBar(
         sourceLabel = stringResource(source.overline),
@@ -1082,7 +1065,6 @@ private fun NowPlayingParts.TopBar(modifier: Modifier = Modifier, shaded: Boolea
         sourceClickLabel = source.name?.let { stringResource(R.string.feature_nowplaying_open_source, it) },
         modifier = modifier,
         moreBadge = state.moreBadge,
-        shaded = shaded,
         status = state.sleepTimer?.let { timer -> { SleepTimerChip(timer, onClick = onSleepTimerClick) } },
     )
 }
@@ -1147,10 +1129,10 @@ private const val ART_PANE_WEIGHT = 0.45f
 
 /** How much a panel fades when pulled down its whole height. */
 private const val PANEL_DRAG_FADE = 0.5f
-private const val PANEL_SHADE_ALPHA = 0.45f
+private const val PANEL_SHADE_ALPHA = 0.35f
 
-/** How far a side pane's shade reaches over the art's side as it fades. */
-private val PANE_SHADE_FADE = 96.dp
+/** Where the top shade has faded out, as a share of the window's height. */
+private const val TOP_SHADE_END = 0.5f
 private const val MIN_ON_ART_LUMINANCE = 0.4f
 private const val LIGHTEN_STEP = 0.1f
 private const val TONAL_ON_ART_ALPHA = 0.16f

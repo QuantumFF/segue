@@ -11,11 +11,10 @@
         <item quantity="other">%d albums</item>
     </plurals>
     <plurals name="feature_artist_tracks">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
     <string name="feature_artist_top_songs">Top songs</string>
-    <string name="feature_artist_show_less">Show less</string>
     <string name="feature_artist_section_albums">Albums</string>
     <string name="feature_artist_section_eps_and_singles">EPs &amp; Singles</string>
     <string name="feature_artist_section_compilations">Compilations</string>
@@ -28,4 +27,16 @@
     <string name="feature_artist_error_message">Check your connection and try again</string>
     <string name="feature_artist_not_found_title">Artist not found</string>
     <string name="feature_artist_not_found_message">They may have been removed from the server</string>
+    <string name="feature_artist_top_songs_error_title">Couldn\'t load the top songs</string>
+    <string name="feature_artist_top_songs_error_message">Check the server, then try again.</string>
+    <string name="feature_artist_top_songs_empty_title">No top songs</string>
+    <string name="feature_artist_top_songs_empty_message">The server has none for this artist</string>
+    <string name="feature_artist_top_songs_offline_title">You\'re offline</string>
+    <string name="feature_artist_top_songs_offline_message">Top songs come from the server. Connect to see them.</string>
+    <string name="feature_artist_albums_error_title">Couldn\'t load the albums</string>
+    <string name="feature_artist_albums_error_message">Check the server, then try again.</string>
+    <string name="feature_artist_albums_empty_title">No albums</string>
+    <string name="feature_artist_albums_empty_message">This artist has no albums on the server</string>
+    <string name="feature_artist_albums_offline_empty_title">You\'re offline</string>
+    <string name="feature_artist_albums_offline_empty_message">Only downloaded albums show offline. Download an album while online to listen to it here.</string>
 </resources>

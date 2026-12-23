@@ -1,5 +1,6 @@
 package com.quantumff.segue.feature.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -129,7 +129,7 @@ fun HomeScreen(
 }
 
 /**
- * Home (DESIGN.md §4.1): feature carousel, then album sections, playlists and genre tiles. The
+ * Home (DESIGN.md §4.1): feature carousel (after the first section in a short window), then album sections, playlists and genre tiles. The
  * offline chip retries through [onRefresh], or in Offline mode opens the setting through
  * [onOfflineModeSettingClick]. Each of [reselections] (Home tapped again) scrolls it to the top.
  */
@@ -179,8 +179,10 @@ fun HomeScreen(
         listState.scrollToTop(reduceMotion)
         titleFocus.request()
     }
+    val short = isShortWindow()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val margin = screenMargin(maxWidth)
+        val featured = featuredCards(maxWidth, margin, short)
         val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
         PullToRefreshBox(
             isRefreshing = uiState.showsRefreshIndicator,
@@ -225,7 +227,7 @@ fun HomeScreen(
                 }
                 when (val screen = uiState.screenState) {
                     ScreenState.Loading -> item(key = "skeleton", contentType = "skeleton") {
-                        HomeSkeleton(margin)
+                        HomeSkeleton(margin, featured)
                     }
 
                     is ScreenState.Error -> item(key = "error", contentType = "error") {
@@ -237,6 +239,7 @@ fun HomeScreen(
                     ScreenState.Content -> homeSections(
                         uiState,
                         margin,
+                        short,
                         sections,
                         onPlayAlbum,
                         onPlaylistClick,
@@ -272,47 +275,40 @@ private class AlbumSectionCallbacks(
 private fun LazyListScope.homeSections(
     uiState: HomeUiState,
     margin: Dp,
+    short: Boolean,
     callbacks: AlbumSectionCallbacks,
     onPlayAlbum: (Album) -> Unit,
     onPlaylistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
     onRefreshExplore: () -> Unit,
 ) {
-    if (uiState.featured.isNotEmpty()) {
-        item(key = "featured", contentType = "featured") {
-            FeaturedCarousel(
-                albums = uiState.featured,
-                onAlbumClick = callbacks.onAlbumClick,
-                onPlayClick = onPlayAlbum,
-                margin = margin,
-                modifier = Modifier.padding(top = SegueSpacing.sm),
-            )
+    val featured = {
+        if (uiState.featured.isNotEmpty()) {
+            item(key = "featured", contentType = "featured") {
+                FeaturedCarousel(
+                    albums = uiState.featured,
+                    onAlbumClick = callbacks.onAlbumClick,
+                    onPlayClick = onPlayAlbum,
+                    margin = margin,
+                    modifier = Modifier.padding(top = if (short) SegueSpacing.sectionGap else SegueSpacing.sm),
+                )
+            }
         }
     }
-    albumSection(
-        "recent",
-        R.string.feature_home_recently_played,
-        uiState.recentlyPlayed,
-        AlbumListType.Recent,
-        margin,
-        callbacks,
-    )
-    albumSection(
-        "newest",
-        R.string.feature_home_recently_added,
-        uiState.recentlyAdded,
-        AlbumListType.Newest,
-        margin,
-        callbacks,
-    )
-    albumSection(
-        "frequent",
-        R.string.feature_home_most_played,
-        uiState.mostPlayed,
-        AlbumListType.Frequent,
-        margin,
-        callbacks,
-    )
+    // A short window has room for one of them on arrival, and whole cards say more than the feature card does.
+    if (!short) featured()
+    val lists = listOf(
+        AlbumSection("recent", R.string.feature_home_recently_played, uiState.recentlyPlayed, AlbumListType.Recent),
+        AlbumSection("newest", R.string.feature_home_recently_added, uiState.recentlyAdded, AlbumListType.Newest),
+        AlbumSection("frequent", R.string.feature_home_most_played, uiState.mostPlayed, AlbumListType.Frequent),
+    ).filter { it.albums.isNotEmpty() }
+    lists.forEachIndexed { index, list ->
+        // With no feature card above it, there is nothing to stand apart from.
+        val opens = index == 0 && (short || uiState.featured.isEmpty())
+        albumSection(list, margin, callbacks, topGap = if (opens) SegueSpacing.none else SegueSpacing.sectionGap)
+        if (short && index == 0) featured()
+    }
+    if (short && lists.isEmpty()) featured()
     if (uiState.explore.isNotEmpty()) {
         item(key = "explore", contentType = "albumSection") {
             Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
@@ -331,10 +327,7 @@ private fun LazyListScope.homeSections(
         }
     }
     albumSection(
-        "favorites",
-        R.string.feature_home_favorites,
-        uiState.favorites,
-        AlbumListType.Starred,
+        AlbumSection("favorites", R.string.feature_home_favorites, uiState.favorites, AlbumListType.Starred),
         margin,
         callbacks,
     )
@@ -351,23 +344,29 @@ private fun LazyListScope.homeSections(
     item(key = "bottomGap", contentType = "spacer") { Spacer(Modifier.height(SegueSpacing.sectionGap)) }
 }
 
+/** One of Home's album lists: its header's [title], its [albums], and the [type] its "See all" opens. */
+private class AlbumSection(
+    val key: String,
+    @param:StringRes val title: Int,
+    val albums: ImmutableList<Album>,
+    val type: AlbumListType,
+)
+
 private fun LazyListScope.albumSection(
-    key: String,
-    title: Int,
-    albums: ImmutableList<Album>,
-    type: AlbumListType,
+    section: AlbumSection,
     margin: Dp,
     callbacks: AlbumSectionCallbacks,
+    topGap: Dp = SegueSpacing.sectionGap,
 ) {
-    if (albums.isEmpty()) return
-    item(key = key, contentType = "albumSection") {
-        Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
+    if (section.albums.isEmpty()) return
+    item(key = section.key, contentType = "albumSection") {
+        Column(Modifier.padding(top = topGap)) {
             SectionHeader(
-                title = stringResource(title),
-                onSeeAllClick = { callbacks.onSeeAllClick(type) },
+                title = stringResource(section.title),
+                onSeeAllClick = { callbacks.onSeeAllClick(section.type) },
                 horizontalPadding = margin,
             )
-            AlbumRow(albums, type, margin, callbacks)
+            AlbumRow(section.albums, section.type, margin, callbacks)
         }
     }
 }
@@ -375,10 +374,11 @@ private fun LazyListScope.albumSection(
 /** A section's cards, ending in "See all" for [type]'s full list. */
 @Composable
 private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: Dp, callbacks: AlbumSectionCallbacks) {
+    val cardWidth = cardWidth()
     HorizontalCarousel(
         items = albums,
         key = { it.id },
-        itemWidth = SegueSizes.albumCard,
+        itemWidth = cardWidth,
         onSeeAllClick = { callbacks.onSeeAllClick(type) }.takeIf { albums.isCutShort },
         contentType = "albumCard",
         horizontalPadding = margin,
@@ -387,11 +387,15 @@ private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: 
             state = remember(album) { album.toCardState() },
             onClick = { callbacks.onAlbumClick(album) },
             onLongClick = { callbacks.onAlbumLongClick(album) },
-            artDisplaySize = SegueSizes.albumCard,
-            modifier = Modifier.width(SegueSizes.albumCard),
+            artDisplaySize = cardWidth,
+            modifier = Modifier.width(cardWidth),
         )
     }
 }
+
+/** A section's cards: small in a short window, so that a header and its cards show whole on arrival. */
+@Composable
+private fun cardWidth(): Dp = if (isShortWindow()) SegueSizes.albumCardSmall else SegueSizes.albumCard
 
 /**
  * Whether a section leaves items out, so a trailing "See all" tile leads somewhere new. A short row, such
@@ -406,6 +410,7 @@ private fun PlaylistSection(
     onPlaylistClick: (String) -> Unit,
     onSeeAllClick: () -> Unit,
 ) {
+    val cardWidth = cardWidth()
     Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
         SectionHeader(
             title = stringResource(R.string.feature_home_playlists),
@@ -415,7 +420,7 @@ private fun PlaylistSection(
         HorizontalCarousel(
             items = playlists,
             key = { it.id },
-            itemWidth = SegueSizes.albumCard,
+            itemWidth = cardWidth,
             onSeeAllClick = onSeeAllClick.takeIf { playlists.isCutShort },
             contentType = "playlistCard",
             horizontalPadding = margin,
@@ -425,8 +430,8 @@ private fun PlaylistSection(
             AlbumCard(
                 state = playlist.toCardState(subtitle),
                 onClick = { onPlaylistClick(playlist.id) },
-                artDisplaySize = SegueSizes.albumCard,
-                modifier = Modifier.width(SegueSizes.albumCard),
+                artDisplaySize = cardWidth,
+                modifier = Modifier.width(cardWidth),
             )
         }
     }
@@ -480,17 +485,22 @@ private fun HomeEmptyState(onRefresh: () -> Unit) {
  * shown only once loading has taken longer than 150ms (DESIGN.md §5.8).
  */
 @Composable
-private fun HomeSkeleton(margin: Dp) {
+private fun HomeSkeleton(margin: Dp, featured: FeaturedCards) {
     if (!rememberDelayedVisibility()) return
     SkeletonPulse {
         Column(Modifier.padding(top = SegueSpacing.sm)) {
-            SkeletonBlock(
-                Modifier
+            val short = featured.style == FeaturedStyle.Strip
+            if (short) CarouselSkeleton(margin, topGap = SegueSpacing.none)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
+                modifier = Modifier
                     .padding(featuredPadding(margin))
-                    .fillMaxWidth()
-                    .height(cardHeight(isShortWindow())),
-                shape = SegueShapes.md,
-            )
+                    .padding(top = if (short) SegueSpacing.sectionGap else SegueSpacing.none),
+            ) {
+                repeat(featured.perView) {
+                    SkeletonBlock(Modifier.weight(1f).height(cardHeight(featured.style)), shape = SegueShapes.md)
+                }
+            }
             repeat(SKELETON_SECTIONS) { CarouselSkeleton(margin) }
         }
     }
@@ -498,8 +508,8 @@ private fun HomeSkeleton(margin: Dp) {
 
 /** A carousel section's skeleton: its header's title, then a row of album cards. */
 @Composable
-private fun CarouselSkeleton(margin: Dp) {
-    Column(Modifier.padding(top = SegueSpacing.sectionGap)) {
+private fun CarouselSkeleton(margin: Dp, topGap: Dp = SegueSpacing.sectionGap) {
+    Column(Modifier.padding(top = topGap)) {
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
@@ -518,7 +528,7 @@ private fun CarouselSkeleton(margin: Dp) {
                 .horizontalScroll(rememberScrollState(), enabled = false)
                 .padding(horizontal = margin),
         ) {
-            repeat(SKELETON_CARDS) { AlbumCardSkeleton(width = SegueSizes.albumCard) }
+            repeat(SKELETON_CARDS) { AlbumCardSkeleton(width = cardWidth()) }
         }
     }
 }

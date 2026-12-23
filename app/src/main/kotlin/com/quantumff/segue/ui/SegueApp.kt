@@ -663,7 +663,10 @@ private fun ShellMiniPlayer(player: ShellPlayer, height: Dp, modifier: Modifier 
 private fun ShellContinueBar(player: ShellPlayer, modifier: Modifier = Modifier) {
     val offer = player.state.remoteOffer ?: return
     ContinueFromDeviceBar(
-        state = ContinueFromDeviceState(deviceName = offer.deviceName, detail = offer.currentTitle.orEmpty()),
+        state = ContinueFromDeviceState(
+            deviceName = offer.deviceName,
+            detail = listOfNotNull(offer.currentTitle, offer.currentArtist).joinToString(" · "),
+        ),
         onContinueClick = player.actions.onContinueRemote,
         onDismissClick = player.actions.onDismissRemote,
         modifier = modifier,

@@ -453,6 +453,28 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun aPlaylistResultsMenuQueuesThatPlaylist() = runTest(mainDispatcherRule.testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onPlaylistAction(TestData.playlist("p1"), MediaAction.AddToQueue, MediaActionHost())
+        advanceUntilIdle()
+
+        assertThat(play.plays.map { it.target to it.placement })
+            .containsExactly(PlayTarget.Playlist("p1") to QueuePlacement.End)
+    }
+
+    @Test
+    fun downloadedResultsAreKnownToTheirMenus() = runTest(mainDispatcherRule.testDispatcher) {
+        downloads.overview.value = DownloadOverview(
+            pins = persistentListOf(PinnedDownload(PinKind.Playlist, "p2", "p2", null, 1, 1, 0, 0, 1f, 1)),
+        )
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.pinned[PinKind.Playlist]).containsExactly("p2")
+    }
+
+    @Test
     fun aFailedFavoriteFromAnAlbumOrArtistMenuShowsAMessage() = runTest(mainDispatcherRule.testDispatcher) {
         starRating.error = RemoteException.NotSignedIn()
         val viewModel = viewModel()

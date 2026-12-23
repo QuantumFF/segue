@@ -2,12 +2,14 @@ package com.quantumff.segue.feature.artist
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToKeyAction
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -167,6 +170,32 @@ class ArtistPageBehaviorTest {
     }
 
     @Test
+    fun `the Top songs and album headers open the full lists`() {
+        val opened = mutableListOf<Any>()
+        show(PreviewArtistState, onTopSongsClick = { opened += "songs of $it" }, onAlbumsClick = { opened += it })
+
+        listOf("Top songs", "Albums", "Appears on").forEach { header ->
+            compose.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToNode(hasText(header))
+            compose.onNode(hasText(header) and hasClickAction()).performClick()
+        }
+
+        assertThat(opened)
+            .containsExactly("songs of ar-1", ArtistAlbumGroup.Albums, ArtistAlbumGroup.AppearsOn)
+            .inOrder()
+    }
+
+    @Test
+    fun `a top song names its album, and its artist only when it is another one or to a screen reader`() {
+        val own = PreviewArtistState.topSongs.first()
+        val guest = own.copy(id = "guest", title = "Guest spot", artist = "Massive Attack")
+        show(PreviewArtistState.copy(topSongs = persistentListOf(own, guest)))
+
+        compose.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToNode(hasText("Guest spot"))
+        compose.onNodeWithText("Creep").assert(hasText("OK Computer")).assert(hasContentDescription("Radiohead"))
+        compose.onNodeWithText("Guest spot").assert(hasText("Massive Attack · OK Computer"))
+    }
+
+    @Test
     fun `the page's snackbars keep their usual place`() {
         compose.mainClock.autoAdvance = false
         show(PreviewArtistState.copy(message = MediaActionFailure.FavoriteFailed))
@@ -186,7 +215,12 @@ class ArtistPageBehaviorTest {
     }
 
     /** The page as the app shell shows it, which lifts its own snackbars by [shellLift]. */
-    private fun show(state: ArtistUiState.Success, shellLift: ShellSnackbarLift = ShellSnackbarLift()) {
+    private fun show(
+        state: ArtistUiState.Success,
+        shellLift: ShellSnackbarLift = ShellSnackbarLift(),
+        onTopSongsClick: (String) -> Unit = {},
+        onAlbumsClick: (ArtistAlbumGroup) -> Unit = {},
+    ) {
         compose.setContent {
             SegueTheme(systemDark = true) {
                 CompositionLocalProvider(LocalShellSnackbarLift provides shellLift) {
@@ -203,6 +237,8 @@ class ArtistPageBehaviorTest {
                         onToggleStar = {},
                         onRetry = {},
                         onMessageDismiss = {},
+                        onTopSongsClick = onTopSongsClick,
+                        onAlbumsClick = { _, group -> onAlbumsClick(group) },
                         onPlayAlbums = { order, placement -> albumPlays += order to placement },
                     )
                 }

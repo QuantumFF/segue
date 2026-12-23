@@ -21,6 +21,7 @@ import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.OfflineLibrary
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
+import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.SearchResult
 import com.quantumff.segue.core.model.Song
@@ -28,8 +29,13 @@ import com.quantumff.segue.core.model.currentSong
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -87,6 +93,8 @@ data class SearchUiState(
     val message: MediaActionFailure? = null,
     /** The song that is playing, whose result rows are marked; null when nothing is current. */
     val currentSong: CurrentSong? = null,
+    /** The IDs of what is downloaded or on its way, by kind, whose ⋮ menu offers "Remove download". */
+    val pinned: ImmutableMap<PinKind, ImmutableSet<String>> = persistentMapOf(),
 ) {
     /** The songs of the results, with favorites toggled here applied. Play intents index into this. */
     val songs: ImmutableList<Song>
@@ -150,13 +158,17 @@ class SearchViewModel @Inject constructor(
 
     private val currentSong: Flow<CurrentSong?> = player.state.map { it.currentSong }.distinctUntilChanged()
 
+    private val pinned = offlineView.pinStatuses
+        .map { pins -> PinKind.entries.associateWith { pins[it].keys.toImmutableSet() }.toImmutableMap() }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<SearchUiState> = combine(
         filter,
         combine(results, starOverrides, ::applyOverrides),
         preferences.recentSearches,
         libraryRepository.genres,
-        combine(message, currentSong, ::Pair),
-    ) { filter, results, recents, genres, (message, currentSong) ->
+        combine(message, currentSong, pinned, ::Triple),
+    ) { filter, results, recents, genres, (message, currentSong, pinned) ->
         SearchUiState(
             filter = filter,
             results = results,
@@ -164,6 +176,7 @@ class SearchViewModel @Inject constructor(
             genres = genres,
             message = message,
             currentSong = currentSong,
+            pinned = pinned,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SearchUiState())
 
@@ -221,6 +234,11 @@ class SearchViewModel @Inject constructor(
     /** An artist result's ⋮ menu ([MediaActionHandler]). */
     fun onArtistAction(artist: Artist, action: MediaAction, host: MediaActionHost) {
         viewModelScope.launch { mediaActions.artist(artist, action, host)?.let { message.value = it } }
+    }
+
+    /** A playlist result's ⋮ menu ([MediaActionHandler]). */
+    fun onPlaylistAction(playlist: Playlist, action: MediaAction, host: MediaActionHost) {
+        viewModelScope.launch { mediaActions.playlist(playlist, action, host)?.let { message.value = it } }
     }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */

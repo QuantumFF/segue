@@ -24,8 +24,11 @@ import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.feature.album.navigation.albumScreen
 import com.quantumff.segue.feature.album.navigation.navigateToAlbum
+import com.quantumff.segue.feature.artist.navigation.artistListScreens
 import com.quantumff.segue.feature.artist.navigation.artistScreen
 import com.quantumff.segue.feature.artist.navigation.navigateToArtist
+import com.quantumff.segue.feature.artist.navigation.navigateToArtistAlbums
+import com.quantumff.segue.feature.artist.navigation.navigateToArtistSongs
 import com.quantumff.segue.feature.downloads.DownloadsTab
 import com.quantumff.segue.feature.downloads.navigation.downloadsScreen
 import com.quantumff.segue.feature.downloads.navigation.navigateToDownloads
@@ -167,6 +170,15 @@ fun SegueNavHost(
             onOfflineModeSettingClick = onOfflineModeSettingClick,
         )
         artistScreen(
+            onBackClick = onBackClick,
+            onAlbumClick = onAlbumClick,
+            onArtistClick = onArtistClick,
+            onTopSongsClick = { id -> appState.navigate { navigateToArtistSongs(id) } },
+            onAlbumsClick = { id, group -> appState.navigate { navigateToArtistAlbums(id, group) } },
+            onAddToPlaylist = onAddToPlaylist,
+            onOfflineModeSettingClick = onOfflineModeSettingClick,
+        )
+        artistListScreens(
             onBackClick = onBackClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,

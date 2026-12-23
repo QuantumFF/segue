@@ -35,6 +35,10 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 /**
  * A 64-tall list row with 48 art: albums in list view, artists (circular art), playlists
  * (DESIGN.md §4.2). It grows with large text. The row is the touch target; a row that isn't [enabled] is dimmed and ignores taps.
+ *
+ * @param compact 56 tall with 40 art, as a [TrackRow], for a list that mixes the two. Where songs show as
+ * a table, it lines up with [TrackTableRow] instead.
+ * @param isFavorite a small heart on the art, as on a card.
  */
 @Composable
 fun MediaRow(
@@ -51,15 +55,24 @@ fun MediaRow(
     selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
+    compact: Boolean = false,
+    isFavorite: Boolean = false,
 ) {
+    val artSize = if (compact) SegueSizes.trackRowArt else SegueSizes.mediaRowArt
+    val besideTable = compact && showsTrackTable()
+    val end = when {
+        onMoreClick == null -> SegueSpacing.lg
+        besideTable -> SegueSpacing.xs + SegueSpacing.xxs
+        else -> SegueSpacing.xs
+    }
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else SegueAlpha.DISABLED)
             .fillMaxWidth()
-            .heightIn(min = SegueSizes.mediaRow)
+            .heightIn(min = if (compact) SegueSizes.trackRow else SegueSizes.mediaRow)
             .selectableRow(selection)
             .rowClickable(enabled = enabled, onClick, onLongClick, onLongClickLabel)
-            .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs)
+            .padding(start = SegueSpacing.lg, end = end)
             // Only shows once large text fills the row.
             .padding(vertical = SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -67,14 +80,15 @@ fun MediaRow(
         Box {
             CoverArt(
                 coverArtId = coverArtId,
-                displaySize = SegueSizes.mediaRowArt,
+                displaySize = artSize,
                 shape = artShape,
                 placeholderIcon = placeholderIcon,
-                modifier = Modifier.size(SegueSizes.mediaRowArt),
+                modifier = Modifier.size(artSize),
             )
             SelectionArtOverlay(selection, artShape, Modifier.matchParentSize())
+            if (isFavorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(SegueSpacing.xxs), small = true)
         }
-        Spacer(Modifier.width(SegueSpacing.md))
+        Spacer(Modifier.width(if (besideTable) SegueSpacing.lg else SegueSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -122,6 +136,7 @@ private fun MediaRowPreview() {
                 onClick = {},
                 onMoreClick = {},
                 download = DownloadBadgeState.Done,
+                isFavorite = true,
             )
             MediaRow(
                 title = PreviewData.album.title,

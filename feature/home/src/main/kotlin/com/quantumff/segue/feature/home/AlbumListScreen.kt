@@ -186,7 +186,7 @@ private fun AlbumGrid(albums: ImmutableList<Album>, onAlbumClick: (Album) -> Uni
             bottom = bottom + SegueSpacing.lg,
         ),
         horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-        verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(albums, key = { it.id }, contentType = { "albumCard" }) { album ->
@@ -195,6 +195,7 @@ private fun AlbumGrid(albums: ImmutableList<Album>, onAlbumClick: (Album) -> Uni
                 onClick = { onAlbumClick(album) },
                 onLongClick = { onAlbumLongClick(album) },
                 artDisplaySize = SegueSizes.albumGridCell,
+                titleLines = 2,
             )
         }
     }
@@ -208,7 +209,7 @@ private fun AlbumGridSkeleton() {
             columns = AlbumGridCells,
             contentPadding = PaddingValues(SegueSpacing.lg),
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(SegueSpacing.md),
             userScrollEnabled = false,
         ) {
             items(SKELETON_COUNT, contentType = { "skeleton" }) { AlbumCardSkeleton(width = SegueSizes.albumGridCell) }

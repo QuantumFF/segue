@@ -16,6 +16,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -76,9 +79,17 @@ class QueueViewModel @Inject constructor(
         state.toUiState(local)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), QueueUiState())
 
-    /** When the queue ends, as epoch millis; null while paused or repeating. */
+    /** When the queue ends, as epoch millis; null while repeating. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val endsAtMillis: StateFlow<Long?> = player.tickingState
-        .map { it.queueEndsAt(System.currentTimeMillis()) }
+        .transformLatest { state ->
+            emit(state.queueEndsAt(System.currentTimeMillis()))
+            // Playing, each position sample brings the next one. Paused, only the clock moves the end.
+            while (!state.isPlaying && state.queue.isNotEmpty()) {
+                delay(PAUSED_END_REFRESH_MS)
+                emit(state.queueEndsAt(System.currentTimeMillis()))
+            }
+        }
         .distinctUntilChanged(::isSameEnd)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
@@ -194,6 +205,9 @@ class QueueViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+
+        /** How late the shown minute may turn while paused. */
+        const val PAUSED_END_REFRESH_MS = 10_000L
         val UPLOADED = SnackbarText.of(R.string.feature_queue_uploaded)
         val UPLOAD_FAILED = SnackbarText.of(R.string.feature_queue_upload_failed)
         val NOTHING_TO_DOWNLOAD = SnackbarText.of(R.string.feature_queue_nothing_to_download)

@@ -3,7 +3,9 @@ package com.quantumff.segue.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,7 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,13 +44,13 @@ import com.quantumff.segue.core.designsystem.theme.tabularNumbers
 data class ContinueFromDeviceState(
     /** The other client's name, e.g. "Feishin". */
     val deviceName: String,
-    /** "Nude · 2:31 · 5 min ago", already formatted. */
+    /** What would resume: "Nude · Radiohead", with "2:31 · 5 min ago" where there is room. Already formatted. */
     val detail: String,
 )
 
 /**
  * "Continue from <device>" card for the top of the queue: radius `lg`,
- * `surfaceContainerHighest`, 16 padding, a `monitor-smartphone` icon, then Continue / Dismiss.
+ * `surfaceContainerHighest`, 16 padding, a `monitor-smartphone` icon, then Dismiss / Continue.
  */
 @Composable
 fun ContinueFromDeviceBanner(
@@ -87,14 +90,13 @@ fun ContinueFromDeviceBanner(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm, Alignment.End),
         ) {
-            TextButton(onClick = onDismissClick) { Text(stringResource(R.string.ds_dismiss)) }
-            FilledTonalButton(onClick = onContinueClick) { Text(stringResource(R.string.ds_continue)) }
+            ContinueActions(onContinueClick, onDismissClick)
         }
     }
 }
 
 /**
- * The compact one-line version that docks above the mini player on app start, or replaces it
+ * The compact version, two lines beside its buttons, that docks above the mini player on app start, or replaces it
  * while the local queue is empty. With large text the buttons go under the message, which wraps.
  */
 @Composable
@@ -117,14 +119,24 @@ fun ContinueFromDeviceBar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             DeviceIcon()
             Spacer(Modifier.width(SegueSpacing.md))
-            Text(
-                text = continueFromText(state.deviceName),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (largeText) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = continueFromText(state.deviceName),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (largeText) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (state.detail.isNotEmpty()) {
+                    Text(
+                        text = state.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (!largeText) ContinueActions(onContinueClick, onDismissClick)
         }
         if (largeText) {
@@ -133,10 +145,19 @@ fun ContinueFromDeviceBar(
     }
 }
 
+/** Continue is the one to press; Dismiss stays quiet. Their padding is tight, to leave the text its line. */
 @Composable
-private fun ContinueActions(onContinueClick: () -> Unit, onDismissClick: () -> Unit) {
-    TextButton(onClick = onDismissClick) { Text(stringResource(R.string.ds_dismiss)) }
-    FilledTonalButton(onClick = onContinueClick) { Text(stringResource(R.string.ds_continue)) }
+private fun RowScope.ContinueActions(onContinueClick: () -> Unit, onDismissClick: () -> Unit) {
+    TextButton(
+        onClick = onDismissClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        contentPadding = PaddingValues(horizontal = SegueSpacing.sm),
+    ) {
+        Text(stringResource(R.string.ds_dismiss))
+    }
+    Button(onClick = onContinueClick, contentPadding = PaddingValues(horizontal = SegueSpacing.lg)) {
+        Text(stringResource(R.string.ds_continue))
+    }
 }
 
 @Composable
@@ -160,7 +181,8 @@ private fun continueFromText(deviceName: String): AnnotatedString {
     }
 }
 
-private val PreviewState = ContinueFromDeviceState(deviceName = "Feishin", detail = "Nude · 2:31 · 5 min ago")
+private val PreviewState =
+    ContinueFromDeviceState(deviceName = "Feishin", detail = "Nude · Radiohead · 2:31 · 5 min ago")
 
 @PreviewSegueThemes
 @Composable

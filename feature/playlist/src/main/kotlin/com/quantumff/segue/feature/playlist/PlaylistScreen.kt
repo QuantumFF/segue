@@ -8,21 +8,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,8 +93,10 @@ import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.HeroPlayback
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
@@ -259,7 +266,6 @@ fun PlaylistScreenContent(
                     selection.clear()
                     onEditClick()
                 },
-                onCancelEditClick = onCancelEditClick,
                 onSaveClick = onSaveClick,
                 onRetryClick = onRetryClick,
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
@@ -349,7 +355,6 @@ private fun PlaylistDetail(
     onDownloadClick: () -> Unit,
     onMoreClick: () -> Unit,
     onEditClick: () -> Unit,
-    onCancelEditClick: () -> Unit,
     onSaveClick: () -> Unit,
     onRetryClick: () -> Unit,
     onOfflineModeSettingClick: () -> Unit,
@@ -416,7 +421,7 @@ private fun PlaylistDetail(
         isPlaying = isSourcePlaying,
         topBarActions = {
             if (uiState.isEditing) {
-                EditActions(uiState, onCancelEditClick, onSaveClick)
+                SaveButton(uiState, onSaveClick)
             } else {
                 // The owner's way into edit mode (DESIGN.md §4.5); the ⋮ has no Edit.
                 if (uiState.isEditable) {
@@ -585,24 +590,30 @@ private fun TrackRowsSkeleton() {
     }
 }
 
-/** Edit mode's Cancel (✕) and Save (✓), in the top bar so they stay in reach (DESIGN.md §4.5). */
+/**
+ * Edit mode's Save, in the top bar so it stays in reach (DESIGN.md §4.5). The bar's back arrow is the one
+ * way to leave without saving, and asks first when there are changes to lose.
+ */
 @Composable
-private fun EditActions(uiState: PlaylistUiState, onCancelClick: () -> Unit, onSaveClick: () -> Unit) {
-    SegueIconButton(
-        icon = SegueIcons.Close,
-        contentDescription = stringResource(R.string.feature_playlist_cancel),
-        onClick = onCancelClick,
-        enabled = !uiState.isSaving,
-    )
-    if (uiState.isSaving) {
-        Box(Modifier.size(SegueSizes.touchTarget), contentAlignment = Alignment.Center) { InlineSpinner() }
-    } else {
-        SegueIconButton(
-            icon = SegueIcons.Check,
-            contentDescription = stringResource(R.string.feature_playlist_save),
-            onClick = onSaveClick,
-            enabled = uiState.canSave,
-        )
+private fun SaveButton(uiState: PlaylistUiState, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = uiState.canSave && !uiState.isSaving,
+        shape = SegueShapes.full,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = SegueTheme.colors.play,
+            contentColor = SegueTheme.colors.onPlay,
+        ),
+        contentPadding = PaddingValues(horizontal = SegueSpacing.lg),
+        modifier = Modifier
+            .padding(end = SegueSpacing.sm)
+            .heightIn(min = SegueSizes.detailTopBarPlay),
+    ) {
+        if (uiState.isSaving) {
+            InlineSpinner()
+        } else {
+            Text(stringResource(R.string.feature_playlist_save), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
@@ -674,27 +685,36 @@ private fun LazyItemScope.EditableTrackRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(background)
-                .then(longPressDrag)
-                // One TalkBack stop per row, not clickable: the drag and swipe gestures become actions.
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(moveUp) {
-                            reorder.move(index, index - 1).let { true }
-                        }.takeIf { index > 0 },
-                        CustomAccessibilityAction(moveDown) { reorder.move(index, index + 1).let { true } }
-                            .takeIf { index < lastIndex },
-                        CustomAccessibilityAction(remove) { onRemove().let { true } },
-                    )
-                },
+                .then(longPressDrag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackRow(
                 state = state,
-                // Not tappable while editing: rows only drag, swipe and take the actions above.
+                // Not tappable while editing: rows only drag, swipe and take the actions below.
                 onClick = null,
                 leading = TrackRowLeading.Art,
-                modifier = Modifier.weight(1f),
+                // The buttons take the duration's room, and the title needs what is left.
+                durationInSubtitle = true,
+                modifier = Modifier
+                    .weight(1f)
+                    // One TalkBack stop, not clickable: the drag and swipe gestures become actions.
+                    .clearAndSetSemantics {
+                        contentDescription = description
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(moveUp) {
+                                reorder.move(index, index - 1).let { true }
+                            }.takeIf { index > 0 },
+                            CustomAccessibilityAction(moveDown) { reorder.move(index, index + 1).let { true } }
+                                .takeIf { index < lastIndex },
+                            CustomAccessibilityAction(remove) { onRemove().let { true } },
+                        )
+                    },
+            )
+            SegueIconButton(
+                icon = SegueIcons.Remove,
+                contentDescription = stringResource(R.string.feature_playlist_remove_song, state.title),
+                onClick = onRemove,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Box(
                 modifier = Modifier

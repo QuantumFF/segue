@@ -12,21 +12,21 @@
     </plurals>
     <string name="feature_queue_history_expanded">Expanded</string>
     <string name="feature_queue_history_collapsed">Collapsed</string>
-    <string name="feature_queue_scroll_to_current">Jump to current track</string>
+    <string name="feature_queue_scroll_to_current">Jump to current song</string>
     <string name="feature_queue_upload">Upload queue</string>
     <string name="feature_queue_download">Download queue</string>
     <string name="feature_queue_uploaded">Queue uploaded to the server</string>
     <string name="feature_queue_upload_failed">Could not upload the queue</string>
     <plurals name="feature_queue_downloaded">
-        <item quantity="one">Downloaded %d track from the server</item>
-        <item quantity="other">Downloaded %d tracks from the server</item>
+        <item quantity="one">Downloaded %d song from the server</item>
+        <item quantity="other">Downloaded %d songs from the server</item>
     </plurals>
     <string name="feature_queue_nothing_to_download">No queue is saved on the server</string>
     <string name="feature_queue_download_failed">Could not download the queue</string>
     <string name="feature_queue_download_title">Replace the queue?</string>
     <plurals name="feature_queue_download_message">
-        <item quantity="one">%1$d track saved by %2$s will replace the queue on this device.</item>
-        <item quantity="other">%1$d tracks saved by %2$s will replace the queue on this device.</item>
+        <item quantity="one">%1$d song saved by %2$s will replace the queue on this device.</item>
+        <item quantity="other">%1$d songs saved by %2$s will replace the queue on this device.</item>
     </plurals>
     <string name="feature_queue_download_confirm">Replace</string>
     <string name="feature_queue_reorder">Reorder</string>

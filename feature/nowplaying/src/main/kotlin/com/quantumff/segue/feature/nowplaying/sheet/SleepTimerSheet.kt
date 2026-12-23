@@ -2,7 +2,6 @@ package com.quantumff.segue.feature.nowplaying.sheet
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -32,13 +30,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.quantumff.segue.core.designsystem.component.PickerHeading
+import com.quantumff.segue.core.designsystem.component.PickerRow
 import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -58,8 +56,9 @@ import java.util.Date
 import kotlin.math.roundToInt
 
 /**
- * Sleep timer (DESIGN.md §4.7 ⋮ menu): the running timer with +15 min and Cancel, then presets, end of track,
- * end of album, and a custom length. Picking one starts it (or replaces the running one) and closes.
+ * Sleep timer (DESIGN.md §4.7 ⋮ menu): the running timer with +15 min and Cancel, then radio rows like the
+ * Speed sheet's: Off, presets, end of song, end of album, and a custom length. Picking one starts it (or
+ * replaces the running one) and closes; Off cancels.
  * The title stays fixed and the rest scrolls when it doesn't fit, such as in landscape.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +85,7 @@ internal fun SleepTimerSheet(
                 onDismissRequest()
             },
             onCancel = {
-                onCancel()
+                if (active != null) onCancel()
                 onDismissRequest()
             },
             onExtend = {
@@ -107,14 +106,7 @@ internal fun SleepTimerContent(
     onExtend: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.feature_nowplaying_sleep_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md)
-                .semantics { heading() },
-        )
+        PickerHeading(stringResource(R.string.feature_nowplaying_sleep_title))
         // Only what's below the title scrolls, so the custom slider can be reached in a short window.
         Column(
             Modifier
@@ -122,27 +114,36 @@ internal fun SleepTimerContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             if (active != null) ActiveTimer(active, onCancel, onExtend)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Custom only opens its slider, so it holds the selection until a timer starts.
+            var customOpen by rememberSaveable { mutableStateOf(false) }
+            PickerRow(
+                label = stringResource(R.string.feature_nowplaying_sleep_off),
+                selected = active == null && !customOpen,
+                onClick = onCancel,
+            )
             PRESET_MINUTES.forEach { minutes ->
-                SheetRow(
-                    icon = SegueIcons.Timer,
+                PickerRow(
                     label = durationLabel(minutes),
+                    // A timer that ends at a time is the card above, which says when.
+                    selected = false,
                     onClick = { onStart(SleepTimerChoice.Minutes(minutes)) },
                 )
             }
-            SheetRow(
-                icon = SegueIcons.Music,
+            PickerRow(
                 label = stringResource(R.string.feature_nowplaying_sleep_end_of_track),
-                selected = active == SleepTimer.EndOfTrack,
+                selected = active == SleepTimer.EndOfTrack && !customOpen,
                 onClick = { onStart(SleepTimerChoice.EndOfTrack) },
             )
-            SheetRow(
-                icon = SegueIcons.Disc3,
+            PickerRow(
                 label = stringResource(R.string.feature_nowplaying_sleep_end_of_album),
-                selected = active == SleepTimer.EndOfAlbum,
+                selected = active == SleepTimer.EndOfAlbum && !customOpen,
                 onClick = { onStart(SleepTimerChoice.EndOfAlbum) },
             )
-            CustomTimer(onStart = { onStart(SleepTimerChoice.Minutes(it)) })
+            CustomTimer(
+                open = customOpen,
+                onToggle = { customOpen = !customOpen },
+                onStart = { onStart(SleepTimerChoice.Minutes(it)) },
+            )
             Spacer(Modifier.height(SegueSpacing.sm))
         }
     }
@@ -209,20 +210,19 @@ private fun ActiveTimer(active: SleepTimer, onCancel: () -> Unit, onExtend: () -
     }
 }
 
-/** A slider from 5 minutes to 3 hours in 5-minute steps, and Start. */
+/** The Custom row and, while [open], a slider from 5 minutes to 3 hours in 5-minute steps, and Start. */
 @Composable
-private fun CustomTimer(onStart: (Int) -> Unit) {
+private fun CustomTimer(open: Boolean, onToggle: () -> Unit, onStart: (Int) -> Unit) {
     var minutes by rememberSaveable { mutableFloatStateOf(DEFAULT_CUSTOM_MINUTES.toFloat()) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
     // A screen reader reads the minutes, not the slider's percentage.
     val minutesDescription = stringResource(R.string.feature_nowplaying_sleep_minutes, minutes.roundToInt())
     Column {
-        SheetRow(
-            icon = SegueIcons.Edit,
+        PickerRow(
             label = stringResource(R.string.feature_nowplaying_sleep_custom),
-            onClick = { expanded = !expanded },
+            selected = open,
+            onClick = onToggle,
         )
-        if (expanded) {
+        if (open) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,37 +249,6 @@ private fun CustomTimer(onStart: (Int) -> Unit) {
                     Text(stringResource(R.string.feature_nowplaying_sleep_start))
                 }
             }
-        }
-    }
-}
-
-/** A 48-tall sheet row (DESIGN.md §5.7): 20 icon, `bodyLarge` label. Selected rows use `primary`. */
-@Composable
-internal fun SheetRow(icon: ImageVector, label: String, onClick: () -> Unit, selected: Boolean = false) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(SegueSizes.sheetRow)
-            .clickable(onClick = onClick)
-            .padding(horizontal = SegueSpacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(SegueSizes.iconSmall),
-        )
-        Spacer(Modifier.width(SegueSpacing.lg))
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.weight(1f))
-        if (selected) {
-            Icon(
-                imageVector = SegueIcons.Check,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(SegueSizes.iconSmall),
-            )
         }
     }
 }

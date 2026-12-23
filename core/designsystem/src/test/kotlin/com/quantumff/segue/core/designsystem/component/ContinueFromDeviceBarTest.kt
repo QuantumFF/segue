@@ -53,7 +53,7 @@ class ContinueFromDeviceBarTest {
             SegueTheme {
                 Box(Modifier.testTag(BAR)) {
                     ContinueFromDeviceBar(
-                        state = ContinueFromDeviceState(deviceName = "Feishin", detail = ""),
+                        state = ContinueFromDeviceState(deviceName = "Feishin", detail = "Nude · Radiohead"),
                         onContinueClick = {},
                         onDismissClick = {},
                     )

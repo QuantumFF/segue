@@ -29,8 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
@@ -97,7 +100,10 @@ internal fun SettingsTitle(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A group: its header, its rows in a [SettingsCard], and an optional [note] about them. */
+/**
+ * A group: its header, its rows in a [SettingsCard], and an optional [note] about them. What stands
+ * outside the cards shares one left edge: theirs, and the screen's title's.
+ */
 @Composable
 internal fun SettingsGroup(title: String, note: String? = null, rows: @Composable ColumnScope.() -> Unit) {
     SettingsColumn {
@@ -106,7 +112,7 @@ internal fun SettingsGroup(title: String, note: String? = null, rows: @Composabl
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .padding(start = SegueSpacing.lg, end = SegueSpacing.lg, bottom = SegueSpacing.sm)
+                .padding(bottom = SegueSpacing.sm)
                 .semantics { heading() },
         )
         SettingsCard(content = rows)
@@ -115,7 +121,7 @@ internal fun SettingsGroup(title: String, note: String? = null, rows: @Composabl
                 text = note,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = SegueSpacing.lg, end = SegueSpacing.lg, top = SegueSpacing.sm),
+                modifier = Modifier.padding(top = SegueSpacing.sm),
             )
         }
     }
@@ -182,10 +188,17 @@ internal fun SettingsRow(
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SegueSpacing.xxs)) {
+            val lines = title.breakableAtDots()
             Text(
-                text = title,
+                text = lines,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                // The break marks are for the eye only.
+                modifier = if (lines == title) {
+                    Modifier
+                } else {
+                    Modifier.clearAndSetSemantics { text = AnnotatedString(title) }
+                },
             )
             if (summary != null) {
                 Text(
@@ -205,6 +218,12 @@ internal fun SettingsRow(
         trailing?.invoke()
     }
 }
+
+/** This with a break allowed after each dot in a word, so a long server name never splits mid-word. */
+private fun String.breakableAtDots(): String = replace(DOT_IN_WORD, ".$ZERO_WIDTH_SPACE")
+
+private val DOT_IN_WORD = Regex("\\.(?=\\w)")
+private const val ZERO_WIDTH_SPACE = '\u200B'
 
 /** A row that opens a screen or a picker: [summary] is its current value, and a chevron ends it. */
 @Composable

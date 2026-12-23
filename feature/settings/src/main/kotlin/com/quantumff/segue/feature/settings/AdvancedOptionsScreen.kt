@@ -63,7 +63,7 @@ internal fun AdvancedOptionsScreen(
                 .padding(bottom = bottom + SegueSpacing.lg),
         ) {
             SettingsTitle(title, Modifier.onSizeChanged { titleHeight = it.height })
-            Column(Modifier.padding(SegueSpacing.lg)) {
+            Column(Modifier.padding(vertical = SegueSpacing.lg)) {
                 Text(
                     text = editor.server.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -95,7 +95,7 @@ internal fun AdvancedOptionsScreen(
             Spacer(Modifier.height(SegueSpacing.lg))
             // Above the button, where the user is looking after pressing it.
             editor.error?.let { error ->
-                Column(Modifier.padding(start = SegueSpacing.lg, end = SegueSpacing.lg, bottom = SegueSpacing.md)) {
+                Column(Modifier.padding(bottom = SegueSpacing.md)) {
                     // Each failed check shows it afresh, so the same error is announced again.
                     key(editor.failedAttempts) {
                         Text(

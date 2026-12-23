@@ -78,6 +78,8 @@ data class RemoteQueueOffer(
     val positionMillis: Long = 0,
     /** When the server saved it (server clock, epoch milliseconds); null if the server did not say. */
     val changedAt: Long? = null,
+    /** The artist of [currentTitle]. */
+    val currentArtist: String? = null,
 )
 
 /**

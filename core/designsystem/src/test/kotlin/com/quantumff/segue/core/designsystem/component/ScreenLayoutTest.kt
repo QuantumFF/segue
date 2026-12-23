@@ -31,7 +31,9 @@ class ScreenLayoutTest {
 
     @Test
     fun `wide screens keep the larger cards`() {
-        assertThat(albumGridCell(1000.dp)).isEqualTo(112.dp)
+        assertThat(albumGridCell(1000.dp, fontScale = 1f)).isEqualTo(112.dp)
+        // Two columns on a phone, where three would cut titles after a few letters.
+        assertThat(albumGridCell(379.dp, fontScale = 2f)).isEqualTo(144.dp)
         // 7 cells of 112 with their gutters take 856 of the 952; an eighth needs 980.
         assertThat(columns(1000)).isEqualTo(7)
     }

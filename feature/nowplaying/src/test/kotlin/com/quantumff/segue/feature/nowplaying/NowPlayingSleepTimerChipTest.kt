@@ -33,14 +33,14 @@ internal class NowPlayingSleepTimerChipTest(
     fun aSetTimerShowsTheChip() {
         show(SleepTimer.EndOfTrack)
 
-        compose.onNodeWithText("End of track").assertIsDisplayed()
+        compose.onNodeWithText("End of song").assertIsDisplayed()
     }
 
     @Test
     fun noTimerNoChip() {
         show(null)
 
-        compose.onNodeWithText("End of track").assertDoesNotExist()
+        compose.onNodeWithText("End of song").assertDoesNotExist()
     }
 
     @Test

@@ -45,9 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -74,7 +72,6 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.designsystem.util.fadeOutStops
 
 /**
  * Top-level screen title bar ("Home", "Library"), DESIGN.md §4.1: `headlineSmall`, not pinned.
@@ -395,14 +392,14 @@ fun SearchTopBar(
 
 /**
  * Now Playing top bar (DESIGN.md §4.7): chevron-down, "PLAYING FROM ALBUM" over the source name,
- * then ⋮. Always light content: it sits on art.
+ * then ⋮. Always light content: it sits on art, and the
+ * layout shades the art behind it.
  *
  * @param sourceName null when [sourceLabel] says it all ("SHUFFLED LIBRARY").
  * @param onSourceClick opens the source; null when it opens nothing. [sourceClickLabel] says
  *   what a tap does, for accessibility.
  * @param onMoreClick opens the ⋮ menu; null hides the ⋮ when there is nothing to act on.
  * @param moreBadge draws a dot on ⋮: something in its menu is set, such as a sleep timer.
- * @param shaded false when the layout draws [nowPlayingTopBarShade] itself, across more than this bar.
  * @param status drawn at the end of the source line, before the ⋮, such as the sleep timer chip; it
  *   should be 48 tall at most.
  */
@@ -416,14 +413,12 @@ fun NowPlayingTopBar(
     onSourceClick: (() -> Unit)? = null,
     sourceClickLabel: String? = null,
     moreBadge: Boolean = false,
-    shaded: Boolean = true,
     status: (@Composable () -> Unit)? = null,
 ) {
     val onArt = SegueTheme.colors.onArt
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (shaded) Modifier.nowPlayingTopBarShade() else Modifier)
             .windowInsetsPadding(WindowInsets.statusBars)
             .heightIn(min = SegueSizes.topBar)
             // Puts the icons' outer edges on the art's 24 margin.
@@ -489,28 +484,6 @@ fun NowPlayingTopBar(
     }
 }
 
-/**
- * The shade behind Now Playing's status bar and top bar, so the source line reads over bright art. It
- * fades out just below them, behind whatever is drawn next. [NowPlayingTopBar] draws it itself; a
- * layout whose top bar covers only part of the window draws it across the whole width instead.
- */
-@Composable
-fun Modifier.nowPlayingTopBarShade(): Modifier {
-    val color = SegueTheme.colors.artShade
-    val statusBar = WindowInsets.statusBars
-    return drawWithCache {
-        val top = statusBar.getTop(this).toFloat()
-        val bar = size.height - top
-        val end = size.height + NOW_PLAYING_SHADE_TAIL.toPx()
-        val full = color.copy(alpha = SegueAlpha.NOW_PLAYING_TOP_BAR_SHADE)
-        val brush = Brush.verticalGradient(
-            *fadeOutStops(full, from = (top + bar * NOW_PLAYING_SHADE_HOLD) / end),
-            endY = end,
-        )
-        onDrawBehind { drawRect(brush, size = Size(size.width, end)) }
-    }
-}
-
 @PreviewSegueThemes
 @Composable
 private fun TopBarsPreview() {
@@ -538,9 +511,3 @@ private fun NowPlayingTopBarPreview() {
         }
     }
 }
-
-/** How far down the bar the shade is full, for the muted overline. The white name needs less. */
-private const val NOW_PLAYING_SHADE_HOLD = 0.5f
-
-/** How far below the bar the shade takes to fade out, so it has no visible edge. */
-private val NOW_PLAYING_SHADE_TAIL = 128.dp

@@ -312,7 +312,7 @@ class NowPlayingArtGesturesTest {
             }, onStepLyricsSize = {}, onRetryRelated = {}, onPlayRelated = {}, onSongAction = { _, action ->
                 songActions +=
                     action
-            }, onInfo = {}, onAddToQueue = {},
+            }, onInfo = {}, onQueue = { _, _ -> },
             onSaveQueueAsPlaylist = {}, onClearQueue = {},
         )
         val haptic = object : HapticFeedback {

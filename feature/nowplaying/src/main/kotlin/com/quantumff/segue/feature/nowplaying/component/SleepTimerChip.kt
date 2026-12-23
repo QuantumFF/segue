@@ -36,7 +36,7 @@ import com.quantumff.segue.feature.nowplaying.sleepDuration
 
 /**
  * The sleep timer chip in Now Playing's top bar (DESIGN.md §4.7): "23 min" left, ticking each minute,
- * or "End of track". A 48 tall target around a 28 tall opaque dark pill, so its light text reads on any
+ * or "End of song". A 48 tall target around a 28 tall opaque dark pill, so its light text reads on any
  * art. Screen readers hear "Sleep timer: 23 min", and hear it again when it changes.
  *
  * @param clock wall-clock epoch millis, for tests.
@@ -83,7 +83,7 @@ internal fun SleepTimerChip(
 
 /**
  * What the sleep timer chip says at [nowMillis]: the minutes left, like the sheet ("23 min", "1 h",
- * "1 h 30 min", part of a minute counting as a whole one), or "End of track" or "End of album".
+ * "1 h 30 min", part of a minute counting as a whole one), or "End of song" or "End of album".
  */
 internal fun SleepTimer.chipText(nowMillis: Long): SnackbarText = when (this) {
     is SleepTimer.AtTime -> sleepDuration(minutesLeft(nowMillis))

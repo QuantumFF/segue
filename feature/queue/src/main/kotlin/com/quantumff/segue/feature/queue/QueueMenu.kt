@@ -29,7 +29,8 @@ enum class QueueMenuAction {
 }
 
 /**
- * The rows of [track]'s menu, labelled by [label] from a string resource. Play next is left out
+ * The items of [track]'s menu, labelled by [label] from a string resource: Play next and Add to playlist
+ * are the buttons across its top, as in every other song's sheet, and the rest rows. Play next is left out
  * where it would not move the track, and Go to album or artist when the song has none. Remove
  * from queue is destructive, so it comes last, in `error`. Related rows form groups (DESIGN.md §5.7).
  */
@@ -50,6 +51,7 @@ internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String):
                 icon = action.icon(track.song.isStarred),
                 destructive = action == QueueMenuAction.Remove,
                 group = action.group,
+                quick = action in QUICK_ACTIONS,
             )
         }
         .toImmutableList()
@@ -84,6 +86,9 @@ internal fun QueueTrackMenu(
         )
     }
 }
+
+/** The buttons across the top of the sheet (DESIGN.md §5.7). */
+private val QUICK_ACTIONS = setOf(QueueMenuAction.PlayNext, QueueMenuAction.AddToPlaylist)
 
 /** Playing, the library, going somewhere, then what takes something away. */
 private val QueueMenuAction.group: Int

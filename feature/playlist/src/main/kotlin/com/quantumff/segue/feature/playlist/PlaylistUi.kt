@@ -27,7 +27,7 @@ import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.model.Playlist
 
-/** "12 tracks · 1 h 12 m": the playlist row subtitle (DESIGN.md §4.2). */
+/** "12 songs · 1 h 12 min": the playlist row subtitle (DESIGN.md §4.2). */
 @Composable
 internal fun playlistSummary(songCount: Int, durationSeconds: Int): String {
     val tracks = pluralStringResource(R.plurals.feature_playlist_track_count, songCount, songCount)
@@ -47,7 +47,7 @@ internal fun playlistDuration(durationSeconds: Int): String {
     }
 }
 
-/** "owner · 12 tracks · 1 h 12 m · Public": the playlist hero metadata (DESIGN.md §4.5). */
+/** "owner · 12 songs · 1 h 12 min · Public": the playlist hero metadata (DESIGN.md §4.5). */
 @Composable
 internal fun playlistMetadata(playlist: Playlist, songCount: Int, durationSeconds: Int): String {
     val visibility = stringResource(

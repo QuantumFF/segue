@@ -112,7 +112,7 @@ private fun HeroDetailLayoutPreview() {
                 overline = "Album",
                 title = "In Rainbows",
                 subtitle = "Radiohead",
-                metadata = "2007 · 10 tracks · 42 min",
+                metadata = "2007 · 10 songs · 42 min",
                 coverArtId = null,
             ),
             onBackClick = {},

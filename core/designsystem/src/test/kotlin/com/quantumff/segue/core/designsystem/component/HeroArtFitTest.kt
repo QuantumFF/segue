@@ -11,8 +11,8 @@ class HeroArtFitTest {
         fun art(height: Int) = heroArtThatFits(200.dp, HeroLayout.Compact, width = 411.dp, screenHeight = height.dp)
 
         assertThat(art(914)).isEqualTo(200.dp)
-        assertThat(art(660)).isEqualTo(200.dp)
-        assertThat(art(620)).isEqualTo(160.dp)
+        assertThat(art(700)).isEqualTo(200.dp)
+        assertThat(art(699)).isEqualTo(120.dp)
         assertThat(art(480)).isEqualTo(120.dp)
     }
 
@@ -30,8 +30,8 @@ class HeroArtFitTest {
         fun art(width: Int) = heroArtThatFits(250.dp, HeroLayout.Wide, width = width.dp, screenHeight = 900.dp)
 
         assertThat(art(1040)).isEqualTo(250.dp)
-        assertThat(art(620)).isEqualTo(216.dp)
-        assertThat(art(600)).isEqualTo(196.dp)
+        assertThat(art(620)).isEqualTo(244.dp)
+        assertThat(art(600)).isEqualTo(224.dp)
     }
 
     @Test

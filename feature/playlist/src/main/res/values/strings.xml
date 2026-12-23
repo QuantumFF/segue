@@ -3,7 +3,7 @@
     <string name="feature_playlist_list_title">Playlists</string>
     <string name="feature_playlist_create">New playlist</string>
     <string name="feature_playlist_empty_title">No playlists yet</string>
-    <string name="feature_playlist_empty_message">Create one here, or add songs from any track menu</string>
+    <string name="feature_playlist_empty_message">Create one here, or add songs from any song menu</string>
     <string name="feature_playlist_offline_empty_title">You\'re offline</string>
     <string name="feature_playlist_offline_empty_message">Only downloaded playlists show offline. Download a playlist while online to listen to it here.</string>
     <string name="feature_playlist_list_error_title">Couldn\'t load your playlists</string>
@@ -27,6 +27,7 @@
     <string name="feature_playlist_move_up">Move up</string>
     <string name="feature_playlist_move_down">Move down</string>
     <string name="feature_playlist_remove">Remove</string>
+    <string name="feature_playlist_remove_song">Remove %1$s</string>
     <string name="feature_playlist_public">Public</string>
     <string name="feature_playlist_private">Private</string>
     <string name="feature_playlist_no_tracks">This playlist is empty</string>
@@ -61,10 +62,10 @@
         <item quantity="one">%1$d song is already in %2$s</item>
         <item quantity="other">%1$d songs are already in %2$s</item>
     </plurals>
-    <string name="feature_playlist_duration_hours_minutes">%1$d h %2$d m</string>
+    <string name="feature_playlist_duration_hours_minutes">%1$d h %2$d min</string>
     <string name="feature_playlist_duration_minutes">%1$d min</string>
     <plurals name="feature_playlist_track_count">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
 </resources>

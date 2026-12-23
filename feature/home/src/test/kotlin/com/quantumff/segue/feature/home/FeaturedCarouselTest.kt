@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import kotlinx.collections.immutable.persistentListOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,7 +37,7 @@ class FeaturedCarouselTest {
         name = "The Long and Winding Title of an Album That Never Ends",
         artist = "An Artist With a Rather Long Name Indeed",
     )
-    private val texts = listOf("FEATURED", album.name, album.artist!!, "2007 · 10 tracks")
+    private val texts = listOf("FEATURED", album.name, album.artist!!, "2007 · 10 songs")
 
     @Test
     fun textNeverRunsUnderThePlayButton() {
@@ -75,6 +76,14 @@ class FeaturedCarouselTest {
                 bounds.top >= card.top && bounds.bottom <= card.bottom,
             )
         }
+    }
+
+    @Test
+    fun aPhoneShowsOneCardAndATabletTwoLargerOnes() {
+        assertEquals(FeaturedCards(FeaturedStyle.Phone, 1), featuredCards(411.dp, margin = 16.dp, short = false))
+        assertEquals(FeaturedCards(FeaturedStyle.Roomy, 1), featuredCards(620.dp, margin = 24.dp, short = false))
+        assertEquals(FeaturedCards(FeaturedStyle.Roomy, 2), featuredCards(1040.dp, margin = 24.dp, short = false))
+        assertEquals(FeaturedCards(FeaturedStyle.Strip, 2), featuredCards(780.dp, margin = 24.dp, short = true))
     }
 
     private fun textBounds(text: String): DpRect =

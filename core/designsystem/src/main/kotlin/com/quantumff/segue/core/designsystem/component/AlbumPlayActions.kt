@@ -23,28 +23,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
+import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.QueuePlacement
 
 /**
  * "Shuffle albums" and "Play albums" for a list of albums, for the line above it (DESIGN.md §5.9): a
- * shuffle icon, the round play button, and a ⋮. A tap plays now, replacing the queue. The ⋮ queues the
- * albums instead, in either order; a long press on a button opens its own half of that menu.
+ * shuffle icon, the round play button, Play next, Add to queue, and a ⋮. A tap on the first two plays
+ * now, replacing the queue. The ⋮ queues the albums shuffled; a long press on a button opens its own ways
+ * to queue.
+ *
+ * @param showQueueButtons false where they don't fit: Play next and Add to queue are then in the ⋮.
  */
 @Composable
-fun AlbumPlayActions(onPlay: (order: AlbumOrder, placement: QueuePlacement) -> Unit, modifier: Modifier = Modifier) {
+fun AlbumPlayActions(
+    onPlay: (order: AlbumOrder, placement: QueuePlacement) -> Unit,
+    modifier: Modifier = Modifier,
+    showQueueButtons: Boolean = roomForQueueButtons(),
+) {
     val shuffleRows = listOf(
         PlacementRow(SegueIcons.PlayNext, R.string.ds_action_shuffle_next, AlbumOrder.Shuffled, QueuePlacement.Next),
         PlacementRow(
@@ -93,6 +105,15 @@ fun AlbumPlayActions(onPlay: (order: AlbumOrder, placement: QueuePlacement) -> U
                 )
             }
         }
+        if (showQueueButtons) {
+            playRows.forEach { row ->
+                SegueIconButton(
+                    icon = row.icon,
+                    contentDescription = stringResource(row.label),
+                    onClick = { onPlay(row.order, row.placement) },
+                )
+            }
+        }
         var menuOpen by remember { mutableStateOf(false) }
         Box {
             SegueIconButton(
@@ -101,10 +122,32 @@ fun AlbumPlayActions(onPlay: (order: AlbumOrder, placement: QueuePlacement) -> U
                 onClick = { menuOpen = true },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PlacementMenu(menuOpen, playRows + shuffleRows, onPlay, onDismissRequest = { menuOpen = false })
+            val rows = if (showQueueButtons) shuffleRows else playRows + shuffleRows
+            PlacementMenu(menuOpen, rows, onPlay, onDismissRequest = { menuOpen = false })
         }
     }
 }
+
+/**
+ * How wide [AlbumPlayActions] is where it picks its own buttons, for a slot that keeps its place while they
+ * are gone.
+ */
+@Composable
+fun albumPlayActionsWidth(): Dp = SegueSizes.touchTarget * if (roomForQueueButtons()) ALL_BUTTONS else ALL_BUTTONS - 2
+
+/** Shuffle, play, Play next, Add to queue and ⋮. */
+private const val ALL_BUTTONS = 5
+
+/** Whether every button fits beside a count, which grows with the text. */
+@Composable
+private fun roomForQueueButtons(): Boolean {
+    val density = LocalDensity.current
+    val width = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return width >= SegueSizes.touchTarget * ALL_BUTTONS + COUNT_WIDTH * density.fontScale + SegueSpacing.lg * 2
+}
+
+/** Room for "1,234 albums" at the default text size. */
+private val COUNT_WIDTH = 80.dp
 
 /** One of the menu's ways to queue the albums. */
 private class PlacementRow(

@@ -27,9 +27,8 @@ internal enum class NowPlayingMenuAction {
 }
 
 /**
- * The ⋮ menu (DESIGN.md §4.7): the player's own actions, with the current track's most used ones. Its
- * heading names the menu, as in Symfonium, since the track is already on screen behind it. The track's
- * own context sheet is on its art's long-press.
+ * The ⋮ menu (DESIGN.md §4.7): the player's own actions, with the current track's most used ones, headed
+ * by that track like every other song's sheet. The track's own context sheet is on its art's long-press.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,10 +69,9 @@ internal fun NowPlayingMenu(
     }
     ContextMenuSheet(
         header = ContextMenuHeader(
-            title = stringResource(R.string.feature_nowplaying_menu_title),
-            subtitle = null,
-            coverArtId = null,
-            icon = SegueIcons.Music,
+            title = track.title,
+            subtitle = listOfNotNull(track.artist, track.album).joinToString(" · ").ifEmpty { null },
+            coverArtId = track.coverArtId,
         ),
         items = items,
         onItemClick = { item ->

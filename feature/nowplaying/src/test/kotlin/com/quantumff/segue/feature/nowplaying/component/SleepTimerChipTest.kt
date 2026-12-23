@@ -68,7 +68,7 @@ class SleepTimerChipTest {
     fun `an end of track timer says so`() {
         show(SleepTimer.EndOfTrack)
 
-        compose.onNodeWithText("End of track").assertIsDisplayed()
+        compose.onNodeWithText("End of song").assertIsDisplayed()
     }
 
     @Test

@@ -24,8 +24,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +36,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.designsystem.theme.clampHsl
 
 /**
  * The dot badge at a ⋮'s top end while something in its menu is set, such as the sleep timer or
@@ -178,26 +177,28 @@ private fun BadgesPreview() {
 }
 
 /**
- * The heart on a favorite's art (DESIGN.md §5.1): a 14 filled heart in `primary` on a 24 dark circle. The
- * light theme's accents are made for light surfaces, so there it is lightened to stand out on the circle.
+ * The heart on a favorite's art (DESIGN.md §5.1): a 14 filled heart on a 24 dark disc, or a 10 one on 16 when
+ * [small], for a row's art. The heart is `primary`, lightened to stand out on the disc whatever the theme:
+ * accents are made for the theme's own surfaces, and the disc over art is the same in all of them.
  */
 @Composable
-internal fun FavoriteBadge(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val isLight = colors.background.luminance() > 0.5f
+internal fun FavoriteBadge(modifier: Modifier = Modifier, small: Boolean = false) {
     Box(
         modifier = modifier
-            .size(SegueSizes.icon)
-            .background(SegueTheme.colors.artMark, SegueShapes.full),
+            .size(if (small) SegueSizes.badge else SegueSizes.icon)
+            .background(SegueTheme.colors.artShade.copy(alpha = HEART_DISC_ALPHA), SegueShapes.full),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = SegueIcons.HeartFilled,
             contentDescription = stringResource(R.string.ds_is_favorite),
-            tint = if (isLight) lerp(colors.primary, SegueTheme.colors.onArt, HEART_LIGHTEN) else colors.primary,
-            modifier = Modifier.size(SegueSizes.favoriteBadgeIcon),
+            tint = MaterialTheme.colorScheme.primary.clampHsl(maxSaturation = 1f, lightness = HEART_LIGHTNESS),
+            modifier = Modifier.size(if (small) SMALL_HEART else SegueSizes.favoriteBadgeIcon),
         )
     }
 }
 
-private const val HEART_LIGHTEN = 0.4f
+/** Denser than the selection ring's disc: a solid heart has no outline of its own to hold it off pale art. */
+private const val HEART_DISC_ALPHA = 0.7f
+private val HEART_LIGHTNESS = 0.72f..1f
+private val SMALL_HEART = 10.dp

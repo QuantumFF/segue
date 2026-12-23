@@ -146,7 +146,7 @@ private fun TabSkeleton(kind: TabSkeleton, contentPadding: PaddingValues) {
 private fun SkeletonGrid(
     columns: GridCells,
     contentPadding: PaddingValues,
-    rowSpacing: Dp = SegueSpacing.lg,
+    rowSpacing: Dp = SegueSpacing.md,
     item: @Composable () -> Unit,
 ) {
     LazyVerticalGrid(

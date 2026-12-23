@@ -29,22 +29,21 @@ fun extraScreenMargin(margin: Dp): Dp = margin - SegueSpacing.screenMarginCompac
 
 /**
  * The narrowest an album or artist card gets by default in a grid [available] wide inside its margins
- * (DESIGN.md §4.2). Phones, down to 360 wide, fit three columns.
+ * (DESIGN.md §4.2). Phones, down to 360 wide, fit three columns, or two from a [fontScale] of 1.5.
  */
-fun albumGridCell(available: Dp): Dp = if (available >=
-    SegueBreakpoints.medium - SegueSpacing.screenMarginWide * 2
-) {
-    SegueSizes.albumGridCell
-} else {
-    PHONE_CELL
+fun albumGridCell(available: Dp, fontScale: Float): Dp = when {
+    fontScale >= LARGE_FONT_SCALE -> LARGE_FONT_CELL
+    available >= SegueBreakpoints.medium - SegueSpacing.screenMarginWide * 2 -> SegueSizes.albumGridCell
+    else -> PHONE_CELL
 }
 
 private val PHONE_CELL = 100.dp
+private val LARGE_FONT_CELL = 144.dp
 
 /** As many [albumGridCell]-wide columns as fit, sharing the width. */
 object AlbumGridCells : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> =
-        with(GridCells.Adaptive(albumGridCell(availableSize.toDp()))) {
+        with(GridCells.Adaptive(albumGridCell(availableSize.toDp(), fontScale))) {
             calculateCrossAxisCellSizes(availableSize, spacing)
         }
 }

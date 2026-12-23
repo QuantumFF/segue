@@ -5,11 +5,11 @@ import com.quantumff.segue.core.model.RepeatMode
 import kotlin.math.abs
 
 /**
- * When the queue ends, as epoch millis, if it plays on from [nowMillis] at the current speed. Null
- * while paused, and while repeat is on, when it doesn't end.
+ * When the queue ends, as epoch millis, if it plays on from [nowMillis] at the current speed: while
+ * paused, when it would end if resumed now. Null while repeat is on, when it doesn't end.
  */
 internal fun PlayerUiState.queueEndsAt(nowMillis: Long): Long? {
-    if (!isPlaying || repeatMode != RepeatMode.Off || currentQueueIndex !in queue.indices || speed <= 0f) return null
+    if (repeatMode != RepeatMode.Off || currentQueueIndex !in queue.indices || speed <= 0f) return null
     val after = queue.subList(currentQueueIndex + 1, queue.size).sumOf { it.durationMillis }
     val left = (durationMillis - positionMillis).coerceAtLeast(0) + after
     return nowMillis + (left / speed).toLong()

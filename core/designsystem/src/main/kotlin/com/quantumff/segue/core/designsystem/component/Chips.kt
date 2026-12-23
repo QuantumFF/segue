@@ -57,11 +57,11 @@ fun ChipLabel(label: String, modifier: Modifier = Modifier, color: Color = Color
 
 /**
  * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is transparent
- * with an `outlineVariant` border; selected is `surfaceContainerHighest` with a leading check, or a
- * leading ✕ when [excluded] (it hides what it names).
+ * with an `outlineVariant` border; selected is filled with `primary` (Feishin) with a leading check, or
+ * a leading ✕ when [excluded] (it hides what it names).
  *
  * [lockedOffline] holds the chip on while Offline (the Downloaded chip, as only downloaded music
- * plays): it shows on with a muted leading lock, TalkBack hears "On while offline", and taps do
+ * plays): it is `surfaceContainerHighest` with a muted leading lock, TalkBack hears "On while offline", and taps do
  * nothing. It stays enabled, so TalkBack doesn't add "disabled".
  */
 @Composable
@@ -102,13 +102,21 @@ fun SegueFilterChip(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = if (lockedOffline) {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            selectedLabelColor = if (lockedOffline) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            },
             // Locked still reads as on; its muted lock says why it doesn't respond.
             selectedLeadingIconColor = if (lockedOffline) {
                 MaterialTheme.colorScheme.onSurfaceVariant
             } else {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.colorScheme.onPrimary
             },
         ),
         border = FilterChipDefaults.filterChipBorder(

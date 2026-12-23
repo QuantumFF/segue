@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.component.SwipeAction
 import com.quantumff.segue.core.designsystem.component.SwipeActionBox
 import com.quantumff.segue.core.designsystem.component.TrackRow
@@ -40,11 +41,11 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 
 /**
- * A queue track: the shared track row, with a line of [progress] along its bottom edge when current,
- * its ⋮ ([onMoreClick]) and a `grip-vertical` drag handle on the right. [handleModifier] attaches the
- * reorder gesture to the handle. The ⋮ is hidden while the row is dragged; its space stays, so the
- * title and duration do not shift. Rows have no fill until they are dragged, so the queue sits on Now
- * Playing's art backdrop.
+ * A queue track (Symfonium): a `grip-vertical` drag handle at the left edge, then the shared track row
+ * with only the artist under the title, and a line of [progress] along its bottom edge when current.
+ * [handleModifier] attaches the reorder gesture to the handle. The ⋮ ([onMoreClick]) is hidden while
+ * the row is dragged; its space stays, so the title and duration do not shift. Rows have no fill until
+ * they are dragged, so the queue sits on Now Playing's art backdrop.
  *
  * @param narrow the row has little width for its title, so the duration joins the line under it.
  * @param progress how far into the current song playback is, from 0 to 1; read only while drawing.
@@ -61,22 +62,27 @@ internal fun QueueTrackRow(
     progress: () -> Float = { 0f },
 ) {
     val background = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
-    Row(
+    // The album's name would push the artist out of a row this full, and the art stands for it.
+    val row = remember(state) { state.copy(album = null) }
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(background)
             .then(if (state.isCurrent) Modifier.progressLine(progress) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.CenterStart,
     ) {
         TrackRow(
-            state = state,
+            state = row,
             onClick = onClick,
             onMoreClick = onMoreClick.takeUnless { isDragging },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(
+                start = HANDLE_INSET,
+                // Without the ⋮ the row's end padding grows from xs to lg; this makes up the rest.
+                end = if (isDragging) SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg else 0.dp,
+            ),
             durationInSubtitle = narrow,
         )
-        // Without the ⋮ the row's end padding grows from xs to lg; this makes up the rest.
-        if (isDragging) Spacer(Modifier.width(SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg))
+        // Over the row's own start padding, so the art begins where the handle's target ends.
         DragHandle(stringResource(R.string.feature_queue_reorder), handleModifier)
     }
 }
@@ -114,7 +120,7 @@ internal fun HistoryRow(history: QueueListItem.History, onClick: () -> Unit, mod
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(SegueSizes.touchTarget)
+            .heightIn(min = SegueSizes.touchTarget)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { stateDescription = state }
             .padding(horizontal = SegueSpacing.lg),
@@ -147,8 +153,10 @@ internal fun HistoryRow(history: QueueListItem.History, onClick: () -> Unit, mod
 @Composable
 private fun DragHandle(label: String, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(SegueSizes.touchTarget),
-        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(SegueSizes.touchTarget)
+            .padding(start = HANDLE_ICON_START),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Icon(
             imageVector = SegueIcons.DragHandle,
@@ -190,9 +198,15 @@ internal fun QueueSwipeBox(
 private const val HALF_TURN = 180f
 private const val PROGRESS_TRACK_ALPHA = 0.1f
 
-/** Where the title starts: the track row's side padding, its art and the gap after it. */
-private val PROGRESS_START = SegueSpacing.lg + SegueSizes.trackRowArt + SegueSpacing.md
+/** How far the track row starts from the edge: its own start padding makes up the rest of the handle's 48. */
+private val HANDLE_INSET = SegueSizes.touchTarget - SegueSpacing.lg
 
-/** Where the ⋮ starts: its button and the row's end padding, then the drag handle. */
-private val PROGRESS_END = SegueSizes.overflowButton + SegueSpacing.xs + SegueSizes.touchTarget
+/** Puts the grip's dots, 6 inside their icon, on the header's 16 margin. */
+private val HANDLE_ICON_START = 10.dp
+
+/** Where the title starts: the handle, the art and the gap after it. */
+private val PROGRESS_START = SegueSizes.touchTarget + SegueSizes.trackRowArt + SegueSpacing.md
+
+/** Where the ⋮ starts: its button and the row's end padding. */
+private val PROGRESS_END = SegueSizes.overflowButton + SegueSpacing.xs
 private val PROGRESS_BOTTOM = SegueSpacing.xxs

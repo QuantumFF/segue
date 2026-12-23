@@ -238,9 +238,9 @@ private fun TransportAndSeek(
                 durationMillis = state.durationMillis,
                 isPlaying = state.track.isPlaying,
                 onSeek = actions.onSeek,
-                style = SeekLineStyle.thin(
-                    active = MaterialTheme.colorScheme.primary,
-                    inactive = MaterialTheme.colorScheme.outlineVariant,
+                style = SeekLineStyle.playerBar(
+                    active = MaterialTheme.colorScheme.onSurface,
+                    inactive = MaterialTheme.colorScheme.outline,
                 ),
                 modifier = Modifier.weight(1f),
             )
@@ -257,7 +257,7 @@ private fun TransportAndSeek(
 /**
  * Named "Volume" for screen readers, which read its level as a percentage. It snaps to [steps]
  * without drawing them: a tick per volume step crowds a 96 slider. Feishin's plain filled bar with
- * no thumb, in a neutral color, so it doesn't read as a second seek line.
+ * no thumb, the same as the seek line's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -274,14 +274,14 @@ private fun VolumeSlider(volume: Float, steps: Int, onVolumeChange: (Float) -> U
                 sliderState = sliderState,
                 colors = SliderDefaults.colors(
                     activeTrackColor = MaterialTheme.colorScheme.onSurface,
-                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                    inactiveTrackColor = MaterialTheme.colorScheme.outline,
                     activeTickColor = Color.Transparent,
                     inactiveTickColor = Color.Transparent,
                 ),
                 drawStopIndicator = null,
                 thumbTrackGapSize = SegueSpacing.none,
                 trackInsideCornerSize = SegueSpacing.none,
-                modifier = Modifier.height(VOLUME_TRACK),
+                modifier = Modifier.height(PLAYER_BAR_TRACK),
             )
         },
         modifier = modifier
@@ -351,7 +351,6 @@ private val ACTIONS_WIDTH = SegueSizes.touchTarget * 3
 
 /** The volume icon and slider, with the space around them. */
 private val VOLUME_WIDTH = SegueSpacing.md + SegueSizes.icon + SegueSizes.volumeSlider + SegueSpacing.md
-private val VOLUME_TRACK = 6.dp
 private const val MILLIS_PER_SECOND = 1_000L
 private const val PERCENT = 100
 private const val PREVIEW_DURATION = 255_000L

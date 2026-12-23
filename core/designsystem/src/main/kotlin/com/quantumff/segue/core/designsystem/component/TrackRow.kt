@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +58,8 @@ data class TrackRowState(
     val isPlaying: Boolean = false,
     /** False while offline and not downloaded: 38% alpha, not clickable. */
     val isAvailable: Boolean = true,
+    /** The artist where the row leaves it out, for screen readers. */
+    val spokenArtist: String? = null,
 )
 
 /** What the leading slot shows. */
@@ -71,6 +74,9 @@ enum class TrackRowLeading {
 /**
  * Phone track row: 56 tall (48 when [dense]), horizontal padding 16. It grows with large text. Tap plays.
  * Expanded width shows [TrackTableRow]s instead (DESIGN.md §5.2).
+ *
+ * With no artist, as for an album's own artist on its page, a [TrackRowLeading.Number] row is one line and
+ * as low as a [dense] one.
  *
  * @param durationInSubtitle the duration leads the secondary line instead of having its own column, which
  *   leaves the title more of a narrow row.
@@ -93,12 +99,24 @@ fun TrackRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val isSelected = selection == SelectionState.Selected
     val duration = formatDuration(state.durationSeconds)
+    val subtitle = if (leading == TrackRowLeading.Number || state.album == null) {
+        state.artist
+    } else {
+        "${state.artist} · ${state.album}"
+    }
+    val secondLine = listOfNotNull(
+        duration.takeIf {
+            durationInSubtitle
+        },
+        subtitle.ifEmpty { null },
+    ).joinToString(" · ")
+    val oneLine = secondLine.isEmpty()
     // An explicit state replaces Compose's own "Selected", so a selected playing row says both.
     val playingState = stringResource(if (isSelected) R.string.ds_selected_now_playing else R.string.ds_now_playing)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = if (dense) SegueSizes.trackRowDense else SegueSizes.trackRow)
+            .heightIn(min = if (dense || oneLine) SegueSizes.trackRowDense else SegueSizes.trackRow)
             .selectableRow(selection)
             .then(
                 if (onClick != null) {
@@ -156,30 +174,34 @@ fun TrackRow(
         }
         Spacer(Modifier.width(SegueSpacing.md))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = state.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.explicit) {
+                if (state.explicit && oneLine) {
                     ExplicitBadge()
                     Spacer(Modifier.width(SegueSpacing.xs))
                 }
-                val subtitle = if (leading == TrackRowLeading.Number || state.album == null) {
-                    state.artist
-                } else {
-                    "${state.artist} · ${state.album}"
-                }
                 Text(
-                    text = if (durationInSubtitle) "$duration · $subtitle" else subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = muted,
+                    text = state.title,
+                    modifier = Modifier.spokenTitle(state),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (!oneLine) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.explicit) {
+                        ExplicitBadge()
+                        Spacer(Modifier.width(SegueSpacing.xs))
+                    }
+                    Text(
+                        text = secondLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         state.download?.let {
@@ -209,6 +231,13 @@ fun TrackRow(
             }
         }
     }
+}
+
+/** Adds the artist to what screen readers say for the title, where the row leaves it out. */
+internal fun Modifier.spokenTitle(state: TrackRowState): Modifier = if (state.spokenArtist == null) {
+    this
+} else {
+    semantics { contentDescription = "${state.title}, ${state.spokenArtist}" }
 }
 
 @PreviewSegueThemes

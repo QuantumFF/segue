@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
@@ -35,7 +37,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
 /**
- * A picker (DESIGN.md §4.10, §5.7): a bottom sheet with a heading and 48-tall radio rows, never a
+ * A picker (DESIGN.md §4.10, §5.7): a bottom sheet with a [PickerHeading] and [PickerRow]s, never a
  * dialog. Selecting an option reports it and dismisses the sheet. Long lists scroll.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,14 +85,7 @@ fun <T> PickerSheetContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md)
-                .semantics { heading() },
-        )
+        PickerHeading(title)
         LazyColumn(Modifier.selectableGroup()) {
             items(options) { option ->
                 PickerRow(
@@ -104,21 +99,42 @@ fun <T> PickerSheetContent(
     }
 }
 
+/** The heading of a sheet of choices, over a divider like every other sheet's header. */
 @Composable
-private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
+fun PickerHeading(title: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md)
+                .semantics { heading() },
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(SegueSpacing.xs))
+    }
+}
+
+/** One choice of a sheet: a radio button and its label, 48 tall. */
+@Composable
+fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = SegueSizes.sheetRow)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = SegueSpacing.lg),
+            .padding(horizontal = SegueSpacing.lg - RADIO_SPACE),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(SegueSpacing.lg))
+        Spacer(Modifier.width(SegueSpacing.lg - RADIO_SPACE))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
+
+/** The space M3 leaves around the radio circle, which stands where the other sheets' icons do. */
+private val RADIO_SPACE = 2.dp
 
 @PreviewSegueThemes
 @Composable

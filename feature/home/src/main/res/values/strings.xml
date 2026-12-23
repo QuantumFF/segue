@@ -25,8 +25,8 @@
         <item quantity="other">%d albums</item>
     </plurals>
     <plurals name="feature_home_track_count">
-        <item quantity="one">%d track</item>
-        <item quantity="other">%d tracks</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
     <string name="feature_home_album_list_empty_title">Nothing here yet</string>
     <string name="feature_home_album_list_error_title">Couldn\'t load this list</string>

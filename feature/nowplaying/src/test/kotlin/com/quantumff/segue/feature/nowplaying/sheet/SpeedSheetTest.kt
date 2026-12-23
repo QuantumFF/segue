@@ -67,7 +67,7 @@ class SpeedSheetTest {
             onVisiblePanelsChange = {}, onRetryLyrics = {}, onRetryRelated = {}, onPlayRelated = {},
             onStepLyricsSize = {
             }, onSongAction = { _, _ ->
-            }, onInfo = {}, onAddToQueue = {}, onSaveQueueAsPlaylist = {}, onClearQueue = {},
+            }, onInfo = {}, onQueue = { _, _ -> }, onSaveQueueAsPlaylist = {}, onClearQueue = {},
         )
         compose.setContent {
             SegueTheme {

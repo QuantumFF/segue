@@ -3,10 +3,13 @@ package com.quantumff.segue.feature.home
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -98,6 +101,17 @@ class HomeSeeAllTest {
         compose.onNodeWithText("Rock").performClick()
 
         assertThat(taps).containsExactly("genre Rock")
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun `a short window starts with whole cards, and the feature card follows them`() {
+        show()
+
+        val header = compose.onNodeWithText("Recently played").getUnclippedBoundsInRoot()
+        val featured = compose.onAllNodesWithText("FEATURED", useUnmergedTree = true).onFirst()
+            .getUnclippedBoundsInRoot()
+        assertThat(featured.top).isGreaterThan(header.bottom)
     }
 
     @Test

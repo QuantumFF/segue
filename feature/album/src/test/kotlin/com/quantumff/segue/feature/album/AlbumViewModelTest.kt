@@ -472,4 +472,20 @@ class AlbumViewModelTest {
             assertThat((awaitItem() as AlbumUiState.Success).download).isEqualTo(DownloadStatus.Downloading(0.5f))
         }
     }
+
+    @Test
+    fun aRowLeavesOutTheAlbumsOwnArtistAndKeepsAGuest() {
+        val album = TestData.album("a1", artist = "Artist 1")
+        val own = TestData.song("s1")
+        val guest = own.copy(id = "s2", artist = "Artist 1 feat. Someone")
+        val state = AlbumUiState.Success(
+            album = album,
+            songs = persistentListOf(own, guest),
+            discs = persistentListOf(),
+            moreByArtist = persistentListOf(),
+        )
+
+        assertThat(state.trackRow(own).artist).isEmpty()
+        assertThat(state.trackRow(guest).artist).isEqualTo("Artist 1 feat. Someone")
+    }
 }

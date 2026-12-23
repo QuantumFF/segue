@@ -19,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Play and Shuffle albums on the count line (DESIGN.md §5.9), and the ways to queue instead. */
 @RunWith(RobolectricTestRunner::class)
@@ -65,6 +66,22 @@ class AlbumPlayActionsTest {
             AlbumOrder.InOrder to QueuePlacement.End,
             AlbumOrder.Shuffled to QueuePlacement.Next,
             AlbumOrder.Shuffled to QueuePlacement.End,
+        ).inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `with room, Play next and Add to queue have their own buttons`() {
+        compose.onNodeWithContentDescription("Play next").performClick()
+        compose.onNodeWithContentDescription("Add to queue").performClick()
+        compose.onNodeWithContentDescription(MORE).performClick()
+        compose.onNodeWithText("Play next").assertDoesNotExist()
+        compose.onNodeWithText("Shuffle next").performClick()
+
+        assertThat(played).containsExactly(
+            AlbumOrder.InOrder to QueuePlacement.Next,
+            AlbumOrder.InOrder to QueuePlacement.End,
+            AlbumOrder.Shuffled to QueuePlacement.Next,
         ).inOrder()
     }
 

@@ -74,15 +74,15 @@ data class SeekLineStyle(
         )
 
         /**
-         * The player bar (DESIGN.md §5.5): the 2 tall progress line, no thumb until it is dragged. It
-         * takes 24 in the layout but touches over 48, overlapping its neighbors (which win where they
+         * The player bar (DESIGN.md §5.5): Feishin's bar, as thick as the volume's beside it, with no
+         * thumb until it is dragged. It takes 24 in the layout but touches over 48, overlapping its neighbors (which win where they
          * overlap, being drawn above it).
          */
-        fun thin(active: Color, inactive: Color) = SeekLineStyle(
+        fun playerBar(active: Color, inactive: Color) = SeekLineStyle(
             active = active,
             inactive = inactive,
-            trackHeight = SegueSizes.progressLine,
-            trackHeightDragging = SegueSizes.progressLine,
+            trackHeight = PLAYER_BAR_TRACK,
+            trackHeightDragging = PLAYER_BAR_TRACK,
             thumb = 0.dp,
             thumbDragging = 12.dp,
             height = 24.dp,
@@ -209,6 +209,9 @@ fun SeekLine(
         }
     }
 }
+
+/** The player bar's seek line and volume slider. */
+internal val PLAYER_BAR_TRACK = 6.dp
 
 private const val MILLIS_PER_SECOND = 1_000L
 

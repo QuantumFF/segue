@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quantumff.segue.core.data.play.MediaActionHost
-import com.quantumff.segue.core.designsystem.R as DesignR
 import com.quantumff.segue.core.designsystem.art.rememberHeroTint
 import com.quantumff.segue.core.designsystem.component.AlbumCarouselSection
 import com.quantumff.segue.core.designsystem.component.ArtistCard
@@ -46,21 +45,15 @@ import com.quantumff.segue.core.designsystem.component.HeroHeaderState
 import com.quantumff.segue.core.designsystem.component.HeroPills
 import com.quantumff.segue.core.designsystem.component.HorizontalCarousel
 import com.quantumff.segue.core.designsystem.component.LiftShellSnackbars
-import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
-import com.quantumff.segue.core.designsystem.component.SelectableTrack
-import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
 import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
 import com.quantumff.segue.core.designsystem.component.TrackSelectionState
-import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
 import com.quantumff.segue.core.designsystem.component.TrackTableHeader
-import com.quantumff.segue.core.designsystem.component.TrackTableRow
 import com.quantumff.segue.core.designsystem.component.dragToSelectTracks
-import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberTrackSelectionState
 import com.quantumff.segue.core.designsystem.component.screenMargin
 import com.quantumff.segue.core.designsystem.component.showsTrackTable
@@ -78,7 +71,6 @@ import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.ExplicitStatus
 import com.quantumff.segue.core.model.HeroPlayback
 import com.quantumff.segue.core.model.MediaAction
-import com.quantumff.segue.core.model.MediaActions
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinAction
 import com.quantumff.segue.core.model.QueuePlacement
@@ -93,6 +85,8 @@ fun ArtistDetailRoute(
     onBackClick: () -> Unit,
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
+    onTopSongsClick: (artistId: String) -> Unit,
+    onAlbumsClick: (artistId: String, group: ArtistAlbumGroup) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onOfflineModeSettingClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -117,6 +111,8 @@ fun ArtistDetailRoute(
         onRetry = viewModel::retry,
         onMessageDismiss = viewModel::onMessageDismiss,
         modifier = modifier,
+        onTopSongsClick = onTopSongsClick,
+        onAlbumsClick = onAlbumsClick,
         onOfflineModeSettingClick = onOfflineModeSettingClick,
         onDownload = viewModel::download,
         onPinAction = viewModel::onPinAction,
@@ -129,7 +125,8 @@ fun ArtistDetailRoute(
 
 /**
  * Artist detail (DESIGN.md §4.4): circular-art hero, actions, then top songs, albums, appears on,
- * similar artists and the biography. A long-press on a top song starts multi-select, whose actions are
+ * similar artists and the biography. The headers of the top songs and of each group of albums open the full
+ * list ([onTopSongsClick], [onAlbumsClick]). A long-press on a top song starts multi-select, whose actions are
  * [onSelectionAction]. The ⋮ also plays or queues the artist's albums ([onPlayAlbums]), in the order the page
  * lists them. The offline chip retries through [onRetry], or in Offline mode
  * opens the setting through [onOfflineModeSettingClick].
@@ -150,6 +147,8 @@ fun ArtistScreen(
     onRetry: () -> Unit,
     onMessageDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onTopSongsClick: (artistId: String) -> Unit = {},
+    onAlbumsClick: (artistId: String, group: ArtistAlbumGroup) -> Unit = { _, _ -> },
     onPlayAlbums: (AlbumOrder, QueuePlacement) -> Unit = { _, _ -> },
     onDownload: () -> Unit = {},
     onPinAction: (PinAction) -> Unit = {},
@@ -195,6 +194,8 @@ fun ArtistScreen(
                 onPlay = onPlay,
                 onHeroPlay = onHeroPlay,
                 onPlayTopSong = onPlayTopSong,
+                onTopSongsClick = { onTopSongsClick(state.artist.id) },
+                onAlbumsClick = { onAlbumsClick(state.artist.id, it) },
                 onShuffleAlbums = onShuffleAlbums,
                 onPlayAlbums = onPlayAlbums,
                 onInstantMix = onInstantMix,
@@ -244,6 +245,8 @@ private fun ArtistContent(
     onPlay: (shuffle: Boolean) -> Unit,
     onHeroPlay: () -> Unit,
     onPlayTopSong: (index: Int) -> Unit,
+    onTopSongsClick: () -> Unit,
+    onAlbumsClick: (ArtistAlbumGroup) -> Unit,
     onShuffleAlbums: () -> Unit,
     onPlayAlbums: (AlbumOrder, QueuePlacement) -> Unit,
     onInstantMix: () -> Unit,
@@ -262,15 +265,11 @@ private fun ArtistContent(
     var downloadMenuOpen by rememberSaveable { mutableStateOf(false) }
     var playAlbumsOpen by rememberSaveable { mutableStateOf(false) }
     var menuSongId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showAllTopSongs by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val asTable = showsTrackTable()
-    // All of them, shown or not: picks count and are queued even once "Show less" hides their rows.
-    val tracks = remember(state.topSongs, state.availability) {
-        state.topSongs.mapIndexed { index, song ->
-            SelectableTrack(topSongKey(index, song), song, state.availability.isAvailable(song))
-        }.toImmutableList()
-    }
+    val topSongs = remember(state.topSongs) { state.topSongs.take(TOP_SONGS_PREVIEW) }
+    val topSongRows = state.topSongRows
+    val tracks = remember(topSongs, topSongRows) { topSongRows.selectable(topSongs) }
 
     HeroDetailLayout(
         listState = listState,
@@ -363,15 +362,11 @@ private fun ArtistContent(
                 }
             }
         }
-        if (state.topSongs.isNotEmpty()) {
+        if (topSongs.isNotEmpty()) {
             item(key = "topSongsHeader", contentType = "sectionHeader") {
                 SectionHeader(
                     title = stringResource(R.string.feature_artist_top_songs),
-                    onSeeAllClick = if (!showAllTopSongs && state.topSongs.size > TOP_SONGS_PREVIEW) {
-                        { showAllTopSongs = true }
-                    } else {
-                        null
-                    },
+                    onSeeAllClick = onTopSongsClick,
                     horizontalPadding = margin,
                 )
             }
@@ -380,77 +375,20 @@ private fun ArtistContent(
                     TrackTableHeader(leading = TrackRowLeading.Art, showAlbum = true)
                 }
             }
-            val shown = if (showAllTopSongs) state.topSongs else state.topSongs.take(TOP_SONGS_PREVIEW)
-            itemsIndexed(shown, key = { index, song -> topSongKey(index, song) }, contentType = { _, _ -> "track" }) {
-                    index,
-                    song,
-                ->
-                val key = topSongKey(index, song)
-                val row = remember(song, state.availability, state.currentSong) { state.trackRow(song) }
-                // Swipes queue the song; while selecting, rows only pick.
-                TrackSwipeBox(
-                    onPlayNext = { onSongSwipe(song, QueuePlacement.Next) },
-                    onAddToQueue = { onSongSwipe(song, QueuePlacement.End) },
-                    modifier = Modifier.padding(
-                        horizontal = if (asTable) SegueSpacing.none else extraScreenMargin(margin),
-                    ),
-                    enabled = row.isAvailable && !selection.isActive,
-                ) {
-                    val onClick = { if (selection.isActive) selection.toggle(key) else onPlayTopSong(index) }
-                    val onLongClick = { selection.longPress(index, key) }
-                    if (asTable) {
-                        TrackTableRow(
-                            state = row,
-                            isFavorite = song.isStarred,
-                            onClick = onClick,
-                            onFavoriteClick = {
-                                onSongAction(song, if (song.isStarred) MediaAction.Unfavorite else MediaAction.Favorite)
-                            },
-                            onMoreClick = { menuSongId = song.id },
-                            leading = TrackRowLeading.Art,
-                            showAlbum = true,
-                            onLongClick = onLongClick,
-                            selection = selection.stateOf(key),
-                            onLongClickLabel = stringResource(DesignR.string.ds_select),
-                        )
-                    } else {
-                        TrackRow(
-                            state = row,
-                            onClick = onClick,
-                            onLongClick = onLongClick,
-                            onMoreClick = if (selection.isActive) null else ({ menuSongId = song.id }),
-                            selection = selection.stateOf(key),
-                            onLongClickLabel = stringResource(DesignR.string.ds_select),
-                        )
-                    }
-                }
-            }
-            if (showAllTopSongs) {
-                item(key = "topSongsLess", contentType = "button") {
-                    TextButton(
-                        onClick = { showAllTopSongs = false },
-                        modifier = Modifier.padding(horizontal = margin - TEXT_BUTTON_INSET),
-                    ) { Text(stringResource(R.string.feature_artist_show_less)) }
-                }
-            }
+            topSongItems(
+                songs = topSongs,
+                rows = topSongRows,
+                selection = selection,
+                asTable = asTable,
+                margin = margin,
+                onPlay = onPlayTopSong,
+                onMoreClick = { menuSongId = it.id },
+                onSongAction = onSongAction,
+                onSongSwipe = onSongSwipe,
+            )
         }
         // Grouped by release type (DESIGN.md §4.4), in the order Play albums queues them.
-        albumSection("albums", R.string.feature_artist_section_albums, state.albums, margin, onAlbumClick)
-        albumSection(
-            "epsAndSingles",
-            R.string.feature_artist_section_eps_and_singles,
-            state.epsAndSingles,
-            margin,
-            onAlbumClick,
-        )
-        albumSection(
-            "compilations",
-            R.string.feature_artist_section_compilations,
-            state.compilations,
-            margin,
-            onAlbumClick,
-        )
-        albumSection("appearsOn", R.string.feature_artist_section_appears_on, state.appearsOn, margin, onAlbumClick)
+        state.albumSections.forEach { albumSection(it, margin, onAlbumClick, onAlbumsClick) }
         if (state.similarArtists.isNotEmpty()) {
             item(key = "similar", contentType = "artistCarousel") {
                 SimilarArtists(state.similarArtists, margin, onArtistClick)
@@ -496,21 +434,14 @@ private fun ArtistContent(
         }
     }
     state.topSongs.firstOrNull { it.id == menuSongId }?.let { song ->
-        MediaContextMenu(
-            header = song.toMenuHeader(),
-            actions = MediaActions.song(
-                isStarred = song.isStarred,
-                hasAlbum = song.albumId != null,
-                hasArtist = song.artistId != null && song.artistId != artist.id,
-            ),
+        TopSongMenu(
+            song = song,
+            artistId = artist.id,
             onAction = { onSongAction(song, it) },
             onDismissRequest = { menuSongId = null },
         )
     }
 }
-
-/** A top song row's key in the list, which names it in the selection too. */
-private fun topSongKey(index: Int, song: Song) = "top-$index-${song.id}"
 
 /** The pill that is fetching its songs, if it is one of them. */
 private val PreparingPlayback.pill: QueuePlacement?
@@ -521,21 +452,22 @@ private val PreparingPlayback.pill: QueuePlacement?
         PreparingPlayback.None, PreparingPlayback.Shuffle, PreparingPlayback.InstantMix -> null
     }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
-    key: String,
-    title: Int,
-    albums: ImmutableList<Album>,
+private fun LazyListScope.albumSection(
+    section: ArtistAlbumSection,
     margin: Dp,
     onAlbumClick: (String) -> Unit,
+    onSeeAllClick: (ArtistAlbumGroup) -> Unit,
 ) {
-    if (albums.isEmpty()) return
-    item(key = key, contentType = "albumCarousel") {
-        val cards = remember(albums) { albums.map { it.toCardState(it.year?.toString().orEmpty()) }.toImmutableList() }
+    item(key = section.group, contentType = "albumCarousel") {
+        val cards = remember(section) {
+            section.albums.map { it.toCardState(it.year?.toString().orEmpty()) }.toImmutableList()
+        }
         AlbumCarouselSection(
-            title = stringResource(title),
+            title = stringResource(section.group.title),
             albums = cards,
             onAlbumClick = { onAlbumClick(it.id) },
             modifier = Modifier.padding(top = SegueSpacing.lg),
+            onSeeAllClick = { onSeeAllClick(section.group) },
             horizontalPadding = margin,
         )
     }

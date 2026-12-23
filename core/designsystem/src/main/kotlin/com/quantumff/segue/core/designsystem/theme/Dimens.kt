@@ -64,7 +64,6 @@ object SegueSizes {
     val icon = 24.dp
     val iconSmall = 20.dp
     val iconTransport = 28.dp
-    val iconEmptyState = 48.dp
     val badge = 16.dp
     val explicitBadge = 14.dp
 
@@ -135,6 +134,9 @@ object SegueSizes {
     val selectionToolbar = 56.dp
     val selectionRing = 2.dp
     val quickAction = 56.dp
+
+    /** One star of a rating, side by side with the others. */
+    val ratingStar = 28.dp
     val chip = 32.dp
     val pill = 28.dp
     val spinner = 20.dp

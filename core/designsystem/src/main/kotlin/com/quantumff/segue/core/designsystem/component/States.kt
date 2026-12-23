@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -51,8 +53,8 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import kotlinx.coroutines.delay
 
 /**
- * Empty state (DESIGN.md §5.8): centered 48 icon (muted), 16 gap, `titleMedium`, a muted
- * `bodyMedium` message (2 lines max), and an optional tonal button.
+ * Empty state (DESIGN.md §5.8): a centered 32 icon (muted) in a 72 circle, 16 gap, `titleMedium`, a short
+ * muted `bodyMedium` message, and an optional tonal button.
  */
 @Composable
 fun EmptyState(
@@ -71,12 +73,15 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(SegueSizes.iconEmptyState),
-        )
+        Box(
+            modifier = Modifier
+                .size(EMPTY_CIRCLE)
+                // From the icon's own color, so it also suits a state shown over art.
+                .background(iconTint.copy(alpha = EMPTY_CIRCLE_ALPHA), SegueShapes.full),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(EMPTY_ICON))
+        }
         Spacer(Modifier.height(SegueSpacing.lg))
         Text(
             text = title,
@@ -91,8 +96,9 @@ fun EmptyState(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = EMPTY_MESSAGE_LINES,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = EMPTY_MESSAGE_WIDTH),
             )
         }
         if (actionLabel != null) {
@@ -101,6 +107,14 @@ fun EmptyState(
         }
     }
 }
+
+private val EMPTY_CIRCLE = 72.dp
+private val EMPTY_ICON = 32.dp
+private const val EMPTY_CIRCLE_ALPHA = 0.16f
+
+/** Two at the default text size; more only so that large text isn't cut. */
+private const val EMPTY_MESSAGE_LINES = 5
+private val EMPTY_MESSAGE_WIDTH = 320.dp
 
 /** Error with no cached data: the empty state with an `error` icon and a Retry button. */
 @Composable

@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -239,10 +238,8 @@ private fun ReorderableQueueList(
     val menuTrack = menuKey?.let { key -> state.items.firstOrNull { it.key == key } as? QueueListItem.Track }
     if (menuKey != null && menuTrack == null) SideEffect { menuKey = null }
 
-    // Large text needs the title's width sooner.
-    val narrowWidth = NARROW_WIDTH * LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints {
-        val narrow = maxWidth < narrowWidth
+        val narrow = maxWidth < NARROW_WIDTH
         LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
             state.remoteOffer?.let { offer ->
                 item(key = BANNER_KEY, contentType = BANNER_KEY) {
@@ -341,7 +338,7 @@ internal fun queueIndexOf(rows: List<QueueListItem>, key: String, hasBanner: Boo
 }
 
 /**
- * "Nude · 2:31 · 5 min ago". The age compares the server's save time with this device's clock;
+ * "Nude · Radiohead · 2:31 · 5 min ago". The age compares the server's save time with this device's clock;
  * under a minute, or in the future (a skewed clock), it reads "Just now". Display only: sync
  * decisions never use the device clock.
  */
@@ -351,6 +348,7 @@ private fun RemoteQueueOffer.toBannerState(): ContinueFromDeviceState {
     val justNow = stringResource(R.string.feature_queue_just_now)
     val detail = listOfNotNull(
         currentTitle,
+        currentArtist,
         formatDuration(positionMillis / MILLIS_PER_SECOND).takeIf { positionMillis > 0 },
         changedAt?.let {
             if (now - it < DateUtils.MINUTE_IN_MILLIS) {
@@ -365,8 +363,11 @@ private fun RemoteQueueOffer.toBannerState(): ContinueFromDeviceState {
 
 private const val BANNER_KEY = "banner"
 
-/** Narrower than this, a phone held sideways or a small one, the rows' durations go under their titles. */
-private val NARROW_WIDTH = 380.dp
+/**
+ * Narrower than this, beside the art of a phone held sideways, the rows' durations go under their titles.
+ * Not with large text: there the duration takes less from the artist in its own column.
+ */
+private val NARROW_WIDTH = 320.dp
 private const val MILLIS_PER_SECOND = 1_000L
 
 internal val PreviewQueue = QueueUiState(
@@ -397,7 +398,13 @@ internal val PreviewQueue = QueueUiState(
     trackCount = 6,
     currentPlace = 4,
     totalMillis = 1_500_000,
-    remoteOffer = RemoteQueueOffer("Feishin", 12, "Nude", positionMillis = 151_000, changedAt = null),
+    remoteOffer = RemoteQueueOffer(
+        "Feishin",
+        trackCount = 12,
+        currentTitle = "Nude",
+        currentArtist = "Radiohead",
+        positionMillis = 151_000,
+    ),
     isLoading = false,
 )
 

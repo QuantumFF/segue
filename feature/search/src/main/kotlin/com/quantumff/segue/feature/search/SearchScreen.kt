@@ -111,11 +111,14 @@ import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
+import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.SearchResult
 import com.quantumff.segue.core.model.Song
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -169,6 +172,7 @@ fun SearchScreen(
                 viewModel.onResultOpened()
                 onPlaylistClick(id)
             },
+            onPlaylistAction = { playlist, action -> viewModel.onPlaylistAction(playlist, action, menuHost) },
         )
     }
     SearchContent(
@@ -205,11 +209,22 @@ data class SearchCallbacks(
     val onArtistAction: (Artist, MediaAction) -> Unit,
     /** A playlist result's tap: opens its playlist page. */
     val onPlaylistClick: (String) -> Unit,
+    val onPlaylistAction: (Playlist, MediaAction) -> Unit,
 ) {
     companion object {
         val None =
             SearchCallbacks({
-            }, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {})
+            }, {
+            }, {
+            }, {
+            }, {
+            }, {
+            }, {
+            }, {
+            }, {
+            }, {
+            }, { _, _ ->
+            }, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> })
     }
 }
 
@@ -294,7 +309,7 @@ fun SearchContent(
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 
-    menu?.let { target -> ResultMenu(target, openingCallbacks, onDismissRequest = { menu = null }) }
+    menu?.let { target -> ResultMenu(target, uiState.pinned, openingCallbacks, onDismissRequest = { menu = null }) }
 }
 
 /** The state of a list that each of [reselections] scrolls to the top. */
@@ -356,6 +371,7 @@ private fun SearchCallbacks.closingKeyboardOnOpen(closeKeyboard: () -> Unit): Se
         onSongAction = closingMenu(onSongAction),
         onAlbumAction = closingMenu(onAlbumAction),
         onArtistAction = closingMenu(onArtistAction),
+        onPlaylistAction = closingMenu(onPlaylistAction),
     )
 }
 
@@ -374,10 +390,18 @@ private sealed interface MenuTarget {
     data class OfAlbum(val album: Album) : MenuTarget
 
     data class OfArtist(val artist: Artist) : MenuTarget
+
+    data class OfPlaylist(val playlist: Playlist) : MenuTarget
 }
 
 @Composable
-private fun ResultMenu(target: MenuTarget, callbacks: SearchCallbacks, onDismissRequest: () -> Unit) {
+private fun ResultMenu(
+    target: MenuTarget,
+    pinned: ImmutableMap<PinKind, ImmutableSet<String>>,
+    callbacks: SearchCallbacks,
+    onDismissRequest: () -> Unit,
+) {
+    fun isDownloaded(kind: PinKind, id: String) = id in pinned[kind].orEmpty()
     when (target) {
         is MenuTarget.OfSong -> MediaContextMenu(
             header = target.song.toMenuHeader(),
@@ -392,15 +416,33 @@ private fun ResultMenu(target: MenuTarget, callbacks: SearchCallbacks, onDismiss
 
         is MenuTarget.OfAlbum -> MediaContextMenu(
             header = target.album.toMenuHeader(),
-            actions = MediaActions.album(isStarred = target.album.isStarred, hasArtist = target.album.artistId != null),
+            actions = MediaActions.album(
+                isStarred = target.album.isStarred,
+                hasArtist = target.album.artistId != null,
+                isDownloaded = isDownloaded(PinKind.Album, target.album.id),
+            ),
             onAction = { callbacks.onAlbumAction(target.album, it) },
             onDismissRequest = onDismissRequest,
         )
 
         is MenuTarget.OfArtist -> MediaContextMenu(
             header = target.artist.toMenuHeader(),
-            actions = MediaActions.artist(isStarred = target.artist.isStarred),
+            actions = MediaActions.artist(
+                isStarred = target.artist.isStarred,
+                isDownloaded = isDownloaded(PinKind.Artist, target.artist.id),
+            ),
             onAction = { callbacks.onArtistAction(target.artist, it) },
+            onDismissRequest = onDismissRequest,
+        )
+
+        // Rename and Delete stay on the playlist's own page and on the Playlists tab, with their dialogs.
+        is MenuTarget.OfPlaylist -> MediaContextMenu(
+            header = target.playlist.toMenuHeader(),
+            actions = MediaActions.playlist(
+                editable = false,
+                isDownloaded = isDownloaded(PinKind.Playlist, target.playlist.id),
+            ),
+            onAction = { callbacks.onPlaylistAction(target.playlist, it) },
             onDismissRequest = onDismissRequest,
         )
     }
@@ -591,18 +633,23 @@ private fun ResultsContent(
     Column(Modifier.fillMaxSize()) {
         FilterRow(filter = filter, results = results, margin = margin, onFilterChange = callbacks.onFilterChange)
         // Its own line under the chips (DESIGN.md §5.8), so it never covers a filter chip.
-        if (results.offline && !result.isEmpty()) {
+        if (results.offline && !result.isEmpty(filter)) {
             StatusChip(
                 label = stringResource(R.string.feature_search_offline_results),
                 modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.xs),
             )
         }
-        if (result.isEmpty()) {
+        if (result.isEmpty(filter)) {
             EmptyState(
                 icon = SegueIcons.Search,
-                title = stringResource(R.string.feature_search_no_results, query),
-                message = if (results.offline) stringResource(R.string.feature_search_no_results_offline) else null,
-                modifier = Modifier.weight(1f),
+                title = stringResource(R.string.feature_search_no_results),
+                message = when {
+                    !result.isEmpty(SearchFilter.All) -> stringResource(R.string.feature_search_no_results_filter)
+                    results.offline -> stringResource(R.string.feature_search_no_results_offline)
+                    else -> stringResource(R.string.feature_search_no_results_message, query)
+                },
+                // In the middle of what shows above the mini player.
+                modifier = Modifier.weight(1f).padding(bottom = bottom),
             )
             return
         }
@@ -616,10 +663,15 @@ private fun ResultsContent(
         ) {
             when (filter) {
                 SearchFilter.All -> allResults(sections, result, currentSong, margin, asTable, callbacks, onMoreClick)
+
                 SearchFilter.Songs -> songRows(result.songs, currentSong, asTable, rowModifier, callbacks, onMoreClick)
+
                 SearchFilter.Albums -> albumRows(result.albums, rowModifier, callbacks.onAlbumClick, onMoreClick)
+
                 SearchFilter.Artists -> artistRows(result.artists, rowModifier, callbacks.onArtistClick, onMoreClick)
-                SearchFilter.Playlists -> playlistRows(result.playlists, rowModifier, callbacks.onPlaylistClick)
+
+                SearchFilter.Playlists ->
+                    playlistRows(result.playlists, rowModifier, callbacks.onPlaylistClick, onMoreClick)
             }
         }
     }
@@ -737,7 +789,12 @@ private fun LazyListScope.allResults(
                 },
             )
         }
-        playlistRows(result.playlists.take(ALL_PLAYLIST_LIMIT), rowModifier, callbacks.onPlaylistClick)
+        playlistRows(
+            result.playlists.take(ALL_PLAYLIST_LIMIT),
+            rowModifier,
+            callbacks.onPlaylistClick,
+            onMoreClick,
+        )
     }
     if (SearchFilter.Songs in sections) {
         item(key = "songsHeader", contentType = "header") {
@@ -819,6 +876,8 @@ private fun LazyListScope.albumRows(
             onClick = { onAlbumClick(album.id) },
             onLongClick = { onMoreClick(MenuTarget.OfAlbum(album)) },
             onMoreClick = { onMoreClick(MenuTarget.OfAlbum(album)) },
+            compact = true,
+            isFavorite = album.isStarred,
             modifier = rowModifier,
         )
     }
@@ -838,6 +897,8 @@ private fun LazyListScope.artistRows(
             onClick = { onArtistClick(artist.id) },
             onLongClick = { onMoreClick(MenuTarget.OfArtist(artist)) },
             onMoreClick = { onMoreClick(MenuTarget.OfArtist(artist)) },
+            compact = true,
+            isFavorite = artist.isStarred,
             artShape = SegueShapes.full,
             placeholderIcon = SegueIcons.Artist,
             modifier = rowModifier,
@@ -854,6 +915,7 @@ private fun LazyListScope.playlistRows(
     playlists: List<Playlist>,
     rowModifier: Modifier,
     onPlaylistClick: (String) -> Unit,
+    onMoreClick: (MenuTarget) -> Unit,
 ) {
     items(playlists, key = { "playlist:${it.id}" }, contentType = { "playlist" }) { playlist ->
         MediaRow(
@@ -865,13 +927,23 @@ private fun LazyListScope.playlistRows(
             ),
             coverArtId = playlist.coverArtId,
             onClick = { onPlaylistClick(playlist.id) },
+            onLongClick = { onMoreClick(MenuTarget.OfPlaylist(playlist)) },
+            onMoreClick = { onMoreClick(MenuTarget.OfPlaylist(playlist)) },
+            compact = true,
             placeholderIcon = SegueIcons.Playlists,
             modifier = rowModifier,
         )
     }
 }
 
-private fun SearchResult.isEmpty() = artists.isEmpty() && albums.isEmpty() && songs.isEmpty() && playlists.isEmpty()
+/** Whether [filter] has nothing to list. */
+private fun SearchResult.isEmpty(filter: SearchFilter): Boolean = when (filter) {
+    SearchFilter.All -> artists.isEmpty() && albums.isEmpty() && songs.isEmpty() && playlists.isEmpty()
+    SearchFilter.Songs -> songs.isEmpty()
+    SearchFilter.Albums -> albums.isEmpty()
+    SearchFilter.Artists -> artists.isEmpty()
+    SearchFilter.Playlists -> playlists.isEmpty()
+}
 
 private val SearchFilter.label: Int
     get() = when (this) {
@@ -887,7 +959,9 @@ private const val ALL_SONG_LIMIT = 20
 
 /** "All" shows up to this many playlists, then "See all". */
 private const val ALL_PLAYLIST_LIMIT = 5
-private val ARTIST_CIRCLE = 72.dp
+
+/** Wide enough for most artists' names. */
+private val ARTIST_CIRCLE = SegueSizes.artistCircle
 private val ALBUM_CARD = 128.dp
 
 @PreviewSegueThemes

@@ -10,9 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,7 @@ class QueueMenuTest {
             "Remove from queue",
         ).inOrder()
         assertThat(items.filter { it.destructive }.map { it.label }).containsExactly("Remove from queue")
+        assertThat(items.filter { it.quick }.map { it.label }).containsExactly("Play next", "Add to playlist")
     }
 
     @Test
@@ -108,13 +111,13 @@ class QueueMenuTest {
             SegueTheme {
                 Column {
                     Box(Modifier.width(411.dp).height(300.dp)) { QueueContent(PreviewQueue, QueueActions()) }
-                    Box(Modifier.width(340.dp).height(300.dp)) { QueueContent(PreviewQueue, QueueActions()) }
+                    Box(Modifier.width(300.dp).height(300.dp)) { QueueContent(PreviewQueue, QueueActions()) }
                 }
             }
         }
 
         compose.onAllNodesWithText("4:15").assertCountEquals(1)
-        compose.onAllNodesWithText("4:15 · Radiohead · In Rainbows").assertCountEquals(1)
+        compose.onAllNodesWithText("4:15 · Radiohead").assertCountEquals(1)
     }
 
     @Test
@@ -162,6 +165,21 @@ class QueueMenuTest {
 
     private fun QueueListItem.movedUpAfter(position: Int): QueueListItem =
         if (this is QueueListItem.Track && this.position > position) copy(position = this.position - 1) else this
+
+    @Test
+    fun `a row reads handle, title and artist, duration, more`() {
+        compose.setContent {
+            SegueTheme { QueueTrackRow(state = track().row, isDragging = false, onClick = {}, onMoreClick = {}) }
+        }
+
+        val edges = listOf(
+            compose.onNodeWithContentDescription("Reorder"),
+            compose.onNodeWithText("Radiohead", useUnmergedTree = true),
+            compose.onNodeWithText("4:50", useUnmergedTree = true),
+            compose.onNodeWithContentDescription("More options"),
+        ).map { it.getUnclippedBoundsInRoot().left.value }
+        assertThat(edges).isInStrictOrder()
+    }
 
     @Test
     fun `a dragged row hides its more button`() {

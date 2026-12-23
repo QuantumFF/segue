@@ -284,8 +284,8 @@ class NowPlayingViewModel @Inject constructor(
         uiState.value.track?.let { songInfo.open(it.songId) }
     }
 
-    fun addToQueue(songs: List<Song>) {
-        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs), QueuePlacement.End) }
+    fun queue(songs: List<Song>, placement: QueuePlacement) {
+        viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs), placement) }
     }
 
     /** Saves the queue, in play order, as a new playlist called [name]. */

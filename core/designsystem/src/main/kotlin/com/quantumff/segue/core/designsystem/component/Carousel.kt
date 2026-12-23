@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +40,8 @@ import kotlinx.collections.immutable.ImmutableList
 /**
  * Horizontal carousel (DESIGN.md §4.1): a `LazyRow` with the screen's side margin
  * ([horizontalPadding], see [screenMargin]) as content padding, spacing 12, snap fling, and an
- * optional trailing "See all" tile the size of one item.
+ * optional trailing "See all" tile the size of one item. A row nobody has scrolled stays at its start as
+ * [items] change.
  */
 @Composable
 fun <T : Any> HorizontalCarousel(
@@ -53,6 +55,12 @@ fun <T : Any> HorizontalCarousel(
     itemContent: @Composable (T) -> Unit,
 ) {
     val state = rememberLazyListState()
+    // The row holds on to the item at its start, so items that arrive before that one would leave it scrolled.
+    // An effect runs before the row is measured with them.
+    DisposableEffect(items) {
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+        onDispose {}
+    }
     LazyRow(
         state = state,
         modifier = modifier.fillMaxWidth(),

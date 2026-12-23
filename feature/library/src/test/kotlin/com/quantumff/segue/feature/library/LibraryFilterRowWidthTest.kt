@@ -30,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The filter row fits any width (DESIGN.md §4.2): its chips scroll, and the item count never shares their space. */
 @RunWith(RobolectricTestRunner::class)
@@ -81,6 +82,28 @@ class LibraryFilterRowWidthTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `the count line queues the albums in one tap on a small phone`() {
+        show()
+
+        listOf("Play next", "Add to queue").forEach { button ->
+            compose.onNodeWithContentDescription(button).assertIsDisplayed()
+            assertThat(compose.onNodeWithContentDescription(button).left()).isAtLeast(count().right())
+        }
+    }
+
+    @Test
+    // Wider than the 411 of a phone, because so is the test font.
+    @Config(qualifiers = "w440dp-h891dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the tabs spread from margin to margin when they fit`() {
+        show()
+
+        assertThat(label("Albums").left().value).isWithin(1f).of(16f)
+        assertThat(label("Downloads").right().value).isWithin(1f).of(424f)
+    }
+
+    @Test
     fun `Play and Shuffle are only for a list with albums, and not while selecting`() {
         val state = mutableStateOf(LibraryUiState(albumCount = 1234))
         show { state.value }
@@ -95,6 +118,8 @@ class LibraryFilterRowWidthTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Play albums").assertDoesNotExist()
     }
+
+    private fun label(tab: String) = compose.onNodeWithText(tab, useUnmergedTree = true)
 
     private fun count() = compose.onNodeWithText("1,234 albums")
 

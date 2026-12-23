@@ -93,7 +93,7 @@ internal fun PinchResizableGrid(
     val layoutDirection = LocalLayoutDirection.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = maxWidth - horizontalPadding * 2
-        val cell = albumGridCell(width)
+        val cell = albumGridCell(width, density.fontScale)
         val usual = usualColumns(width, cell, SegueSpacing.gutter)
         val columns = gridColumns(width, cell, SegueSpacing.gutter, shown)
         SideEffect {

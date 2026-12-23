@@ -9,6 +9,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.testing.data.TestData
@@ -28,6 +31,8 @@ class PlaylistEditSemanticsTest {
 
     private val moves = mutableListOf<Pair<Int, Int>>()
     private val removed = mutableListOf<String>()
+    private var editBacks = 0
+    private var saves = 0
 
     private val songs = listOf(TestData.song("a"), TestData.song("b"), TestData.song("c"))
     private val editing = PlaylistUiState(
@@ -77,6 +82,27 @@ class PlaylistEditSemanticsTest {
         rowNodes().assertCountEquals(0)
     }
 
+    @Test
+    fun `each edit row has a visible Remove button`() {
+        show(editing)
+
+        compose.onNodeWithContentDescription("Remove ${songs[1].title}").performClick()
+
+        assertThat(removed).containsExactly(editing.entries[1].key)
+    }
+
+    @Test
+    fun `Back is the one way to leave without saving, beside Save`() {
+        show(editing.copy(hasChanges = true))
+
+        compose.onNodeWithContentDescription("Cancel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Save").performClick()
+
+        assertThat(editBacks).isEqualTo(1)
+        assertThat(saves).isEqualTo(1)
+    }
+
     /** The edit rows: the nodes carrying a Remove custom action. */
     private fun rowNodes() = compose.onAllNodes(
         SemanticsMatcher("has a Remove custom action") { node ->
@@ -109,8 +135,8 @@ class PlaylistEditSemanticsTest {
                     onPlaylistAction = {},
                     onEditClick = {},
                     onCancelEditClick = {},
-                    onSaveClick = {},
-                    onEditBack = {},
+                    onSaveClick = { saves++ },
+                    onEditBack = { editBacks++ },
                     onKeepEditingClick = {},
                     onMove = { from, to -> moves += from to to },
                     onRemoveEntry = { removed += it },

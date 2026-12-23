@@ -68,7 +68,7 @@ internal fun QueueHeader(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = SegueSizes.touchTarget)
-            // No end padding: the buttons stand over the rows' ⋮ and drag handles.
+            // No end padding: the last button stands over the rows' ⋮.
             .padding(start = SegueSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -123,7 +123,7 @@ internal fun QueueHeader(
     }
 }
 
-/** "48 min · ends 21:40", or "48 min" alone while the queue has no end. The clock is the device's, 12 or 24 hour. */
+/** "48 min · ends 21:40", or "48 min" alone while the queue has no end, on repeat. The clock is the device's, 12 or 24 hour. */
 @Composable
 private fun queueTimes(totalMillis: Long, endsAtMillis: Long?): String {
     val minutes = ((totalMillis + MILLIS_PER_MINUTE / 2) / MILLIS_PER_MINUTE).coerceAtLeast(1).toInt()

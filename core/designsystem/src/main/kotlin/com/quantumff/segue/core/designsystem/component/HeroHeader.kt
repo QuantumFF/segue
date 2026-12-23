@@ -23,14 +23,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.zIndex
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.art.ArtNoise
 import com.quantumff.segue.core.designsystem.art.BlurredArt
@@ -101,8 +101,8 @@ data class HeroHeaderState(
  * art thumbnail, text and actions, so tracks show below it ([heroLayout]).
  *
  * @param actions the first action row: [HeroPills] with a button on each side, centered on compact width.
- * @param secondaryActions the second row (rating, favorite, ⋮), right under the first. Each row wraps when
- * it can't fit on one line.
+ * @param secondaryActions the second row (rating, favorite), right under the first. Each row wraps when it
+ * can't fit on one line. The page's ⋮ is only in the top bar, which is always in reach.
  */
 @Composable
 fun HeroHeader(
@@ -220,13 +220,17 @@ internal fun heroTopPadding(layout: HeroLayout): Dp =
 
 /**
  * The hero art's [size], smaller where it would push something out: on compact width it stays clear of the
- * top bar's buttons, and on a small phone both action rows and the first track show above the mini
- * player. Beside the wide hero's art each action row keeps to one line (DESIGN.md §4.3, §5.4).
+ * top bar's buttons, and on a small phone both action rows and two tracks show above the mini player.
+ * Beside the wide hero's art each action row keeps to one line (DESIGN.md §4.3, §5.4).
  */
 internal fun heroArtThatFits(size: Dp, layout: HeroLayout, width: Dp, screenHeight: Dp): Dp = when (layout) {
     HeroLayout.Compact -> min(
         size,
-        min(width - TOP_BAR_BUTTONS * 2, screenHeight - COMPACT_AROUND_ART).coerceAtLeast(COMPACT_ART_MIN),
+        if (screenHeight < SMALL_PHONE_HEIGHT) {
+            COMPACT_ART_MIN
+        } else {
+            (width - TOP_BAR_BUTTONS * 2).coerceAtLeast(COMPACT_ART_MIN)
+        },
     )
 
     HeroLayout.Wide -> min(
@@ -261,13 +265,16 @@ private fun CompactHero(
         }
         Spacer(Modifier.height(SegueSpacing.md))
         // Half the page's margin: the buttons' targets are wider than their icons, and a 360 wide phone
-        // fits five stars and two buttons on one line.
+        // fits the pills and two buttons on one line.
         HeroActions(
             alignment = Alignment.CenterHorizontally,
             actions = actions,
             secondaryActions = secondaryActions,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SegueSpacing.sm),
         )
+        // The second row's targets are taller than what they draw, which sets it apart from what follows.
+        // The pills fill theirs, so a hero that ends in them, or in its text, needs the gap itself.
+        if (secondaryActions == null) Spacer(Modifier.height(SegueSpacing.lg))
     }
 }
 
@@ -363,23 +370,16 @@ private fun HeroActions(
     secondaryActions: (@Composable RowScope.() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier) {
-        // Where there's room, the second row's gaps set the heart apart from the stars before it.
-        val secondaryGap = if (maxWidth >= HERO_ACTIONS_ROOMY_WIDTH) SegueSpacing.lg else HeroActionGap
-        Column(
-            modifier = if (alignment == Alignment.CenterHorizontally) Modifier.fillMaxWidth() else Modifier,
-            horizontalAlignment = alignment,
-        ) {
-            HeroActionRow(alignment, HeroActionGap, actions)
-            secondaryActions?.let { HeroActionRow(alignment, secondaryGap, it) }
-        }
+    Column(modifier, horizontalAlignment = alignment) {
+        HeroActionRow(alignment, actions)
+        secondaryActions?.let { HeroActionRow(alignment, it) }
     }
 }
 
 @Composable
-private fun HeroActionRow(alignment: Alignment.Horizontal, gap: Dp, content: @Composable RowScope.() -> Unit) {
+private fun HeroActionRow(alignment: Alignment.Horizontal, content: @Composable RowScope.() -> Unit) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(gap, alignment),
+        horizontalArrangement = Arrangement.spacedBy(HeroActionGap, alignment),
         verticalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
@@ -415,10 +415,11 @@ private fun HeroArt(state: HeroHeaderState, size: Dp) {
 
 /**
  * The subtitle as a link to the album's artist: a button TalkBack announces as "Go to artist", with
- * a 48dp touch target that overlaps the title and metadata rather than pushing them apart.
+ * a 48dp touch target that overlaps the title and metadata rather than pushing them apart. It sits above
+ * the metadata, which would otherwise take a strip off the target accessibility services see.
  */
 @Composable
-private fun Modifier.artistLink(onClick: () -> Unit): Modifier = overflowingTouchTarget(
+private fun Modifier.artistLink(onClick: () -> Unit): Modifier = zIndex(1f).overflowingTouchTarget(
     Modifier.clickable(
         role = Role.Button,
         onClickLabel = stringResource(R.string.ds_action_go_to_artist),
@@ -476,7 +477,8 @@ private fun ColumnScope.HeroText(
             text = metadata,
             style = MaterialTheme.typography.bodySmall.tabularNumbers(),
             color = muted,
-            maxLines = 1,
+            // One line would cut most of it off for someone who reads enlarged text.
+            maxLines = if (LocalDensity.current.fontScale > 1f) LARGE_TEXT_METADATA_LINES else 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
             modifier = Modifier.fillMaxWidth(),
@@ -486,6 +488,7 @@ private fun ColumnScope.HeroText(
 
 private const val TITLE_MAX_LINES = 3
 private const val SHORT_TITLE_MAX_LINES = 2
+private const val LARGE_TEXT_METADATA_LINES = 2
 
 /** Between the buttons of one hero action row. */
 internal val HeroActionGap = SegueSpacing.xs
@@ -493,20 +496,18 @@ internal val HeroActionGap = SegueSpacing.xs
 /** Two buttons at one end of the detail top bar, as many as it has beside the art (an owner's playlist). */
 private val TOP_BAR_BUTTONS = SegueSpacing.xs + SegueSizes.touchTarget * 2
 
-/**
- * What a small phone needs around the compact hero's art: the status bar above it, the text, both action
- * rows and one track under it, then the mini player and the navigation bar.
- */
-private val COMPACT_AROUND_ART = 460.dp
+/** Windows shorter than this get the smallest compact art, so tracks show under both action rows. */
+private val SMALL_PHONE_HEIGHT = 700.dp
 
 /** The compact hero's smallest art, as big as the "Compact headers" one (DESIGN.md §4.3). */
 private val COMPACT_ART_MIN = 120.dp
 
-/** The widest action row, the album's second: five stars and two buttons, each 48, with two gaps. */
-private val HERO_ACTIONS_WIDTH = SegueSizes.touchTarget * 7 + HeroActionGap * 2
-
-/** From this width the second row's gaps are [SegueSpacing.lg] instead. */
-private val HERO_ACTIONS_ROOMY_WIDTH = SegueSizes.touchTarget * 7 + SegueSpacing.lg * 2
+/**
+ * The widest action row, the first: the three pills with a button on each side. The last gap is slack: each
+ * part rounds to whole pixels, so a row given exactly its width in dp can come out a pixel over and wrap.
+ */
+private val HERO_ACTIONS_WIDTH = SegueSizes.touchTarget * 2 + SegueSizes.heroPillWidth * 3 + SegueSpacing.sm * 2 +
+    HeroActionGap * 2 + SegueSpacing.xs
 
 /** The space between an icon button's edge and its icon. */
 private val ICON_BUTTON_INSET = (SegueSizes.touchTarget - SegueSizes.icon) / 2
@@ -518,7 +519,7 @@ private val PreviewHero = HeroHeaderState(
     overline = "Album",
     title = "In Rainbows",
     subtitle = "Radiohead",
-    metadata = "2007 · 10 tracks · 42 min",
+    metadata = "2007 · 10 songs · 42 min",
     coverArtId = null,
 )
 
@@ -536,7 +537,6 @@ private fun HeroHeaderTintPreview() {
             secondaryActions = {
                 RatingBar(rating = 4, onRatingChange = {})
                 SegueIconButton(icon = SegueIcons.Heart, contentDescription = null, onClick = {})
-                SegueIconButton(icon = SegueIcons.MoreVertical, contentDescription = null, onClick = {})
             },
         )
     }

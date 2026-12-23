@@ -181,6 +181,7 @@ fun TrackTableRow(
         title = {
             Text(
                 text = state.title,
+                modifier = Modifier.spokenTitle(state),
                 style = MaterialTheme.typography.titleSmall,
                 color = if (state.isCurrent) {
                     MaterialTheme.colorScheme.primary
@@ -190,12 +191,14 @@ fun TrackTableRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.explicit) {
-                    ExplicitBadge()
-                    Spacer(Modifier.width(SegueSpacing.xs))
+            if (state.explicit || state.artist.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.explicit) {
+                        ExplicitBadge()
+                        Spacer(Modifier.width(SegueSpacing.xs))
+                    }
+                    MutedCell(state.artist)
                 }
-                MutedCell(state.artist)
             }
         },
         album = if (showAlbum) {

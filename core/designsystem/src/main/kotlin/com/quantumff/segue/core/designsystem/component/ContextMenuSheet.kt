@@ -57,8 +57,6 @@ data class ContextMenuHeader(
     val subtitle: String?,
     val coverArtId: String?,
     val circularArt: Boolean = false,
-    /** Drawn in line with the rows' icons instead of the art, for a sheet about no single item. */
-    val icon: ImageVector? = null,
 )
 
 /**
@@ -70,33 +68,21 @@ fun SheetHeader(header: ContextMenuHeader, modifier: Modifier = Modifier, traili
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm)
-            // A heading beside an icon is shorter than the art.
-            .heightIn(min = SegueSizes.iconSmall + SegueSpacing.lg),
+            .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (header.icon == null) {
-            CoverArt(
-                coverArtId = header.coverArtId,
-                displaySize = SegueSizes.sheetHeaderArt,
-                shape = if (header.circularArt) SegueShapes.full else SegueShapes.sm,
-                placeholderIcon = if (header.circularArt) SegueIcons.Artist else SegueIcons.Disc3,
-                modifier = Modifier.size(SegueSizes.sheetHeaderArt),
-            )
-            Spacer(Modifier.width(SegueSpacing.md))
-        } else {
-            Icon(
-                imageVector = header.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(SegueSizes.iconSmall),
-            )
-            Spacer(Modifier.width(SegueSpacing.lg))
-        }
+        CoverArt(
+            coverArtId = header.coverArtId,
+            displaySize = SegueSizes.sheetHeaderArt,
+            shape = if (header.circularArt) SegueShapes.full else SegueShapes.sm,
+            placeholderIcon = if (header.circularArt) SegueIcons.Artist else SegueIcons.Disc3,
+            modifier = Modifier.size(SegueSizes.sheetHeaderArt),
+        )
+        Spacer(Modifier.width(SegueSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(
                 text = header.title,
-                style = with(MaterialTheme.typography) { if (header.icon == null) titleSmall else titleMedium },
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -78,6 +78,15 @@ class LargeTextRowsTest {
     }
 
     @Test
+    fun `a compact media row is as tall as a track row`() {
+        show(fontScale = 1f) {
+            MediaRow(title = TITLE, subtitle = SECOND, coverArtId = null, onClick = {}, compact = true)
+        }
+
+        compose.onNodeWithTag(ROW).assertHeightIsEqualTo(SegueSizes.trackRow)
+    }
+
+    @Test
     fun `a media row grows with large text`() {
         show(fontScale = 2f) { MediaRow(title = TITLE, subtitle = SECOND, coverArtId = null, onClick = {}) }
 
