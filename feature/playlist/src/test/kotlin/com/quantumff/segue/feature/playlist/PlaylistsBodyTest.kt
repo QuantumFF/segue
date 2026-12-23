@@ -11,7 +11,7 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.testing.data.TestData
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,12 +60,13 @@ class PlaylistsBodyTest {
 
     @Test
     fun `cached playlists of an unreachable server say so, and a tap on that retries`() {
-        val playlists = persistentListOf(TestData.playlist("p1", name = "Road trip"))
-        state = state.copy(playlists = playlists, offlineStatus = OfflineStatus.ShowingCachedLibrary)
+        val playlists = List(30) { TestData.playlist("p$it") }.toImmutableList()
+        state = state.copy(playlists = playlists)
         show()
 
-        compose.onNodeWithText("Road trip").assertIsDisplayed()
-        compose.onNodeWithText("Offline · showing cached library").performClick()
+        // The fetch fails once the cached playlists are already on screen.
+        state = state.copy(offlineStatus = OfflineStatus.ShowingCachedLibrary)
+        compose.onNodeWithText("Offline · showing cached library").assertIsDisplayed().performClick()
         assertThat(retries).isEqualTo(1)
 
         // The Library's own chip says this one.

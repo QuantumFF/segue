@@ -371,8 +371,8 @@ internal fun LibraryContent(
     LaunchedEffect(header, state.tab, state.screenState(state.tab)) { header.show() }
     // The fast scroller, or a new sort or filter, takes the list to its top without scrolling the header back.
     val showsGrid = state.showsGrid(state.tab)
-    LaunchedEffect(header, state.tab, showsGrid) {
-        snapshotFlow { scroll.isAtTop(state.tab, showsGrid) }.collect { atTop -> if (atTop) header.showIfFree() }
+    LaunchedEffect(header, state.tab, showsGrid, selection == null) {
+        snapshotFlow { scroll.restsAtTop(state.tab, showsGrid) }.collect { atTop -> if (atTop) header.showIfFree() }
     }
     TabReselectEffect(reselections) { header.show() }
     // A low window has no room for a title that the navigation says already.

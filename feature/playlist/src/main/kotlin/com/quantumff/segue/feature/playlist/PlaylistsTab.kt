@@ -1,6 +1,7 @@
 package com.quantumff.segue.feature.playlist
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -162,25 +163,24 @@ fun PlaylistsBody(
                     }
                 }
 
-                ScreenState.Content -> PlaylistList(
-                    playlists = uiState.playlists,
-                    downloads = uiState.downloads,
-                    onPlaylistClick = onPlaylistClick,
-                    onMoreClick = { menuFor = it },
-                    reselections = reselections,
-                    // While downloads show, the Library's own chip says so above the list.
-                    chip = if (uiState.offlineStatus == OfflineStatus.ShowingCachedLibrary) {
-                        {
-                            OfflineStatusChip(
-                                status = OfflineStatus.ShowingCachedLibrary,
-                                onRetry = onRetry,
-                                modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
+                ScreenState.Content -> Column {
+                    // Not in the list, where it would arrive above the first row, out of sight.
+                    // While downloads show, the Library's own chip says so.
+                    if (uiState.offlineStatus == OfflineStatus.ShowingCachedLibrary) {
+                        OfflineStatusChip(
+                            status = uiState.offlineStatus,
+                            onRetry = onRetry,
+                            modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                        )
+                    }
+                    PlaylistList(
+                        playlists = uiState.playlists,
+                        downloads = uiState.downloads,
+                        onPlaylistClick = onPlaylistClick,
+                        onMoreClick = { menuFor = it },
+                        reselections = reselections,
+                    )
+                }
             }
         }
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
@@ -248,7 +248,6 @@ private fun PlaylistList(
     onPlaylistClick: (String) -> Unit,
     onMoreClick: (Playlist) -> Unit,
     reselections: Flow<Unit>,
-    chip: (@Composable () -> Unit)?,
 ) {
     val listState = rememberLazyListState()
     val firstRowFocus = rememberScreenReaderFocus()
@@ -259,7 +258,6 @@ private fun PlaylistList(
     }
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = bottom)) {
-        if (chip != null) item(key = "offline", contentType = "offline") { chip() }
         itemsIndexed(playlists, key = { _, playlist -> playlist.id }, contentType = { _, _ -> "playlist" }) {
                 index,
                 playlist,

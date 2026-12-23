@@ -34,9 +34,9 @@ internal class LibraryScrollStates private constructor(
         if (showsGrid) grid(tab).scrollToTop(reduceMotion) else list(tab).scrollToTop(reduceMotion)
     }
 
-    /** Whether the [tab]'s grid ([showsGrid]) or list is at its top. */
-    fun isAtTop(tab: LibraryTab, showsGrid: Boolean): Boolean =
-        !(if (showsGrid) grid(tab) else list(tab)).canScrollBackward
+    /** Whether the [tab]'s grid ([showsGrid]) or list is at its top, and not on the move. */
+    fun restsAtTop(tab: LibraryTab, showsGrid: Boolean): Boolean =
+        (if (showsGrid) grid(tab) else list(tab)).let { !it.canScrollBackward && !it.isScrollInProgress }
 
     companion object {
         /** Saves each tab's first visible item and its offset, list then grid, in tab order. */

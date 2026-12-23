@@ -197,6 +197,7 @@ private fun ReorderableQueueList(
     // After a drop, keep the dragged order on screen until the player reports the new queue.
     LaunchedEffect(state.items) { if (drag?.dropped == true) drag = null }
     val rows = drag?.local ?: state.items
+    val historyOpen = (rows.firstOrNull() as? QueueListItem.History)?.expanded == true
     val latestState by rememberUpdatedState(state)
 
     val reorderState = rememberReorderableLazyListState(listState, contentPadding) { from, to ->
@@ -258,10 +259,10 @@ private fun ReorderableQueueList(
                     )
 
                     is QueueListItem.Track -> ReorderableItem(reorderState, key = row.key) { isDragging ->
-                        // Among the rows on screen, as a drag is: never into the collapsed history.
-                        fun moveTo(neighbor: QueueListItem?) = (neighbor as? QueueListItem.Track)?.let { to ->
-                            { actions.onMove(QueueMove(row.position, to.position)) }
-                        }
+                        // Past the current song, one of the two would vanish into the history unless that is open.
+                        fun moveTo(neighbor: QueueListItem?) = (neighbor as? QueueListItem.Track)
+                            ?.takeIf { historyOpen || state.currentKey !in listOf(row.key, it.key) }
+                            ?.let { to -> { actions.onMove(QueueMove(row.position, to.position)) } }
                         QueueSwipeBox(
                             onPlayNext = { actions.onPlayNext(row) },
                             onRemove = { actions.onRemove(row) },

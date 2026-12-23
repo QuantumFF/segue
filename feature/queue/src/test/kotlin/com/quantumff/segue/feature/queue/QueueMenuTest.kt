@@ -122,22 +122,29 @@ class QueueMenuTest {
     }
 
     @Test
-    fun `screen readers move a row up or down, but not into the collapsed history`() {
+    fun `screen readers move a row up or down, but not past the current song into the collapsed history`() {
+        var state by mutableStateOf(PreviewQueue)
         val moves = mutableListOf<QueueMove>()
-        compose.setContent { SegueTheme { QueueContent(PreviewQueue, QueueActions(onMove = { moves += it })) } }
-
-        val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+        compose.setContent { SegueTheme { QueueContent(state, QueueActions(onMove = { moves += it })) } }
+        fun rows() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
             .fetchSemanticsNodes()
             .map { it.config[SemanticsActions.CustomActions] }
             .filter { actions -> actions.any { it.label == "Play next" } }
-        assertThat(rows.map { actions -> actions.map { it.label } }).containsExactly(
-            listOf("Play next", "Remove", "Move down"),
-            listOf("Play next", "Remove", "Move up", "Move down"),
-            listOf("Play next", "Remove", "Move up"),
-        ).inOrder()
+        fun moveLabels() = rows().map { actions -> actions.map { it.label }.filter { it.startsWith("Move") } }
 
-        compose.runOnIdle { rows[1].filter { it.label.startsWith("Move") }.forEach { it.action() } }
-        assertThat(moves).containsExactly(QueueMove(from = 4, to = 3), QueueMove(from = 4, to = 5)).inOrder()
+        assertThat(moveLabels()).containsExactly(emptyList<String>(), listOf("Move down"), listOf("Move up")).inOrder()
+        val (_, next, last) = rows()
+        compose.runOnIdle {
+            next.last().action()
+            last.last().action()
+        }
+        assertThat(moves).containsExactly(QueueMove(from = 4, to = 5), QueueMove(from = 5, to = 4)).inOrder()
+
+        val history = QueueListItem.History(count = 3, expanded = true)
+        state = state.copy(items = (listOf(history) + state.items.drop(1)).toImmutableList())
+        compose.waitForIdle()
+        assertThat(moveLabels())
+            .containsExactly(listOf("Move down"), listOf("Move up", "Move down"), listOf("Move up")).inOrder()
     }
 
     @Test

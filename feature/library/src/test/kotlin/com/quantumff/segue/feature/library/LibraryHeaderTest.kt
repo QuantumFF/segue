@@ -152,6 +152,21 @@ class LibraryHeaderTest {
     }
 
     @Test
+    fun `a list that reached its top while selecting has it back once selecting ends`() {
+        show()
+        scrollDown()
+        state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[0])))
+        compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(LIBRARY_PAGER_TAG)))
+            .performScrollToIndex(0)
+        compose.waitForIdle()
+        assertHeaderHidden()
+
+        state = state.copy(selection = null)
+        compose.waitForIdle()
+        assertHeaderShown()
+    }
+
+    @Test
     fun `with a screen reader it always shows`() {
         val manager = RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)
         shadowOf(manager).setTouchExplorationEnabled(true)

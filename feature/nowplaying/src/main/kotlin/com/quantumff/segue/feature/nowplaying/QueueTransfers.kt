@@ -8,6 +8,7 @@ import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.playback.QueueControls
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine.Companion.deviceName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -33,26 +34,37 @@ internal class QueueTransfers(
 ) {
     private val fetched = MutableStateFlow<RemotePlayQueue?>(null)
     private val oneAtATime = Mutex()
+    private var loading: Job? = null
 
     /** Set while a fetched queue waits for [confirmLoad] or [cancelLoad]. */
     val offer: Flow<QueueLoadOffer?> = fetched.map { it?.let { QueueLoadOffer(it.songs.size, it.deviceName) } }
 
-    fun save() = run {
-        try {
-            if (controls.uploadQueue()) SAVED else SAVE_FAILED
-        } catch (_: RemoteException) {
-            SAVE_FAILED
+    fun save() {
+        run {
+            try {
+                if (controls.uploadQueue()) SAVED else SAVE_FAILED
+            } catch (_: RemoteException) {
+                SAVE_FAILED
+            }
         }
     }
 
-    /** Fetches the server's saved queue. It replaces an empty queue at once; a queue with songs asks first. */
-    fun load() = run {
+    /**
+     * Fetches the server's saved queue. It replaces an empty queue at once; a queue with songs asks first.
+     * Does nothing while a fetch is on its way, whose answer a second one would only ask for again.
+     */
+    fun load() {
+        if (loading?.isActive == true) return
+        loading = run { fetch() }
+    }
+
+    private suspend fun fetch(): SnackbarText? {
         val queue = try {
             controls.fetchRemoteQueue()
         } catch (_: RemoteException) {
-            return@run LOAD_FAILED
+            return LOAD_FAILED
         }
-        when {
+        return when {
             queue == null -> NONE_SAVED
 
             hasQueue() -> {
@@ -81,9 +93,8 @@ internal class QueueTransfers(
     }
 
     /** Runs [transfer] once those before it are done, then shows its message, if any. */
-    private fun run(transfer: suspend () -> SnackbarText?) {
+    private fun run(transfer: suspend () -> SnackbarText?): Job =
         scope.launch { oneAtATime.withLock { transfer() }?.let { snackbars.post(it) } }
-    }
 
     private companion object {
         val SAVED = SnackbarText.of(R.string.feature_nowplaying_queue_saved_to_server)
