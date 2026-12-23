@@ -24,8 +24,14 @@ import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
  * Offload skips the speed processor too: the sink sets speed on the output instead, and outputs
  * that cannot change speed play at 1×. So while [playbackSpeed] is not 1× only outputs that can
  * change speed are offloaded, and the rest decode on the CPU; at 1× any output will do.
+ *
+ * Whatever still decodes on the CPU while the screen is off does so in [batches].
  */
-class ScreenOffOffload(private val context: Context, private val player: Player) {
+class ScreenOffOffload(
+    private val context: Context,
+    private val player: Player,
+    private val batches: ScreenOffBatches,
+) {
     private var screenOff = false
 
     /** True while an audio processor must run (ReplayGain boost): no offload then. */
@@ -68,6 +74,7 @@ class ScreenOffOffload(private val context: Context, private val player: Player)
     }
 
     private fun update() {
+        batches.enabled = screenOff
         val enabled = screenOff && !processingRequired
         val preferences = if (enabled) offloadPreferences() else AudioOffloadPreferences.DEFAULT
         val parameters = player.trackSelectionParameters

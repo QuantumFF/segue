@@ -40,6 +40,7 @@ import com.quantumff.segue.core.playback.service.LoadingWifiLock
 import com.quantumff.segue.core.playback.service.PlaybackComponents
 import com.quantumff.segue.core.playback.service.PlaybackErrorReporter
 import com.quantumff.segue.core.playback.service.QueueEditor
+import com.quantumff.segue.core.playback.service.ScreenOffBatches
 import com.quantumff.segue.core.playback.service.ScreenOffOffload
 import com.quantumff.segue.core.playback.service.SeguePlayer
 import com.quantumff.segue.core.playback.service.SegueSessionCommands
@@ -95,7 +96,8 @@ class SeguePlaybackService : MediaLibraryService() {
         super.onCreate()
         scope = CoroutineScope(SupervisorJob() + components.mainDispatcher)
         val replayGainProcessor = ReplayGainProcessor()
-        exoPlayer = components.createExoPlayer(this, replayGainProcessor)
+        val batches = ScreenOffBatches()
+        exoPlayer = components.createExoPlayer(this, replayGainProcessor, batches)
         player = SeguePlayer(exoPlayer)
         queueSyncListener = QueueSyncListener(player, components.queueSync)
         queueEditor = components.createQueueEditor(player)
@@ -106,7 +108,7 @@ class SeguePlaybackService : MediaLibraryService() {
         stopAndClear = StopAndClear(player, queueEditor, components.queueSync, sleepTimer)
         playbackErrors = PlaybackErrorReporter(exoPlayer) { updateSessionState() }
         prefetcher = components.createPrefetcher(scope)
-        offload = ScreenOffOffload(this, exoPlayer).also { it.start() }
+        offload = ScreenOffOffload(this, exoPlayer, batches).also { it.start() }
         replayGain = ReplayGainController(exoPlayer, replayGainProcessor, offload)
         library = components.createSessionLibrary(this, scope)
 

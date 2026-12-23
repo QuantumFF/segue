@@ -114,10 +114,11 @@ class PlaybackComponents @Inject constructor(
      * offload.
      *
      * [replayGain] runs in the audio sink for ReplayGain boost; it is skipped while offloaded.
+     * [batches] gives the sink its output.
      */
     // Dynamic scheduling lets the playback thread sleep between renders (battery).
     @OptIn(ExperimentalApi::class)
-    fun createExoPlayer(context: Context, replayGain: ReplayGainProcessor): ExoPlayer {
+    fun createExoPlayer(context: Context, replayGain: ReplayGainProcessor, batches: ScreenOffBatches): ExoPlayer {
         val dataSourceFactory = playbackDataSourceFactory(context, cacheDataSourceFactory, resolver)
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -128,6 +129,7 @@ class PlaybackComponents @Inject constructor(
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .setAudioProcessors(arrayOf(replayGain))
+                .setAudioOutputProvider(batches.outputProvider(context))
                 .build()
         }
         return ExoPlayer.Builder(context, renderers)

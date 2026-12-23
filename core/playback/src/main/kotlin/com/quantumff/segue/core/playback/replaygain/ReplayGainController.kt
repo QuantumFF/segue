@@ -12,9 +12,10 @@ import com.quantumff.segue.core.playback.service.ScreenOffOffload
  * volume follows track changes.
  *
  * Switching boost moves the gain between player volume and the processor. The volume changes at
- * once and the processor from its next buffer, so the audio already in the output buffer (well
- * under a second) briefly plays at the wrong level. A seek in place would flush it, but ExoPlayer
- * skips a seek to the current position, so that is left as is: it only happens on the switch.
+ * once and the processor from its next buffer, so the audio already in the output buffer (half a
+ * second, or up to eight just after the screen turns on) briefly plays at the wrong level. A seek
+ * in place would flush it, but ExoPlayer skips a seek to the current position, so that is left as
+ * is: it only happens on the switch.
  */
 class ReplayGainController(
     private val player: Player,
