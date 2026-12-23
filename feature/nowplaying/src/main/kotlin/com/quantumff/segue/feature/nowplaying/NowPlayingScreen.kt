@@ -140,9 +140,9 @@ internal fun NowPlayingScreen(
     onGenreClick: (String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     queueContent: @Composable () -> Unit,
+    dismiss: DismissMotion,
     modifier: Modifier = Modifier,
     start: NowPlayingStart = NowPlayingStart.Default,
-    dismiss: DismissMotion = remember { DismissMotion() },
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

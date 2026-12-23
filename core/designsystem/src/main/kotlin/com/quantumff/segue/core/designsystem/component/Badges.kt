@@ -32,6 +32,7 @@ import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -134,13 +135,14 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
 /**
  * Three-bar equalizer for the playing track. Playing, the bars jump to new heights twice a second, like
  * an LED meter: a smooth animation would redraw the screen at the display's full rate for as long as
- * music plays (battery). Paused draws static bars. The step is read in the draw phase, so animating
+ * music plays (battery). Paused, or with reduce motion on, it draws static bars. The step is read in the draw phase, so animating
  * does not recompose. Compose only for the visible playing row.
  */
 @Composable
 fun EqualizerBars(animating: Boolean, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    val moving = animating && !LocalReduceMotion.current
     var step by remember { mutableIntStateOf(0) }
-    if (animating) {
+    if (moving) {
         LaunchedEffect(Unit) {
             while (true) {
                 delay(EQ_STEP_MILLIS)
@@ -150,7 +152,7 @@ fun EqualizerBars(animating: Boolean, modifier: Modifier = Modifier, color: Colo
         }
     }
     Canvas(modifier.size(SegueSizes.iconSmall)) {
-        val heights = if (animating) PlayingHeights[step % PlayingHeights.size] else StaticHeights
+        val heights = if (moving) PlayingHeights[step % PlayingHeights.size] else StaticHeights
         val barWidth = SegueSizes.equalizerBar.toPx()
         val gap = (size.width - barWidth * heights.size) / (heights.size - 1)
         heights.forEachIndexed { index, height ->

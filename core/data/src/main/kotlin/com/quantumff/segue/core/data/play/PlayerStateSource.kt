@@ -21,8 +21,8 @@ interface PlayerStateSource {
     val state: StateFlow<PlayerUiState>
 
     /**
-     * [state] plus a position that ticks about twice a second while music plays. Collect it only
-     * where a position is drawn, while visible: collecting it is what runs the ticker.
+     * [state] plus a position that ticks as each second of the song begins while music plays. Collect
+     * it only where a position is drawn, while visible: collecting it is what runs the ticker.
      */
     val tickingState: StateFlow<PlayerUiState>
 }

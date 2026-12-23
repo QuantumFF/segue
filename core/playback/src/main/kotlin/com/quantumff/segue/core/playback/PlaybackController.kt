@@ -557,7 +557,7 @@ class PlaybackController @Inject constructor(
         while (true) {
             val position = controller.currentPosition
             emit(snapshot.copy(positionMillis = position))
-            delay(PositionTicks.millisToNext(position, snapshot.speed))
+            delay(PositionTicks.millisToNext(position, snapshot.speed, moving = controller.isPlaying))
         }
     }
 
