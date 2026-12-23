@@ -109,6 +109,28 @@ class LibraryHeaderTest {
     }
 
     @Test
+    fun `it stays away from a list that only just fits without it, which would lose its last row`() {
+        state = state.copy(albumViewMode = LibraryViewMode.List)
+        show()
+        val row = compose.onNodeWithText(albums[1].name).getUnclippedBoundsInRoot().top -
+            compose.onNodeWithText(albums[0].name).getUnclippedBoundsInRoot().top
+        val count = (pagerHeight() / row.value).toInt() + 1
+        albumPages.value = PagingData.from(albums.take(count))
+        state = state.copy(albumCount = count)
+        compose.waitForIdle()
+        val last = compose.onNodeWithText(albums[count - 1].name)
+
+        scrollDown()
+        compose.waitForIdle()
+
+        assertThat(titleShows()).isFalse()
+        last.assertIsDisplayed()
+
+        scrollUp()
+        assertHeaderShown("$count albums")
+    }
+
+    @Test
     fun `selecting keeps it as it is`() {
         show()
         state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[0])))
