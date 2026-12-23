@@ -6,8 +6,7 @@ import org.junit.Test
 class WriteBatcherTest {
     private val batcher = WriteBatcher(normalFrames = 500, batchFrames = 8_000, refillFrames = 2_000)
 
-    private fun fill(batch: Boolean = true, started: Boolean = true) =
-        batcher.onWritten(batch, full = true, started = started)
+    private fun fill(batch: Boolean = true, playedFrames: Int = 1) = batcher.onWritten(batch, full = true, playedFrames)
 
     @Test
     fun keepsTheUsualBufferWithTheScreenOn() {
@@ -35,15 +34,32 @@ class WriteBatcherTest {
     @Test
     fun aBufferThatStillHasRoomKeepsFilling() {
         fill()
-        batcher.onWritten(batch = true, full = false, started = true)
+        batcher.onWritten(batch = true, full = false, playedFrames = 1)
 
         assertThat(batcher.shouldWrite(batch = true, queuedFrames = 7_000)).isTrue()
     }
 
     @Test
     fun soundStartsFromTheUsualBuffer() {
-        fill(started = false)
+        fill(playedFrames = 0)
         assertThat(batcher.bufferFrames).isEqualTo(500)
+    }
+
+    @Test
+    fun resumingWhileABatchDrainsStartsFromTheUsualBuffer() {
+        fill()
+        fill()
+        assertThat(batcher.shouldWrite(batch = true, queuedFrames = 5_000)).isFalse()
+
+        batcher.onPlay(playedFrames = 3_000)
+        // The 5,000 frames still queued now fill the buffer, so Android resumes at once.
+        assertThat(batcher.bufferFrames).isEqualTo(500)
+        assertThat(batcher.shouldWrite(batch = true, queuedFrames = 5_000)).isTrue()
+        fill(playedFrames = 3_000)
+        assertThat(batcher.bufferFrames).isEqualTo(500)
+
+        fill(playedFrames = 3_001)
+        assertThat(batcher.bufferFrames).isEqualTo(8_000)
     }
 
     @Test

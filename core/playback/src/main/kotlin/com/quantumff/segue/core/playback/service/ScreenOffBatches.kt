@@ -67,6 +67,12 @@ private class BatchingOutput(
         applyBufferSize()
     }
 
+    override fun play() {
+        batcher.onPlay(track.playbackHeadPosition)
+        applyBufferSize()
+        super.play()
+    }
+
     override fun write(buffer: ByteBuffer, encodedAccessUnitCount: Int, presentationTimeUs: Long): Boolean {
         val batch = batches.enabled
         // Both counts wrap at 32 bits; their difference does not.
@@ -78,7 +84,7 @@ private class BatchingOutput(
         val before = buffer.remaining()
         val handled = super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
         writtenBytes += before - buffer.remaining()
-        batcher.onWritten(batch, full = !handled, started = playedFrames != 0)
+        batcher.onWritten(batch, full = !handled, playedFrames)
         applyBufferSize()
         return handled
     }
@@ -109,6 +115,16 @@ internal class WriteBatcher(
     var bufferFrames = normalFrames
         private set
     private var draining = false
+    private var playedAtStart = 0
+
+    /**
+     * Android starts an output, and resumes a paused one, only once its buffer is full. So it starts
+     * from the usual buffer, which also ends a wait for a batch to run low.
+     */
+    fun onPlay(playedFrames: Int) {
+        playedAtStart = playedFrames
+        reset()
+    }
 
     fun shouldWrite(batch: Boolean, queuedFrames: Int): Boolean {
         if (!batch) reset()
@@ -116,9 +132,9 @@ internal class WriteBatcher(
         return !draining
     }
 
-    /** The output may start only once its buffer is full, so the buffer grows after sound [started]. */
-    fun onWritten(batch: Boolean, full: Boolean, started: Boolean) {
-        if (!batch || !full || !started) return
+    /** The buffer grows only once sound has moved since [onPlay]. */
+    fun onWritten(batch: Boolean, full: Boolean, playedFrames: Int) {
+        if (!batch || !full || playedFrames == playedAtStart) return
         if (bufferFrames < batchFrames) bufferFrames = batchFrames else draining = true
     }
 
