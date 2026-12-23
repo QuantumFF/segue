@@ -10,6 +10,7 @@ import com.quantumff.segue.core.model.ReplayGain
 import com.quantumff.segue.core.model.ReplayGainMode
 import com.quantumff.segue.core.model.ReplayGainTarget
 import com.quantumff.segue.core.playback.media.toMediaItem
+import com.quantumff.segue.core.playback.service.ScreenOffBatches
 import com.quantumff.segue.core.playback.service.ScreenOffOffload
 import com.quantumff.segue.core.testing.data.TestData
 import kotlin.math.log10
@@ -25,7 +26,7 @@ class ReplayGainControllerTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val exo = ExoPlayer.Builder(context).build()
     private val processor = ReplayGainProcessor()
-    private val offload = ScreenOffOffload(context, exo)
+    private val offload = ScreenOffOffload(context, exo, ScreenOffBatches())
     private val controller = ReplayGainController(exo, processor, offload)
     private val track = ReplayGainSettings(ReplayGainMode.Track, ReplayGainTarget.ReplayGain2, boost = false)
 

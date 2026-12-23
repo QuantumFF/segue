@@ -100,6 +100,30 @@ Unverified on the emulator: actual DSP offload and offload sleep (needs a phone:
 screen off, then `adb shell dumpsys media.audio_flinger | grep -i offload` should show a
 `COMPRESS_OFFLOAD` output thread), and real radio power states.
 
+### FLAC with the screen off, on a phone
+
+A Pixel 7 lists only MP3 and AAC for its offload output, so FLAC decodes on the CPU with the screen off.
+`ScreenOffBatches` makes that cheaper: the output holds up to 8 seconds and refills when 2 are left. With
+the screen on it holds Media3's half second, because a speed change only reaches audio that is not in
+the output yet. After the screen turns on, the long buffer takes up to 8 seconds to play out.
+
+Release build, a 44.1 kHz FLAC song from the stream cache, screen off, USB connected, one-minute windows
+alternating between the usual buffer (7) and batches (8). Medians:
+
+| Measure | Half-second buffer | Batches |
+|---------|-------------------:|--------:|
+| Segue and decoder CPU | 106 ms/s | 63 ms/s |
+| CPU power rails, quiet stretches | 39 mW | 36 mW |
+| CPU and memory power rails, quiet stretches | 109 mW | 102 mW |
+
+The rails cover the whole phone, and other apps moved them by far more than this change did. "Quiet
+stretches" is the lower quartile of 7-second chunks in each window, long enough to include a refill. So
+take the CPU time as measured and the power saving as an estimate of a few milliwatts, out of about
+500 mW for all rails. Android's mixer thread (about 90 ms/s) is untouched.
+
+To repeat it: record `android.power` with `collect_power_rails: true` through `adb shell perfetto`, and
+read thread times from `/proc/<pid>/task/*/stat`. Neither needs root.
+
 ## StrictMode
 
 Debuggable builds enable thread and VM policies with `penaltyLog()` (`DebugStrictMode`). Read

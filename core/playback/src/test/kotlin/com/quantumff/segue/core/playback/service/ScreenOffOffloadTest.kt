@@ -19,7 +19,8 @@ import org.robolectric.shadows.ShadowLooper
 class ScreenOffOffloadTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val exo = ExoPlayer.Builder(context).build()
-    private val offload = ScreenOffOffload(context, exo)
+    private val batches = ScreenOffBatches()
+    private val offload = ScreenOffOffload(context, exo, batches)
 
     @After
     fun tearDown() {
@@ -43,9 +44,12 @@ class ScreenOffOffloadTest {
         assertThat(preferences().audioOffloadMode).isEqualTo(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
         // Gapless album transitions: never offload on a DSP that drops gapless metadata.
         assertThat(preferences().isGaplessSupportRequired).isTrue()
+        // A song the DSP cannot decode is decoded in batches instead.
+        assertThat(batches.enabled).isTrue()
 
         broadcast(Intent.ACTION_SCREEN_ON)
         assertThat(preferences()).isEqualTo(AudioOffloadPreferences.DEFAULT)
+        assertThat(batches.enabled).isFalse()
     }
 
     @Test
