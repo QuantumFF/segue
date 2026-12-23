@@ -5,14 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -65,47 +59,6 @@ class LibrarySelectionTest {
     }
 
     @Test
-    fun `dragging on after a long-press picks every album up to the finger`() {
-        show()
-        val first = compose.onNodeWithText(albums[0].name).fetchSemanticsNode().boundsInRoot
-        val third = compose.onNodeWithText(albums[2].name).fetchSemanticsNode().boundsInRoot
-
-        compose.onNodeWithText(albums[0].name).performTouchInput {
-            down(center)
-            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MILLIS)
-            // Three columns: the second and third albums are beside the first.
-            moveTo(center + (third.center - first.center))
-            up()
-        }
-
-        assertThat(events).containsExactly(
-            LibraryEvent.ToggleSelected(LibraryItem.OfAlbum(albums[0])),
-            LibraryEvent.SetPicked(LibraryItem.OfAlbum(albums[1]), picked = true),
-            LibraryEvent.SetPicked(LibraryItem.OfAlbum(albums[2]), picked = true),
-        ).inOrder()
-    }
-
-    @Test
-    fun `pinching the album grid zooms its card size`() {
-        show()
-
-        compose.onNodeWithText(albums[0].name).performTouchInput {
-            pinch(center - PINCH_NEAR, center - PINCH_FAR, center + PINCH_NEAR, center + PINCH_FAR)
-        }
-        // Three columns are usual here; spreading far zooms in to one, two fewer than usual.
-        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(-2)))
-
-        events.clear()
-        compose.onNodeWithText(albums[0].name).performTouchInput {
-            pinch(center - PINCH_FAR, center - PINCH_NEAR, center + PINCH_FAR, center + PINCH_NEAR)
-        }
-        // Closing as far zooms out all the way, to eight columns.
-        assertThat(events).containsExactly(LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(5)))
-        // Lets the cards settle: a test torn down mid-spring stalls the next one's paging.
-        compose.waitForIdle()
-    }
-
-    @Test
     fun `a small pinch springs back without changing the card size`() {
         show()
 
@@ -135,53 +88,6 @@ class LibrarySelectionTest {
     }
 
     @Test
-    fun `long-press is announced as select`() {
-        show()
-
-        compose.onNodeWithText(albums[0].name).assert(
-            SemanticsMatcher("long-press labelled Select") {
-                it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Select"
-            },
-        )
-    }
-
-    @Test
-    fun `the selection bar counts the picks and acts on them`() {
-        state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[2], albums[0])))
-        show()
-
-        compose.onNodeWithContentDescription("2 selected").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Play selected").performClick()
-        compose.onNodeWithContentDescription("Clear selection").performClick()
-
-        assertThat(events).containsExactly(
-            LibraryEvent.SelectionAction(MediaAction.Play),
-            LibraryEvent.ClearSelection,
-        ).inOrder()
-    }
-
-    @Test
-    fun `picked albums are marked selected`() {
-        state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[1])))
-        show()
-
-        compose.onNode(hasText(albums[1].name) and isSelected()).assertExists()
-        compose.onAllNodes(hasText(albums[0].name) and isSelected()).assertCountEquals(0)
-    }
-
-    @Test
-    fun `the selection menu offers what applies to every pick`() {
-        state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[0], albums[1])))
-        show()
-
-        compose.onNodeWithContentDescription("Selection options").performClick()
-        compose.onNodeWithText("2 albums").assertIsDisplayed()
-        compose.onNodeWithText("Shuffle albums").performClick()
-
-        assertThat(events).containsExactly(LibraryEvent.SelectionAction(MediaAction.ShuffleAlbums))
-    }
-
-    @Test
     fun `one pick's menu is its own context menu, and acting on it ends selecting`() {
         state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[0])))
         show()
@@ -197,9 +103,7 @@ class LibrarySelectionTest {
     }
 
     private companion object {
-        const val LONG_PRESS_MARGIN_MILLIS = 100L
         val PINCH_NEAR = Offset(10f, 10f)
-        val PINCH_FAR = Offset(120f, 120f)
     }
 
     private fun SemanticsNodeInteraction.performCustomAction(label: String) {

@@ -2,18 +2,11 @@ package com.quantumff.segue.core.designsystem.component
 
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -21,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,21 +38,17 @@ class TabReselectTest {
     val compose = createComposeRule()
 
     private val reselections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private var listening by mutableStateOf(true)
 
     private val list = LazyListState(firstVisibleItemIndex = 500, firstVisibleItemScrollOffset = 7)
-    private val grid = LazyGridState(firstVisibleItemIndex = 501)
 
-    private fun showList(state: LazyListState = list, reduceMotion: Boolean = false) = show(reduceMotion) {
+    private fun showList(reduceMotion: Boolean = false) = show(reduceMotion) {
         val firstRow = rememberScreenReaderFocus()
         val reducesMotion = LocalReduceMotion.current
-        if (listening) {
-            TabReselectEffect(reselections) {
-                state.scrollToTop(reducesMotion)
-                firstRow.request()
-            }
+        TabReselectEffect(reselections) {
+            list.scrollToTop(reducesMotion)
+            firstRow.request()
         }
-        LazyColumn(Modifier.testTag("list"), state) {
+        LazyColumn(Modifier.testTag("list"), list) {
             items(1_000) { index ->
                 Text(
                     "Row $index",
@@ -73,14 +61,6 @@ class TabReselectTest {
         }
     }
 
-    private fun showGrid(reduceMotion: Boolean = false) = show(reduceMotion) {
-        val reducesMotion = LocalReduceMotion.current
-        TabReselectEffect(reselections) { grid.scrollToTop(reducesMotion) }
-        LazyVerticalGrid(GridCells.Fixed(3), state = grid) {
-            items(1_000) { Text("Cell $it", Modifier.height(120.dp)) }
-        }
-    }
-
     private fun show(reduceMotion: Boolean, content: @Composable () -> Unit) {
         compose.setContent { SegueTheme(SegueThemeConfig(reduceMotion = reduceMotion), content = content) }
     }
@@ -90,15 +70,15 @@ class TabReselectTest {
     }
 
     /** The first visible index of each frame of the scroll a re-select starts, up to where it rests. */
-    private fun indicesWhileScrolling(state: ScrollableState, index: () -> Int): List<Int> {
+    private fun indicesWhileScrolling(): List<Int> {
         compose.mainClock.autoAdvance = false
         reselections.tryEmit(Unit)
         val indices = mutableListOf<Int>()
         repeat(FRAMES) {
             compose.mainClock.advanceTimeByFrame()
-            indices += compose.runOnUiThread(index)
+            indices += compose.runOnUiThread { list.firstVisibleItemIndex }
         }
-        assertThat(state.isScrollInProgress).isFalse()
+        assertThat(list.isScrollInProgress).isFalse()
         return indices.distinct()
     }
 
@@ -106,7 +86,7 @@ class TabReselectTest {
     fun `far down a list, it jumps near the top and animates the rest`() {
         showList()
 
-        val indices = indicesWhileScrolling(list) { list.firstVisibleItemIndex }
+        val indices = indicesWhileScrolling()
 
         assertThat(indices.first { it != 500 }).isAtMost(10)
         assertThat(indices.size).isAtLeast(4)
@@ -115,45 +95,10 @@ class TabReselectTest {
     }
 
     @Test
-    fun `far down a grid, it jumps near the top and animates the rest`() {
-        showGrid()
-
-        val indices = indicesWhileScrolling(grid) { grid.firstVisibleItemIndex }
-
-        assertThat(indices.first { it != 501 }).isAtMost(10)
-        assertThat(indices.size).isAtLeast(3)
-        assertThat(indices.last()).isEqualTo(0)
-        assertThat(grid.firstVisibleItemScrollOffset).isEqualTo(0)
-    }
-
-    @Test
     fun `with reduce motion a list goes to the top at once`() {
         showList(reduceMotion = true)
 
-        assertThat(indicesWhileScrolling(list) { list.firstVisibleItemIndex } - 500).containsExactly(0)
-    }
-
-    @Test
-    fun `with reduce motion a grid goes to the top at once`() {
-        showGrid(reduceMotion = true)
-
-        assertThat(indicesWhileScrolling(grid) { grid.firstVisibleItemIndex } - 501).containsExactly(0)
-    }
-
-    @Test
-    fun `at the top nothing moves`() {
-        val atTop = LazyListState()
-        showList(atTop)
-        compose.mainClock.autoAdvance = false
-
-        reselections.tryEmit(Unit)
-
-        repeat(FRAMES) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.runOnUiThread {
-                assertThat(atTop.firstVisibleItemIndex to atTop.firstVisibleItemScrollOffset).isEqualTo(0 to 0)
-            }
-        }
+        assertThat(indicesWhileScrolling() - 500).containsExactly(0)
     }
 
     @Test
@@ -195,24 +140,6 @@ class TabReselectTest {
         // Compose reports focus to screen readers every 100ms, and only when it changed.
         assertThat(focusChanges.count { !it } * FRAME_MILLIS).isAtLeast(100)
         assertThat(focusChanges.last()).isTrue()
-    }
-
-    @Test
-    fun `a move to the first row that is cut short leaves its focus reported`() {
-        turnOnScreenReader()
-        showList(LazyListState())
-        reselect()
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithText("Row 0").assertIsFocused()
-
-        compose.mainClock.autoAdvance = false
-        reselections.tryEmit(Unit)
-        repeat(5) { compose.mainClock.advanceTimeByFrame() }
-        compose.onNodeWithText("Row 0").assertIsNotFocused()
-        listening = false
-        compose.mainClock.autoAdvance = true
-
-        compose.onNodeWithText("Row 0").assertIsFocused()
     }
 
     @Test

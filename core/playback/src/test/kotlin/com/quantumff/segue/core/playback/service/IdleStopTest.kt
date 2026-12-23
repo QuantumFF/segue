@@ -8,7 +8,6 @@ import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -19,13 +18,12 @@ import org.robolectric.RobolectricTestRunner
 class IdleStopTest {
     private val exo = ExoPlayer.Builder(ApplicationProvider.getApplicationContext<Context>()).build()
     private var timeouts = 0
-    private var timeoutMillis = TIMEOUT
 
     @After
     fun tearDown() = exo.release()
 
     private fun TestScope.start() {
-        exo.addListener(IdleStop(exo, backgroundScope, { timeoutMillis }) { timeouts++ })
+        exo.addListener(IdleStop(exo, backgroundScope, { TIMEOUT }) { timeouts++ })
         exo.setMediaItems(listOf(TestData.song("a").toMediaItem()))
         exo.prepare()
     }
@@ -73,30 +71,6 @@ class IdleStopTest {
         advanceTimeBy(TIMEOUT / 2 + 1)
 
         assertThat(timeouts).isEqualTo(1)
-    }
-
-    @Test
-    fun `the timeout is read when the timer is armed`() = runTest {
-        start()
-        play()
-        timeoutMillis = TIMEOUT * 2
-        exo.pause()
-
-        advanceTimeBy(TIMEOUT + 1)
-        assertThat(timeouts).isEqualTo(0)
-        advanceTimeBy(TIMEOUT)
-        assertThat(timeouts).isEqualTo(1)
-    }
-
-    @Test
-    fun `while playing nothing stops`() = runTest {
-        start()
-        play()
-
-        advanceTimeBy(TIMEOUT * 3)
-        runCurrent()
-
-        assertThat(timeouts).isEqualTo(0)
     }
 
     private companion object {

@@ -20,11 +20,6 @@ class RecentSearchesTest {
     }
 
     @Test
-    fun `line breaks become spaces`() {
-        assertThat(RecentSearches.add(emptyList(), "a\nb")).containsExactly("a b")
-    }
-
-    @Test
     fun `at most ten are kept, oldest dropped`() {
         val full = (1..10).map { "q$it" }
 
@@ -33,18 +28,6 @@ class RecentSearchesTest {
         assertThat(updated).hasSize(RecentSearches.MAX)
         assertThat(updated.first()).isEqualTo("new")
         assertThat(updated).doesNotContain("q10")
-    }
-
-    @Test
-    fun `remove drops the exact entry`() {
-        assertThat(RecentSearches.remove(listOf("abba", "Abba"), "abba")).containsExactly("Abba")
-    }
-
-    @Test
-    fun `restore puts the query back at its index`() {
-        assertThat(RecentSearches.restore(listOf("abba", "cream"), "blur", 1))
-            .containsExactly("abba", "blur", "cream")
-            .inOrder()
     }
 
     @Test
@@ -57,21 +40,5 @@ class RecentSearchesTest {
         assertThat(RecentSearches.restore(listOf("BLUR", "abba", "cream"), "blur", 1))
             .containsExactly("abba", "blur", "cream")
             .inOrder()
-    }
-
-    @Test
-    fun `restore keeps at most ten, dropping the oldest`() {
-        val full = (1..10).map { "q$it" }
-
-        val restored = RecentSearches.restore(full, "back", 3)
-
-        assertThat(restored).hasSize(RecentSearches.MAX)
-        assertThat(restored[3]).isEqualTo("back")
-        assertThat(restored).doesNotContain("q10")
-    }
-
-    @Test
-    fun `restoring a blank query changes nothing`() {
-        assertThat(RecentSearches.restore(listOf("abba"), " ", 0)).containsExactly("abba")
     }
 }

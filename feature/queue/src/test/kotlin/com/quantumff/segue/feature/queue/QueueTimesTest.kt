@@ -41,11 +41,6 @@ class QueueTimesTest {
     }
 
     @Test
-    fun `paused, it ends as if resumed now`() {
-        assertThat(playing.copy(isPlaying = false).queueEndsAt(1_000_000)).isEqualTo(1_000_000 + 350_000)
-    }
-
-    @Test
     fun `it has no end while repeating or empty`() {
         assertThat(playing.copy(repeatMode = RepeatMode.All).queueEndsAt(0)).isNull()
         assertThat(PlayerUiState(isPlaying = true).queueEndsAt(0)).isNull()

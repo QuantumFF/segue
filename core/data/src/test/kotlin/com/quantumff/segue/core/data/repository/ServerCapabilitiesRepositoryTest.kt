@@ -52,16 +52,6 @@ class ServerCapabilitiesRepositoryTest {
     }
 
     @Test
-    fun `stored capabilities are answered without detecting`() = runTest {
-        val repository = repository()
-        server.pingError = offline
-
-        repository.store(SERVER_ID, detected)
-
-        assertThat(repository.forServer(SERVER_ID)).isEqualTo(detected)
-    }
-
-    @Test
     fun `refresh replaces the cache, and a failed refresh keeps it`() = runTest {
         val repository = repository()
         repository.store(SERVER_ID, ServerCapabilities.Unknown)

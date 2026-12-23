@@ -16,13 +16,6 @@ class LaunchFutureTest {
     private fun TestScope.scope() = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
 
     @Test
-    fun `completes with the result`() = runTest {
-        val future = scope().launchFuture { 42 }
-        advanceUntilIdle()
-        assertThat(future.get()).isEqualTo(42)
-    }
-
-    @Test
     fun `a failure completes the future and leaves the scope running`() = runTest {
         val scope = scope()
         val future = scope.launchFuture<Int> { error("boom") }

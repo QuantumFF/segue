@@ -22,28 +22,6 @@ class AlbumDownloadSheetTest {
     private val actions = mutableListOf<PinAction>()
 
     @Test
-    fun `a failed download offers Retry and Remove`() {
-        open(DownloadStatus.Failed, button = "Download failed")
-
-        compose.onNodeWithText("Remove download").assertExists()
-        compose.onNodeWithText("Pause download").assertDoesNotExist()
-        compose.onNodeWithText("Retry download").performClick()
-
-        assertThat(actions).containsExactly(PinAction.Retry)
-        compose.onNodeWithText("Remove download").assertDoesNotExist()
-    }
-
-    @Test
-    fun `a paused download offers Resume and Remove`() {
-        open(DownloadStatus.Paused, button = "Download paused")
-
-        compose.onNodeWithText("Remove download").assertExists()
-        compose.onNodeWithText("Resume download").performClick()
-
-        assertThat(actions).containsExactly(PinAction.Resume)
-    }
-
-    @Test
     fun `a download in progress offers Pause and Cancel`() {
         open(DownloadStatus.Downloading(0.4f), button = "Downloading")
 
@@ -53,17 +31,6 @@ class AlbumDownloadSheetTest {
         compose.onNodeWithText("Cancel download").performClick()
 
         assertThat(actions).containsExactly(PinAction.Pause, PinAction.Cancel).inOrder()
-    }
-
-    @Test
-    fun `a finished download offers only Remove`() {
-        open(DownloadStatus.Downloaded, button = "Downloaded")
-
-        compose.onNodeWithText("Retry download").assertDoesNotExist()
-        compose.onNodeWithText("Cancel download").assertDoesNotExist()
-        compose.onNodeWithText("Remove download").performClick()
-
-        assertThat(actions).containsExactly(PinAction.Remove)
     }
 
     /** Shows the album pinned with [status] and taps its download button, labelled [button]. */

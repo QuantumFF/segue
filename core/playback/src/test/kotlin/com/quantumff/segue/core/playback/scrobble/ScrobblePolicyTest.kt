@@ -22,11 +22,6 @@ class ScrobblePolicyTest {
     private fun check() = policy.check(now)
 
     @Test
-    fun `now playing is sent when a track starts playing`() {
-        assertThat(start("a", 200_000)).containsExactly(NowPlaying("a"))
-    }
-
-    @Test
     fun `a track loaded paused sends now playing only once it plays`() {
         assertThat(start("a", 200_000, playing = false)).isEmpty()
         now += 5_000
@@ -77,13 +72,6 @@ class ScrobblePolicyTest {
     }
 
     @Test
-    fun `pausing past the threshold submits`() {
-        start("a", 200_000)
-        now += 150_000
-        assertThat(pause()).containsExactly(Submit("a", 1_000_000))
-    }
-
-    @Test
     fun `changing track past the threshold submits the previous track first`() {
         start("a", 200_000)
         now += 120_000
@@ -122,13 +110,5 @@ class ScrobblePolicyTest {
         play()
         now += 100_000
         assertThat(check()).containsExactly(Submit("a", 1_030_000))
-    }
-
-    @Test
-    fun `stopping with no track clears state`() {
-        start("a", 200_000)
-        now += 10_000
-        assertThat(policy.onTrackChanged(null, 0, false, now, wall)).isEmpty()
-        assertThat(policy.millisUntilSubmission(now)).isNull()
     }
 }

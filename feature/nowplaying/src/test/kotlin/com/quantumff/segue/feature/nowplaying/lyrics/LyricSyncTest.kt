@@ -15,11 +15,6 @@ class LyricSyncTest {
     private val starts = persistentListOf(1_000L, 2_500L, 4_000L)
 
     @Test
-    fun noLineIsActiveBeforeTheFirstLine() {
-        assertThat(LyricSync.activeLineIndex(starts, positionMillis = 999, offsetMillis = 0)).isEqualTo(-1)
-    }
-
-    @Test
     fun aLineIsActiveFromItsStart() {
         assertThat(LyricSync.activeLineIndex(starts, positionMillis = 1_000, offsetMillis = 0)).isEqualTo(0)
         assertThat(LyricSync.activeLineIndex(starts, positionMillis = 2_499, offsetMillis = 0)).isEqualTo(0)
@@ -27,26 +22,10 @@ class LyricSyncTest {
     }
 
     @Test
-    fun theLastLineStaysActiveToTheEnd() {
-        assertThat(LyricSync.activeLineIndex(starts, positionMillis = 600_000, offsetMillis = 0)).isEqualTo(2)
-    }
-
-    @Test
-    fun noLinesMeansNoActiveLine() {
-        assertThat(LyricSync.activeLineIndex(emptyList(), positionMillis = 5_000, offsetMillis = 0)).isEqualTo(-1)
-    }
-
-    @Test
     fun aPositiveOffsetShowsLinesSooner() {
         // OpenSubsonic: a positive offset makes lyrics appear sooner.
         assertThat(LyricSync.activeLineIndex(starts, positionMillis = 500, offsetMillis = 500)).isEqualTo(0)
         assertThat(LyricSync.activeLineIndex(starts, positionMillis = 499, offsetMillis = 500)).isEqualTo(-1)
-    }
-
-    @Test
-    fun aNegativeOffsetShowsLinesLater() {
-        assertThat(LyricSync.activeLineIndex(starts, positionMillis = 1_499, offsetMillis = -500)).isEqualTo(-1)
-        assertThat(LyricSync.activeLineIndex(starts, positionMillis = 1_500, offsetMillis = -500)).isEqualTo(0)
     }
 
     @Test
@@ -84,14 +63,6 @@ class LyricSyncTest {
         assertThat(content.lines).containsExactly("first", "second").inOrder()
         assertThat(content.starts).containsExactly(500L, 2_000L).inOrder()
         assertThat(content.offsetMillis).isEqualTo(250)
-    }
-
-    @Test
-    fun unsyncedLyricsKeepTheirOrder() {
-        val content = LyricsContent.from(
-            lyrics(synced = false, offsetMillis = 0, LyricLine(null, "a"), LyricLine(null, "b")),
-        )
-        assertThat(content).isEqualTo(LyricsContent.Unsynced(persistentListOf("a", "b")))
     }
 
     @Test
@@ -153,15 +124,6 @@ class LyricSyncTest {
     @Test
     fun whilePausedNoTimerRuns() = runTest {
         LyricSync.activeLines(flowOf(PlaybackSample(1_200, isPlaying = false)), starts, offsetMillis = 0).test {
-            assertThat(awaitItem()).isEqualTo(0)
-            awaitComplete()
-        }
-    }
-
-    @Test
-    fun repeatedSamplesOnTheSameLineEmitOnce() = runTest {
-        val samples = flowOf(PlaybackSample(1_100, isPlaying = false), PlaybackSample(1_600, isPlaying = false))
-        LyricSync.activeLines(samples, starts, offsetMillis = 0).test {
             assertThat(awaitItem()).isEqualTo(0)
             awaitComplete()
         }

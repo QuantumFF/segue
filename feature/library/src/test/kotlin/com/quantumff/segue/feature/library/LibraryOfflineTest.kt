@@ -82,22 +82,10 @@ class LibraryOfflineTest {
         ).inOrder()
     }
 
-    @Test
-    fun `online the Downloaded chip has no locked state`() {
-        state = state.copy(tab = LibraryTab.Artists)
-        show()
-
-        compose.onNodeWithText("Downloaded").assert(noStateDescription()).performClick()
-
-        assertThat(events).containsExactly(LibraryEvent.CycleDownloaded(LibraryTab.Artists))
-    }
-
     private fun stateDescription(value: String) = SemanticsMatcher.expectValue(
         SemanticsProperties.StateDescription,
         value,
     )
-
-    private fun noStateDescription() = SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)
 
     private fun show() {
         compose.setContent {

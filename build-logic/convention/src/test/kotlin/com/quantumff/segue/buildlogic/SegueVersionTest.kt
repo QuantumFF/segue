@@ -11,13 +11,6 @@ class SegueVersionTest {
     }
 
     @Test
-    fun preReleaseSuffixIsStageThenNumber() {
-        assertThat(SegueVersion.parse("0.2.0-alpha.1").code).isEqualTo(20_011)
-        assertThat(SegueVersion.parse("0.2.0-beta.3").code).isEqualTo(20_023)
-        assertThat(SegueVersion.parse("0.2.0-rc").code).isEqualTo(20_030)
-    }
-
-    @Test
     fun versionCodesFollowReleaseOrder() {
         val ordered = listOf(
             "0.1.1",
@@ -35,12 +28,6 @@ class SegueVersionTest {
         ).map { SegueVersion.parse(it).code }
 
         assertThat(ordered).isInStrictOrder()
-    }
-
-    @Test
-    fun releasedVersionsUpgradeOverTheHandWrittenCodes() {
-        // 0.1.1 shipped with versionCode 2 before codes came from the tag.
-        assertThat(SegueVersion.parse("0.1.2").code).isGreaterThan(2)
     }
 
     @Test

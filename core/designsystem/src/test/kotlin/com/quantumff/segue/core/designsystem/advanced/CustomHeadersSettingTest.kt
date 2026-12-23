@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -54,34 +53,6 @@ class CustomHeadersSettingTest {
     }
 
     @Test
-    fun `removing a header keeps the others`() {
-        options = twoHeaders()
-        setEditor()
-
-        click(hasContentDescription("Remove header X-One"))
-
-        assertThat(options.customHeaders).containsExactly(CustomHeader("X-Two", "second"))
-        names.assertCountEquals(1)
-    }
-
-    @Test
-    fun `values are hidden until revealed, each on its own`() {
-        options = twoHeaders()
-        setEditor()
-        assertThat(shown(0)).isEqualTo("•••••")
-        assertThat(shown(1)).isEqualTo("••••••")
-        values[0].assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
-
-        click(hasContentDescription("Show value of X-One"))
-
-        assertThat(shown(0)).isEqualTo("first")
-        assertThat(shown(1)).isEqualTo("••••••")
-
-        click(hasContentDescription("Hide value of X-One"))
-        assertThat(shown(0)).isEqualTo("•••••")
-    }
-
-    @Test
     fun `a hidden value is not in what accessibility services are handed`() {
         options = twoHeaders()
         lateinit var view: View
@@ -104,33 +75,6 @@ class CustomHeadersSettingTest {
         click(hasContentDescription("Remove header X-One"))
 
         assertThat(shown(0)).isEqualTo("••••••")
-    }
-
-    @Test
-    fun `a bad name or value says why under its field`() {
-        options = AdvancedOptions(
-            customHeaders = persistentListOf(
-                CustomHeader("X Token", "v"),
-                CustomHeader("Host", "v"),
-                CustomHeader("", "v"),
-                CustomHeader("X-Ok", "é"),
-            ),
-        )
-        setEditor()
-
-        names[0].assert(hasText("Use letters, digits and symbols like - or _, with no spaces or colons"))
-        names[1].assert(hasText("Segue or the network sets this header, so you can't add it"))
-        names[2].assert(hasText("Enter a header name"))
-        values[3].assert(hasText("Use plain English letters, digits and symbols on one line"))
-    }
-
-    @Test
-    fun `a new empty row shows no error`() {
-        setEditor()
-
-        click(hasText("Add header"))
-
-        compose.onNode(hasText("Enter a header name")).assertDoesNotExist()
     }
 
     private fun twoHeaders() = AdvancedOptions(

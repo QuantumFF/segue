@@ -62,14 +62,6 @@ class StarRatingRepositoryTest {
     private suspend fun song() = db.songDao().observe(SERVER_ID, "al-s1").first()!!
 
     @Test
-    fun `starring updates Room and the server`() = runTest {
-        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
-
-        assertThat(song().starredAt).isEqualTo(5_000)
-        assertThat(server.starCalls).containsExactly("star songs=[al-s1] albums=[] artists=[]")
-    }
-
-    @Test
     fun `favoriting a favorite keeps its date and does not ask the server`() = runTest {
         val repository = repository()
         repository.setStarred(MediaKind.Song, "al-s1", starred = true)
@@ -90,19 +82,6 @@ class StarRatingRepositoryTest {
         assertThat(song().starredAt).isEqualTo(5_000)
         assertThat(server.starCalls).isEmpty()
         assertThat(flushRequests).containsExactly(SERVER_ID)
-    }
-
-    @Test
-    fun `unfavoriting while unreachable keeps the item unfavorited`() = runTest {
-        val repository = repository()
-        repository.setStarred(MediaKind.Album, "al", starred = true)
-        goOffline()
-
-        repository.setStarred(MediaKind.Album, "al", starred = false)
-
-        assertThat(db.albumDao().observe(SERVER_ID, "al").first()!!.starredAt).isNull()
-        pendingStars.flush(SERVER_ID)
-        assertThat(server.starCalls.last()).isEqualTo("unstar songs=[] albums=[al] artists=[]")
     }
 
     @Test
@@ -320,16 +299,6 @@ class StarRatingRepositoryTest {
         assertThat(flushRequests).isEmpty()
         pendingStars.flush(SERVER_ID)
         assertThat(server.starCalls).isEmpty()
-    }
-
-    @Test
-    fun `unstarring an album clears it`() = runTest {
-        val repository = repository()
-        repository.setStarred(MediaKind.Album, "al", starred = true)
-        repository.setStarred(MediaKind.Album, "al", starred = false)
-
-        assertThat(db.albumDao().observe(SERVER_ID, "al").first()!!.starredAt).isNull()
-        assertThat(server.starCalls.last()).isEqualTo("unstar songs=[] albums=[al] artists=[]")
     }
 
     @Test

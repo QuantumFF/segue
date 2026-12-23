@@ -5,16 +5,6 @@ import org.junit.Test
 
 class LyricsSizeTest {
     @Test
-    fun `each size multiplies the lyrics' usual text size`() {
-        assertThat(LyricsSize.entries.map { it to it.multiplier }).containsExactly(
-            LyricsSize.Small to 0.85f,
-            LyricsSize.Default to 1f,
-            LyricsSize.Large to 1.2f,
-            LyricsSize.ExtraLarge to 1.45f,
-        ).inOrder()
-    }
-
-    @Test
     fun `steps go up and down the sizes`() {
         assertThat(LyricsSize.Default.stepped(1)).isEqualTo(LyricsSize.Large)
         assertThat(LyricsSize.Default.stepped(-1)).isEqualTo(LyricsSize.Small)

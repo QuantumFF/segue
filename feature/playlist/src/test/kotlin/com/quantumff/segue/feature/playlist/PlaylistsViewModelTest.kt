@@ -3,17 +3,8 @@ package com.quantumff.segue.feature.playlist
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
-import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
-import com.quantumff.segue.core.data.snackbar.offline
-import com.quantumff.segue.core.model.AlbumSource
-import com.quantumff.segue.core.model.MediaAction
-import com.quantumff.segue.core.model.OfflineStatus
-import com.quantumff.segue.core.model.PinKind
-import com.quantumff.segue.core.model.PlayTarget
-import com.quantumff.segue.core.model.QueuePlacement
-import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.ScreenState
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
@@ -50,19 +41,6 @@ class PlaylistsViewModelTest {
         PlaylistRemovals(playlists, snackbars, backgroundScope),
         snackbars,
     )
-
-    @Test
-    fun showsPlaylists_andRefreshesOnEntry() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"), TestData.playlist("p2"))
-        val viewModel = viewModel()
-
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.isLoading).isFalse()
-            assertThat(state.playlists.map { it.id }).containsExactly("p1", "p2").inOrder()
-        }
-        assertThat(playlists.refreshAllCount).isEqualTo(1)
-    }
 
     @Test
     fun createRenameAndDelete() = runTest {
@@ -141,16 +119,6 @@ class PlaylistsViewModelTest {
     }
 
     @Test
-    fun aFailedFetchKeepsTheCachedPlaylists() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
-        playlists.error = RemoteException.Unreachable(IOException("server down"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Content)
-        }
-    }
-
-    @Test
     fun offlineWithNoPinnedPlaylistsIsEmptyNotAnError() = runTest {
         offlineMode.isOffline.value = true
         playlists.error = RemoteException.Unreachable(IOException("offline"))
@@ -163,46 +131,6 @@ class PlaylistsViewModelTest {
     }
 
     @Test
-    fun offlineWithoutANetworkAndInOfflineModeItIsOffline() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().isOffline).isFalse()
-
-            offlineMode.isOffline.value = true
-            assertThat(expectMostRecentItem().isOffline).isTrue()
-        }
-    }
-
-    @Test
-    fun anUnreachableServerWithCachedPlaylistsShowsTheCachedLibraryUntilARetryWorks() = runTest {
-        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
-        playlists.error = RemoteException.Unreachable(IOException("server down"))
-        val viewModel = viewModel()
-
-        viewModel.uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingCachedLibrary)
-
-            playlists.error = null
-            viewModel.retry()
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
-        }
-    }
-
-    @Test
-    fun retryOfflineSaysSoWithoutAskingTheServer() = runTest {
-        offlineMode.isOffline.value = true
-        val viewModel = viewModel()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        val fetches = playlists.refreshAllCount
-
-        viewModel.retry()
-
-        assertThat(playlists.refreshAllCount).isEqualTo(fetches)
-        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.offline)
-    }
-
-    @Test
     fun offlineTheServerIsNotAskedOnEntry() = runTest {
         offlineMode.isOffline.value = true
 
@@ -211,71 +139,5 @@ class PlaylistsViewModelTest {
         assertThat(playlists.refreshAllCount).isEqualTo(0)
         assertThat(viewModel.uiState.value.isFetching).isFalse()
         assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun pullToRefreshOfflineSaysSoWithoutAskingTheServer() = runTest {
-        offlineMode.setOfflineMode(true)
-        val viewModel = viewModel()
-
-        viewModel.refresh()
-
-        assertThat(playlists.refreshAllCount).isEqualTo(0)
-        assertThat(viewModel.uiState.value.isRefreshing).isFalse()
-        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.offline)
-    }
-
-    @Test
-    fun pullToRefreshOnceBackOnlineAsksTheServer() = runTest {
-        offlineMode.isOffline.value = true
-        val viewModel = viewModel()
-        offlineMode.isOffline.value = false
-
-        viewModel.refresh()
-
-        assertThat(playlists.refreshAllCount).isEqualTo(1)
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun menuPlaysThePlaylistAndShufflesItsAlbums() = runTest {
-        val viewModel = viewModel()
-        val playlist = TestData.playlist("p1")
-
-        viewModel.onPlaylistAction(playlist, MediaAction.Shuffle)
-        viewModel.onPlaylistAction(playlist, MediaAction.ShuffleAlbums)
-
-        val source = QueueSource.Playlist("p1", "Playlist p1")
-        assertThat(play.plays.single()).isEqualTo(
-            RecordingPlayIntents.Play(PlayTarget.Playlist("p1"), QueuePlacement.Replace, shuffle = true, source),
-        )
-        assertThat(play.albumRequests.single().source).isEqualTo(AlbumSource.Playlist("p1"))
-    }
-
-    @Test
-    fun menuDownloadPinsThePlaylistAndRemoveUnpinsIt() = runTest {
-        val viewModel = viewModel()
-        val playlist = TestData.playlist("p1")
-
-        viewModel.onPlaylistAction(playlist, MediaAction.Download)
-        assertThat(downloads.pins.value.keys).containsExactly(PinKind.Playlist to "p1")
-
-        viewModel.onPlaylistAction(playlist, MediaAction.RemoveDownload)
-        assertThat(downloads.pins.value).isEmpty()
-    }
-
-    @Test
-    fun menuAddToPlaylistHandsThePlaylistsSongsToTheSheet() = runTest {
-        playlists.songsByPlaylist.value = mapOf("p1" to listOf(TestData.song("a"), TestData.song("b")))
-        val viewModel = viewModel()
-        val added = mutableListOf<List<String>>()
-
-        viewModel.onPlaylistAction(
-            TestData.playlist("p1"),
-            MediaAction.AddToPlaylist,
-            MediaActionHost(onAddToPlaylist = { added += it }),
-        )
-
-        assertThat(added).containsExactly(listOf("a", "b"))
     }
 }

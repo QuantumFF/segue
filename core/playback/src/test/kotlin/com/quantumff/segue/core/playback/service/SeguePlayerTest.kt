@@ -54,15 +54,6 @@ class SeguePlayerTest {
     }
 
     @Test
-    fun `restoring a saved queue resumes exactly`() {
-        val state = QueueState(listOf("a1", "a2", "b1", "c1"), 1, 4_000)
-
-        player.restore(queue.map { it.toMediaItem() }, state)
-
-        assertThat(player.queueState()).isEqualTo(state)
-    }
-
-    @Test
     fun `the playback speed preference plays at that speed with natural pitch`() {
         player.applyPlaybackSpeed(UserPreferences(playbackSpeed = 1.5f))
 

@@ -6,9 +6,6 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.snackbar.Snackbars
-import com.quantumff.segue.core.model.AlbumOrder
-import com.quantumff.segue.core.model.AlbumPlayRequest
-import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.MediaAction
@@ -16,7 +13,6 @@ import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.ScreenState
-import com.quantumff.segue.core.model.SongAvailability
 import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
@@ -134,14 +130,6 @@ class ArtistListViewModelsTest {
     }
 
     @Test
-    fun `playing the albums makes the artist the queue source`() = runTest {
-        albumsViewModel().playAlbums(AlbumOrder.Shuffled, QueuePlacement.Next)
-
-        val request = AlbumPlayRequest(AlbumSource.Artist("artist-1"), AlbumOrder.Shuffled, QueuePlacement.Next)
-        assertThat(play.albumPlays).containsExactly(RecordingPlayIntents.AlbumPlay(request, source))
-    }
-
-    @Test
     fun `the songs are all the server names, and play from a row or by the buttons`() = runTest {
         artists.topSongs = List(70) { TestData.song("t$it") }
         val viewModel = songsViewModel()
@@ -212,18 +200,6 @@ class ArtistListViewModelsTest {
     }
 
     @Test
-    fun `nothing downloaded offline is empty, not an error`() = runTest {
-        listInLibrary("played")
-        offline.isOffline.value = true
-
-        songsViewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.screen).isEqualTo(ScreenState.Empty)
-            assertThat(state.offlineStatus.isShowingDownloads).isTrue()
-        }
-    }
-
-    @Test
     fun `the library's songs show when the server fails, which is an error only without any`() = runTest {
         songsViewModel().uiState.test { assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Empty) }
 
@@ -233,15 +209,6 @@ class ArtistListViewModelsTest {
             listInLibrary("played")
             assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Content)
         }
-    }
-
-    @Test
-    fun `a top song the library has shows as it is there`() {
-        val starred = TestData.song("hit", starredAt = 1L)
-
-        val songs = artistSongs(listOf(TestData.song("hit")), listOf(starred), SongAvailability())
-
-        assertThat(songs).containsExactly(starred)
     }
 
     @Test

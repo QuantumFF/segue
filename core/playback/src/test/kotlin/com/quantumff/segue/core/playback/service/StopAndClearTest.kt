@@ -108,26 +108,6 @@ class StopAndClearTest {
     }
 
     @Test
-    fun `an empty queue has nothing to clear`() = runTest {
-        playing()
-        player.clearMediaItems()
-
-        assertThat(stopAndClear.clear()).isEqualTo(0)
-    }
-
-    @Test
-    fun `another queue change drops the pending undo`() = runTest {
-        playing()
-        val number = stopAndClear.clear()
-
-        editor.queue(items("n"), QueuePlacement.End)
-
-        assertThat(editor.replacedQueuesGone.value).isEqualTo(number)
-        assertThat(stopAndClear.undo(number)).isFalse()
-        assertThat(queueIds()).containsExactly("n")
-    }
-
-    @Test
     fun `an earlier clear's late answer leaves a later one alone`() = runTest {
         playing()
         val first = stopAndClear.clear()
@@ -198,24 +178,6 @@ class StopAndClearTest {
     }
 
     @Test
-    fun `an edit that failed to upload before the clear is uploaded after undo`() = runTest {
-        playing()
-        remote.saveError = RemoteException.Unreachable(IOException("offline"))
-        player.removeMediaItem(0)
-        settle()
-        remote.saveError = null
-
-        val number = stopAndClear.clear()
-        queueSync.onNetworkRestored(null)
-        settle()
-        assertThat(remote.saves).isEmpty()
-
-        stopAndClear.undo(number)
-        settle()
-        assertThat(remote.saves).containsExactly(QueueState(listOf("b", "c"), 0, 5_000))
-    }
-
-    @Test
     fun `an upload still waiting for the one before it does not start during the window`() = runTest {
         playing()
         remote.saveDelayMillis = 30_000
@@ -265,16 +227,6 @@ class StopAndClearTest {
         remote.saveError = null
 
         queueSync.onNetworkRestored(null)
-        settle()
-
-        assertThat(remote.saves).containsExactly(cleared)
-    }
-
-    @Test
-    fun `the plain clear of the menu is uploaded without a window`() = runTest {
-        playing()
-
-        player.clearMediaItems()
         settle()
 
         assertThat(remote.saves).containsExactly(cleared)

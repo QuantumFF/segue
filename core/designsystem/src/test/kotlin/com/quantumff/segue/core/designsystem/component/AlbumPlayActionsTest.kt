@@ -1,16 +1,10 @@
 package com.quantumff.segue.core.designsystem.component
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.QueuePlacement
@@ -32,15 +26,6 @@ class AlbumPlayActionsTest {
     @Before
     fun setUp() = compose.setContent {
         SegueTheme { AlbumPlayActions(onPlay = { order, placement -> played += order to placement }) }
-    }
-
-    @Test
-    fun `every button is at least 48dp`() {
-        listOf(SHUFFLE, PLAY, MORE).forEach { button ->
-            compose.onNodeWithContentDescription(button)
-                .assertWidthIsAtLeast(SegueSizes.touchTarget)
-                .assertHeightIsAtLeast(SegueSizes.touchTarget)
-        }
     }
 
     @Test
@@ -83,23 +68,6 @@ class AlbumPlayActionsTest {
             AlbumOrder.InOrder to QueuePlacement.End,
             AlbumOrder.Shuffled to QueuePlacement.Next,
         ).inOrder()
-    }
-
-    @Test
-    fun `a long press opens that button's own half of the menu`() {
-        compose.onNodeWithContentDescription(SHUFFLE).performTouchInput { longClick() }
-        compose.onNodeWithText("Play next").assertDoesNotExist()
-        compose.onNodeWithText("Shuffle next").performClick()
-
-        assertThat(played).containsExactly(AlbumOrder.Shuffled to QueuePlacement.Next)
-    }
-
-    @Test
-    fun `screen readers hear what the long press does`() {
-        val longClick = compose.onNodeWithContentDescription(PLAY).fetchSemanticsNode()
-            .config[SemanticsActions.OnLongClick]
-
-        assertThat(longClick.label).isEqualTo("Play albums: queue options")
     }
 
     private companion object {

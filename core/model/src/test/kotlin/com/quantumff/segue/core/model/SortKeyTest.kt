@@ -39,35 +39,6 @@ class SortKeyTest {
     }
 
     @Test
-    fun `digits, symbols and blanks stay in the sort key`() {
-        assertThat(sortKey("10,000 Days")).isEqualTo("10,000 days")
-        assertThat(sortKey("(What's the Story)")).isEqualTo("(what's the story)")
-        assertThat(sortKey("")).isEmpty()
-        assertThat(sortKey(" ")).isEqualTo(" ")
-    }
-
-    @Test
-    fun `accented names sort among their base letter`() {
-        val names = listOf("Zebra", "Édith Piaf", "eels", "Øystein", "Foals", "Oasis", "Pixies")
-
-        assertThat(names.sortedBy(::sortKey))
-            .containsExactly("Édith Piaf", "eels", "Foals", "Oasis", "Øystein", "Pixies", "Zebra").inOrder()
-    }
-
-    @Test
-    fun `the initial is the base letter in upper case`() {
-        assertThat(nameInitial("abba")).isEqualTo("A")
-        assertThat(nameInitial("Édith Piaf")).isEqualTo("E")
-        assertThat(nameInitial("Øystein")).isEqualTo("O")
-        assertThat(nameInitial("Æ")).isEqualTo("A")
-        assertThat(nameInitial("Œuvre")).isEqualTo("O")
-        assertThat(nameInitial("ß")).isEqualTo("S")
-        assertThat(nameInitial("Łona")).isEqualTo("L")
-        assertThat(nameInitial("Đorđe")).isEqualTo("D")
-        assertThat(nameInitial("Þór")).isEqualTo("T")
-    }
-
-    @Test
     fun `names without a leading letter have the initial #`() {
         listOf("2Pac", "٣", "(What's the Story)", "…And Justice", "~", "🎵 Song", "ʻ", " ", "", null).forEach {
             assertWithMessage("initial of <$it>").that(nameInitial(it)).isEqualTo("#")

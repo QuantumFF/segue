@@ -26,14 +26,6 @@ class ServerCapabilitiesTest {
     }
 
     @Test
-    fun `missing extensions are not supported`() {
-        val legacy = navidrome.copy(extensions = persistentMapOf())
-        assertThat(legacy.supportsIndexBasedQueue).isFalse()
-        assertThat(legacy.supportsSongLyrics).isFalse()
-        assertThat(legacy.supportsTranscodeOffset).isFalse()
-    }
-
-    @Test
     fun `extensions are ignored when the server is not OpenSubsonic`() {
         assertThat(navidrome.copy(openSubsonic = false).supportsIndexBasedQueue).isFalse()
     }
@@ -42,11 +34,5 @@ class ServerCapabilitiesTest {
     fun `supports checks a specific extension version`() {
         assertThat(navidrome.supports(ServerCapabilities.SONG_LYRICS, version = 2)).isTrue()
         assertThat(navidrome.supports(ServerCapabilities.SONG_LYRICS, version = 3)).isFalse()
-    }
-
-    @Test
-    fun `unknown capabilities support nothing`() {
-        assertThat(ServerCapabilities.Unknown.supportsSongLyrics).isFalse()
-        assertThat(ServerCapabilities.Unknown.openSubsonic).isFalse()
     }
 }

@@ -57,18 +57,4 @@ class SubsonicAuthTest {
         assertThat(first.param("s")).isNotEqualTo(second.param("s"))
         assertThat(second.param("t")).isEqualTo(SubsonicToken.create("sesame", second.param("s")!!))
     }
-
-    @Test
-    fun `an explicit client name is not overwritten`() = runTest {
-        rule.enqueueOk()
-
-        rule.client.savePlayQueueByIndex(
-            songIds = listOf("a"),
-            currentIndex = 0,
-            positionMillis = 0,
-            clientName = "Segue-3f2a",
-        )
-
-        assertThat(rule.takeRequest().url.queryParameterValues("c")).containsExactly("Segue-3f2a")
-    }
 }

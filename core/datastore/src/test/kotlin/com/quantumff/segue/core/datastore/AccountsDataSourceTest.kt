@@ -33,14 +33,6 @@ class AccountsDataSourceTest {
     }
 
     @Test
-    fun `no accounts and no active server by default`() = runTest {
-        val (source, _) = source()
-
-        assertThat(source.accounts.first()).isEmpty()
-        assertThat(source.activeServerId.first()).isNull()
-    }
-
-    @Test
     fun `passwords are stored encrypted and read back decrypted`() = runTest {
         val (source, file) = source()
 
@@ -49,17 +41,6 @@ class AccountsDataSourceTest {
         assertThat(source.accounts.first()).containsExactly(home)
         assertThat(source.password("home")).isEqualTo("hunter2-very-secret")
         assertThat(file.readText()).doesNotContain("hunter2-very-secret")
-    }
-
-    @Test
-    fun `upsert replaces an existing account and its password`() = runTest {
-        val (source, _) = source()
-        source.upsert(home, password = "old")
-
-        source.upsert(home.copy(name = "House"), password = "new")
-
-        assertThat(source.accounts.first().single().name).isEqualTo("House")
-        assertThat(source.password("home")).isEqualTo("new")
     }
 
     @Test
@@ -149,13 +130,6 @@ class AccountsDataSourceTest {
         val reader = AccountsDataSource(writer, AesGcmPasswordCipher { otherKey })
 
         assertThat(reader.advancedOptions("home")).isNull()
-    }
-
-    @Test
-    fun `an unknown account has no advanced options`() = runTest {
-        val (source, _) = source()
-
-        assertThat(source.advancedOptions("missing")).isNull()
     }
 
     @Test

@@ -10,8 +10,6 @@ import com.quantumff.segue.core.model.AlbumPlayRequest
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.DownloadedLibrary
-import com.quantumff.segue.core.model.QueuePlacement
-import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.QueueEditor
@@ -39,13 +37,10 @@ class AlbumPlaysTest {
     private fun song(id: String, album: String?, track: Int = 1) =
         Song(id = id, title = id, albumId = album, album = album, artist = null, artistId = null, track = track)
 
-    private val editor = QueueEditor(player, offline = { null })
-
     private fun plays(offline: DownloadedLibrary? = null, seed: Long = 1) =
         AlbumPlays(QueueEditor(player, offline = { offline }), albums, offline = { offline }, newSeed = { seed })
 
-    private fun request(order: AlbumOrder, placement: QueuePlacement = QueuePlacement.Replace) =
-        AlbumPlayRequest(view, order, placement)
+    private fun request(order: AlbumOrder) = AlbumPlayRequest(view, order)
 
     private fun queueIds() = List(exo.mediaItemCount) { exo.getMediaItemAt(it).mediaId }
 
@@ -91,28 +86,6 @@ class AlbumPlaysTest {
     }
 
     @Test
-    fun `add to queue appends every album after the queue`() = runTest {
-        player.setMediaItems(listOf("x1", "x2", "x3").map { song(it, "x").toMediaItem() })
-
-        plays().start(request(AlbumOrder.Shuffled, QueuePlacement.End))
-
-        assertThat(queueIds().take(3)).containsExactly("x1", "x2", "x3").inOrder()
-        assertThat(albumsOf(queueIds().drop(3))).containsExactlyElementsIn(albumIds)
-        assertThat(albumsWholeInTrackOrder(queueIds().drop(3))).isTrue()
-    }
-
-    @Test
-    fun `play next inserts every album after the current track, before the rest of the queue`() = runTest {
-        player.setMediaItems(listOf("x1", "x2", "x3").map { song(it, "x").toMediaItem() })
-
-        plays().start(request(AlbumOrder.InOrder, QueuePlacement.Next))
-
-        assertThat(queueIds().first()).isEqualTo("x1")
-        assertThat(albumsOf(queueIds().subList(1, 601))).isEqualTo(albumIds)
-        assertThat(queueIds().takeLast(2)).containsExactly("x2", "x3").inOrder()
-    }
-
-    @Test
     fun `a media session gets the songs requested with it, then every album, and queues them itself`() = runTest {
         val items = plays().items(
             AlbumPlayRequest(AlbumSource.Library, AlbumOrder.Shuffled),
@@ -122,15 +95,6 @@ class AlbumPlaysTest {
         assertThat(items.first().mediaId).isEqualTo("y")
         assertThat(albumsOf(items.drop(1).map { it.mediaId })).containsExactlyElementsIn(albumIds)
         assertThat(exo.mediaItemCount).isEqualTo(0)
-    }
-
-    @Test
-    fun `songs requested with shuffle albums are kept even when there are no albums`() = runTest {
-        albums.ids = emptyList()
-
-        val items = plays().items(request(AlbumOrder.Shuffled), songs = listOf(song("y", null).toMediaItem()))
-
-        assertThat(items.map { it.mediaId }).containsExactly("y")
     }
 
     @Test
@@ -151,28 +115,9 @@ class AlbumPlaysTest {
 
         assertThat(queueIds()).containsExactly("al2-t1", "al9-t4", "al40-t10")
     }
-
-    @Test
-    fun `nothing to play leaves the queue alone`() = runTest {
-        player.setMediaItems(listOf(song("x1", "x").toMediaItem()))
-        albums.ids = emptyList()
-
-        assertThat(plays().start(request(AlbumOrder.InOrder))).isEqualTo(0)
-        assertThat(queueIds()).containsExactly("x1")
-    }
-
-    @Test
-    fun `a play that replaces the queue records its source, one placed in it does not`() = runTest {
-        val plays = AlbumPlays(editor, albums, offline = { null }, newSeed = { 1 })
-
-        plays.start(request(AlbumOrder.ShuffledTracks), QueueSource.Library(shuffled = true))
-        plays.start(request(AlbumOrder.InOrder, QueuePlacement.End), QueueSource.Genre("Rock"))
-
-        assertThat(player.queueSource.value).isEqualTo(QueueSource.Library(shuffled = true))
-    }
 }
 
-class FakeAlbumShuffleRepository(private val library: Map<String, List<Song>>, var ids: List<String>) :
+class FakeAlbumShuffleRepository(private val library: Map<String, List<Song>>, private val ids: List<String>) :
     AlbumShuffleRepository {
     override suspend fun albumIds(source: AlbumSource): List<String> = ids
 

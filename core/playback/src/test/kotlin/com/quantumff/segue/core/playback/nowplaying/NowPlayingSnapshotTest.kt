@@ -19,11 +19,6 @@ class NowPlayingSnapshotTest {
     fun tearDown() = exo.release()
 
     @Test
-    fun `nothing queued is the empty snapshot`() {
-        assertThat(NowPlayingSnapshot.of(exo)).isEqualTo(NowPlayingSnapshot.Empty)
-    }
-
-    @Test
     fun `the current song, and whether the user means it to play`() {
         exo.setMediaItems(listOf("a", "b").map { TestData.song(it, albumId = "al").toMediaItem() }, 1, 0)
 

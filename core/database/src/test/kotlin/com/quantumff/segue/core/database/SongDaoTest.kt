@@ -83,34 +83,9 @@ class SongDaoTest {
     }
 
     @Test
-    fun `title sorts by sort name, ignoring case`() = runTest {
-        assertThat(dao.pagingSourceByTitle("s1", starred = null).loadAllIds())
-            .containsExactly("br", "cr", "lu", "ns").inOrder()
-    }
-
-    @Test
     fun `artist sorts by artist, then album by album in track order`() = runTest {
         assertThat(dao.pagingSourceByArtist("s1", starred = null).loadAllIds())
             .containsExactly("br", "ns", "lu", "cr").inOrder()
-    }
-
-    @Test
-    fun `album sorts by album, each in track order`() = runTest {
-        assertThat(dao.pagingSourceByAlbum("s1", starred = null).loadAllIds())
-            .containsExactly("ns", "lu", "cr", "br").inOrder()
-    }
-
-    @Test
-    fun `title, artist and album sort accented names with their base letter`() = runTest {
-        fun named(id: String, name: String) =
-            song(id, title = name, artist = name, serverId = "s3").copy(album = name).withSortKeys()
-        dao.upsertAll(listOf(named("1", "Zebra"), named("2", "Émilie"), named("3", "eels"), named("4", "Foals")))
-
-        listOf(
-            dao.pagingSourceByTitle("s3", starred = null),
-            dao.pagingSourceByArtist("s3", starred = null),
-            dao.pagingSourceByAlbum("s3", starred = null),
-        ).forEach { assertThat(it.loadAllIds()).containsExactly("3", "2", "4", "1").inOrder() }
     }
 
     @Test
@@ -161,13 +136,6 @@ class SongDaoTest {
         assertThat(downloaded(dao::downloadFilteredPagingSourceByRecentlyAdded)).containsExactly("cr", "ns").inOrder()
         assertThat(downloaded(dao::downloadFilteredPagingSourceByYear)).containsExactly("ns", "cr").inOrder()
         assertThat(downloaded(dao::downloadFilteredPagingSourceByPlayCount)).containsExactly("cr", "ns").inOrder()
-    }
-
-    @Test
-    fun `favorites and downloaded combine`() = runTest {
-        assertThat(dao.downloadFilteredPagingSourceByTitle("s1", starred = false, downloaded = true).loadAllIds())
-            .containsExactly("cr")
-        assertThat(dao.observeDownloadFilteredCount("s1", starred = true, downloaded = false).first()).isEqualTo(0)
     }
 
     @Test

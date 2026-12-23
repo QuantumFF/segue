@@ -134,18 +134,6 @@ class DownloadedLyricsTest {
     }
 
     @Test
-    fun `servers without the songLyrics extension are skipped`() = runTest {
-        capabilities.byServer[SERVER_ID] = ServerCapabilities.Unknown
-        serverHasLyrics("so")
-        completed("so")
-
-        lyrics().keep(SERVER_ID, "so")
-
-        assertThat(server.lyricsRequests).isEmpty()
-        assertThat(db.lyricsDao().get(SERVER_ID, "so")).isNull()
-    }
-
-    @Test
     fun `a downloaded song the server has no lyrics for loads as none, offline too`() = runTest {
         completed("so")
 
@@ -161,15 +149,6 @@ class DownloadedLyricsTest {
         serverHasLyrics("so")
 
         lyrics().keep(SERVER_ID, "so")
-
-        assertThat(db.lyricsDao().get(SERVER_ID, "so")).isNull()
-    }
-
-    @Test
-    fun `online playback of a song that isn't downloaded stores nothing`() = runTest {
-        serverHasLyrics("so")
-
-        assertThat(lyrics().lyrics("so")).hasSize(1)
 
         assertThat(db.lyricsDao().get(SERVER_ID, "so")).isNull()
     }

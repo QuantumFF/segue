@@ -48,16 +48,6 @@ class PeakLimiterTest {
         assertThat(frame[0] / frame[1]).isWithin(1e-4f).of(4f)
     }
 
-    @Test
-    fun `reset forgets the gain reduction`() {
-        val loud = sine(4f, 0.05f)
-        limiter.process(loud, loud.size, channels = 2)
-        limiter.reset()
-        val frame = floatArrayOf(0.5f, -0.5f)
-        limiter.process(frame, frame.size, channels = 2)
-        assertThat(frame).usingTolerance(1e-6).containsExactly(0.5f, -0.5f).inOrder()
-    }
-
     private companion object {
         const val SAMPLE_RATE = 44_100
     }

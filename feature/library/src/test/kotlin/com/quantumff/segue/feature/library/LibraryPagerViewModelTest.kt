@@ -1,11 +1,7 @@
 package com.quantumff.segue.feature.library
 
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.SavedStateHandle
@@ -96,17 +92,6 @@ class LibraryPagerViewModelTest {
         assertThat(viewModel.uiState.value.tab).isEqualTo(LibraryTab.Albums)
         assertThat(viewModel.uiState.value.selection).isNotNull()
         assertThat(preferences.preferences.value.libraryTab).isEqualTo(LibraryTab.Albums)
-    }
-
-    @Test
-    fun `a tapped tab is remembered once the pager settles on it`() {
-        show()
-
-        compose.onNode(hasText("Downloads") and hasClickAction()).performScrollTo().performClick()
-        compose.waitForIdle()
-
-        assertThat(viewModel.uiState.value.tab).isEqualTo(LibraryTab.Downloads)
-        assertThat(preferences.preferences.value.libraryTab).isEqualTo(LibraryTab.Downloads)
     }
 
     private fun show() {

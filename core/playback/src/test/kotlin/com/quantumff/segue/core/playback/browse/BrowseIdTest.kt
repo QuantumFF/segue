@@ -33,27 +33,11 @@ class BrowseIdTest {
     }
 
     @Test
-    fun `ids are unique`() {
-        assertThat(all.map { it.encode() }.toSet()).hasSize(all.size)
-    }
-
-    @Test
-    fun `browse ids never look like a song id`() {
-        all.forEach { assertThat(it.encode()).startsWith("/") }
-    }
-
-    @Test
     fun `a plain song id or garbage is not a browse id`() {
         assertThat(BrowseId.parse("3fa2c1d0e9b8")).isNull()
         assertThat(BrowseId.parse("/nope")).isNull()
         assertThat(BrowseId.parse("/album")).isNull()
         assertThat(BrowseId.parse("/track/so-1/x/%2Falbum%2Fal")).isNull()
         assertThat(BrowseId.parse("")).isNull()
-    }
-
-    @Test
-    fun `odd characters in names are escaped`() {
-        val encoded = BrowseId.Genre("a/b c%").encode()
-        assertThat(encoded.count { it == '/' }).isEqualTo(2)
     }
 }

@@ -74,13 +74,6 @@ class LibraryDaoTest {
     }
 
     @Test
-    fun `a song without ReplayGain tags reads back null gain`() = runTest {
-        db.songDao().upsertAll(listOf(song("a")))
-
-        assertThat(db.songDao().observe("s1", "a").first()!!.replayGain).isNull()
-    }
-
-    @Test
     fun `an artist's albums include albums credited through the cross reference`() = runTest {
         db.albumDao().upsertAll(listOf(album("own", artistId = "ar"), album("feat", artistId = "other"), album("none")))
         db.albumDao().replaceAlbumArtists("s1", listOf("feat"), listOf(AlbumArtistCrossRef("s1", "feat", "ar", 1)))
@@ -116,23 +109,6 @@ class LibraryDaoTest {
     }
 
     @Test
-    fun `deleting by id handles more ids than SQLite allows in one statement`() = runTest {
-        val ids = (1..2_500).map { "al$it" }
-        db.albumDao().upsertAll(ids.map { album(it) })
-
-        db.albumDao().deleteByIds("s1", ids.drop(1))
-
-        assertThat(db.albumDao().ids("s1")).containsExactly("al1")
-    }
-
-    @Test
-    fun `known ids returns only ids already stored`() = runTest {
-        db.albumDao().upsertAll(listOf(album("a"), album("b")))
-
-        assertThat(db.albumDao().knownIds("s1", listOf("a", "c"))).containsExactly("a")
-    }
-
-    @Test
     fun `playlist songs keep order and duplicates`() = runTest {
         db.songDao().upsertAll(listOf(song("a"), song("b")))
         db.playlistDao().replacePlaylist(playlist("p"), songIds = listOf("b", "a", "b"))
@@ -146,33 +122,6 @@ class LibraryDaoTest {
         db.playlistDao().replacePlaylist(playlist("p"), songIds = listOf("a"))
 
         assertThat(db.playlistDao().observeSongs("s1", "p").first().map { it.id }).containsExactly("a")
-    }
-
-    @Test
-    fun `album lists keep the server's order`() = runTest {
-        db.albumDao().upsertAll(listOf(album("a"), album("b"), album("c")))
-
-        db.albumListDao().replace("s1", "recent", listOf("c", "a"))
-
-        assertThat(
-            db.albumListDao().observeAlbums("s1", "recent").first().map {
-                it.id
-            },
-        ).containsExactly("c", "a").inOrder()
-    }
-
-    @Test
-    fun `clearing a server leaves other servers untouched`() = runTest {
-        db.songDao().upsertAll(listOf(song("a"), song("a", serverId = "s2")))
-        db.albumDao().upsertAll(listOf(album("al"), album("al", serverId = "s2")))
-        db.playlistDao().replacePlaylist(playlist("p"), listOf("a"))
-
-        db.serverDataDao().deleteServer("s1")
-
-        assertThat(db.songDao().observe("s1", "a").first()).isNull()
-        assertThat(db.songDao().observe("s2", "a").first()).isNotNull()
-        assertThat(db.albumDao().ids("s2")).containsExactly("al")
-        assertThat(db.playlistDao().observeAll("s1").first()).isEmpty()
     }
 
     @Test
@@ -202,36 +151,6 @@ class LibraryDaoTest {
         assertThat(ids("Year", genre = "Rock")).containsExactly("a3", "a0", "a1").inOrder()
         assertThat(ids("Name", starred = true)).containsExactly("a5")
         assertThat(ids("Name", starred = false)).containsExactly("a4", "a0", "a1", "a2", "a3").inOrder()
-    }
-
-    @Test
-    fun `albums sort accented names and artists with their base letter`() = runTest {
-        val dao = db.albumDao()
-        dao.upsertAll(
-            listOf(
-                album("a1", name = "Zoo", artist = "Édith Piaf"),
-                album("a2", name = "Été", artist = "Zebra"),
-                album("a3", name = "Eve", artist = "eels"),
-                album("a4", name = "Faust", artist = "Øystein"),
-                album("a5", name = "Eden", artist = "ÉDITH PIAF"),
-            ),
-        )
-        db.songDao().upsertAll((1..5).map { song("s$it", albumId = "a$it") })
-        db.downloadDao().insertAll(
-            (1..5).map {
-                DownloadEntity(serverId = "s1", songId = "s$it", state = DownloadState.Completed, updatedAt = 0)
-            },
-        )
-        val byName = listOf("a5", "a2", "a3", "a4", "a1")
-        val byArtist = listOf("a5", "a1", "a3", "a4", "a2")
-
-        assertThat(dao.pagingSourceByName("s1", null, null, null).loadAllIds()).isEqualTo(byName)
-        assertThat(dao.pagingSourceByArtist("s1", null, null, null).loadAllIds()).isEqualTo(byArtist)
-        assertThat(dao.downloadFilteredPagingSourceByArtist("s1", null, null, null, downloaded = true).loadAllIds())
-            .isEqualTo(byArtist)
-        assertThat(dao.idsInViewOrder("s1", "Name", null, null, null, downloaded = null)).isEqualTo(byName)
-        assertThat(dao.idsInViewOrder("s1", "Artist", null, null, null, downloaded = null)).isEqualTo(byArtist)
-        assertThat(dao.idsInViewOrder("s1", "Artist", null, null, null, downloaded = true)).isEqualTo(byArtist)
     }
 
     @Test

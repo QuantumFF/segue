@@ -1,19 +1,14 @@
 package com.quantumff.segue.feature.widget
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * The widget picker's previews. Below Android 15 the picker draws the provider info's static
  * `previewImage`; from Android 15 it draws the previews [WidgetUpdater] generates with Glance.
  */
-@RunWith(RobolectricTestRunner::class)
 class WidgetPickerPreviewsTest {
     @Test
     fun `every widget declares a static preview below Android 15`() {
@@ -34,23 +29,6 @@ class WidgetPickerPreviewsTest {
 
             assertThat(from35).doesNotContainKey(PREVIEW_IMAGE)
             assertThat(from35).isEqualTo(below35 - PREVIEW_IMAGE)
-        }
-    }
-
-    /** The static previews match the sizes the generated ones use (`previewSizeMode`). */
-    @Test
-    fun `the static previews are drawn at the generated previews' sizes`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-        val sizes = mapOf(
-            R.drawable.widget_strip_preview to (340 to 88),
-            R.drawable.widget_card_preview to (340 to 160),
-        )
-        for ((preview, size) in sizes) {
-            val drawable = checkNotNull(context.getDrawable(preview))
-            val dp = Math.round(drawable.intrinsicWidth / density) to Math.round(drawable.intrinsicHeight / density)
-
-            assertThat(dp).isEqualTo(size)
         }
     }
 

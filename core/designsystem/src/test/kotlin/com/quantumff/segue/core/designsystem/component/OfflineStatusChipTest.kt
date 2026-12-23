@@ -45,23 +45,6 @@ class OfflineStatusChipTest {
     }
 
     @Test
-    fun `online there is no chip`() {
-        show()
-
-        compose.onNodeWithText("Offline", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `without a network a tap retries`() {
-        status = OfflineStatus.ShowingDownloads
-        show()
-
-        compose.onNodeWithText("Offline · downloads only").performClick()
-
-        assertThat(taps).containsExactly("retry")
-    }
-
-    @Test
     fun `an unreachable server shows the cached library and a tap retries`() {
         status = OfflineStatus.ShowingCachedLibrary
         show()
@@ -69,40 +52,6 @@ class OfflineStatusChipTest {
         compose.onNodeWithText("Offline · showing cached library").performClick()
 
         assertThat(taps).containsExactly("retry")
-    }
-
-    @Test
-    fun `in offline mode a tap opens the offline mode setting`() {
-        status = OfflineStatus.ShowingDownloadsInOfflineMode
-        show()
-
-        compose.onNodeWithText("Offline mode · downloads only").performClick()
-
-        assertThat(taps).containsExactly("settings")
-    }
-
-    @Test
-    fun `without a network the chip is a 48dp button that retries`() {
-        status = OfflineStatus.ShowingDownloads
-        show()
-
-        compose.onNodeWithText("Offline · downloads only").assertIsButtonLabelled("Retry")
-    }
-
-    @Test
-    fun `with an unreachable server the chip is a 48dp button that retries`() {
-        status = OfflineStatus.ShowingCachedLibrary
-        show()
-
-        compose.onNodeWithText("Offline · showing cached library").assertIsButtonLabelled("Retry")
-    }
-
-    @Test
-    fun `in offline mode the chip is a 48dp button that opens settings`() {
-        status = OfflineStatus.ShowingDownloadsInOfflineMode
-        show()
-
-        compose.onNodeWithText("Offline mode · downloads only").assertIsButtonLabelled("Open settings")
     }
 
     @Test

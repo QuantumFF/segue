@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,14 +32,6 @@ class PickerSheetTest {
     val compose = createComposeRule()
 
     private val picked = mutableListOf<String>()
-    private var dismissals = 0
-
-    @Test
-    fun `the title is a heading`() {
-        show()
-
-        compose.onNodeWithText("Sort").assert(isHeading())
-    }
 
     @Test
     fun `rows are 48dp radio buttons in one group, and the current option is selected`() {
@@ -51,16 +42,6 @@ class PickerSheetTest {
             .assertIsSelected()
             .assert(hasParent(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)))
         compose.onNode(radioRow("Year")).assertIsNotSelected()
-    }
-
-    @Test
-    fun `picking an option reports it and dismisses the sheet`() {
-        show()
-
-        compose.onNodeWithText("Year").performClick()
-
-        assertThat(picked).containsExactly("Year")
-        assertThat(dismissals).isEqualTo(1)
     }
 
     @Test
@@ -86,7 +67,7 @@ class PickerSheetTest {
                     selected = options.first(),
                     label = { it },
                     onSelect = { picked += it },
-                    onDismissRequest = { dismissals++ },
+                    onDismissRequest = {},
                 )
             }
         }

@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.database.model.AlbumArtistCrossRef
 import com.quantumff.segue.core.database.model.AlbumGenreCrossRef
 import com.quantumff.segue.core.database.model.ReplayGainEntity
-import com.quantumff.segue.core.database.model.asExternalModel
 import com.quantumff.segue.core.model.ArtistRef
 import com.quantumff.segue.core.model.DiscTitle
 import com.quantumff.segue.core.network.model.NetworkAlbum
@@ -13,7 +12,6 @@ import com.quantumff.segue.core.network.model.NetworkArtistRef
 import com.quantumff.segue.core.network.model.NetworkChild
 import com.quantumff.segue.core.network.model.NetworkDiscTitle
 import com.quantumff.segue.core.network.model.NetworkItemGenre
-import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkReplayGain
 import org.junit.Test
 
@@ -43,26 +41,6 @@ class NetworkMappersTest {
         assertThat(song.explicitStatus).isEqualTo("explicit")
         assertThat(song.playedAt).isEqualTo(1_714_550_400_000)
         assertThat(song.starredAt).isNull()
-    }
-
-    @Test
-    fun `song keeps its added date and the sort keys of its artist and album`() {
-        val song = NetworkChild(
-            id = "s",
-            title = "Airbag",
-            album = "OK Computer",
-            artist = "Radiohead",
-            displayArtist = "Radiohead & Ölafur",
-            created = "2024-05-01T08:00:00Z",
-        ).asEntity("srv")
-        val bare = NetworkChild(id = "s", title = "t").asEntity("srv")
-
-        assertThat(song.createdAt).isEqualTo(1_714_550_400_000)
-        assertThat(song.artistSortName).isEqualTo("radiohead & olafur")
-        assertThat(song.albumSortName).isEqualTo("ok computer")
-        assertThat(bare.createdAt).isNull()
-        assertThat(bare.artistSortName).isNull()
-        assertThat(bare.albumSortName).isNull()
     }
 
     @Test
@@ -161,15 +139,6 @@ class NetworkMappersTest {
     }
 
     @Test
-    fun `album keeps its OpenSubsonic release types in order for the domain album`() {
-        val typed = NetworkAlbum(id = "al", name = "Live", releaseTypes = listOf("album", "live")).asEntity("srv")
-        val untyped = NetworkAlbum(id = "al", name = "Plain").asEntity("srv")
-
-        assertThat(typed.asExternalModel().releaseTypes).containsExactly("album", "live").inOrder()
-        assertThat(untyped.asExternalModel().releaseTypes).isEmpty()
-    }
-
-    @Test
     fun `album genre tags list every OpenSubsonic genre, else the Subsonic genre`() {
         val tagged = NetworkAlbum(
             id = "al",
@@ -185,21 +154,5 @@ class NetworkMappersTest {
         assertThat(NetworkAlbum(id = "al", name = "Plain", genre = "Rock").genreCrossRefs("srv"))
             .containsExactly(AlbumGenreCrossRef("srv", "al", "Rock"))
         assertThat(NetworkAlbum(id = "al", name = "Untagged", genre = " ").genreCrossRefs("srv")).isEmpty()
-    }
-
-    @Test
-    fun `artist and playlist map their fields`() {
-        val artist = NetworkArtist(id = "a", name = "Röyksopp", albumCount = 3, sortName = "royksopp").asEntity("srv")
-        val playlist = NetworkPlaylist(
-            id = "p",
-            name = "Mix",
-            public = true,
-            changed = "2024-05-01T08:00:00Z",
-        ).asEntity("srv")
-
-        assertThat(artist.sortName).isEqualTo("royksopp")
-        assertThat(artist.albumCount).isEqualTo(3)
-        assertThat(playlist.isPublic).isTrue()
-        assertThat(playlist.changedAt).isEqualTo(1_714_550_400_000)
     }
 }

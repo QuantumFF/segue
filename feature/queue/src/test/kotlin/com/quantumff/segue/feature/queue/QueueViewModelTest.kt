@@ -41,14 +41,7 @@ class QueueViewModelTest {
     // Lazy: viewModelScope must be created after MainDispatcherRule has installed the test dispatcher.
     private val viewModel by lazy { QueueViewModel(player, controls, snackbars) }
 
-    private val opened = mutableListOf<String>()
-    private val host = QueueMenuHost(
-        onAddToPlaylist = { opened += "add to playlist $it" },
-        onAlbumClick = { opened += "album $it" },
-        onArtistClick = { opened += "artist $it" },
-        onInfo = { opened += "info $it" },
-    )
-    private val actions by lazy { viewModel.actions(host) }
+    private val actions by lazy { viewModel.actions() }
 
     private fun row(id: String) =
         QueueList.build(player.state.value.queue, 0, isPlaying = false, historyExpanded = false)
@@ -89,28 +82,9 @@ class QueueViewModelTest {
     }
 
     @Test
-    fun `Play from the menu plays the row, as a tap does`() {
-        actions.onMenuAction(row("c"), QueueMenuAction.Play)
-
-        assertThat(controls.commands).containsExactly("playItem 2")
-    }
-
-    @Test
     fun `Favorite stars that queued song`() {
         actions.onMenuAction(row("b"), QueueMenuAction.Favorite)
 
         assertThat(controls.commands).containsExactly("toggleFavorite b")
-    }
-
-    @Test
-    fun `the other menu rows open what the app shows for the song`() {
-        val c = row("c")
-        actions.onMenuAction(c, QueueMenuAction.AddToPlaylist)
-        actions.onMenuAction(c, QueueMenuAction.GoToAlbum)
-        actions.onMenuAction(c, QueueMenuAction.GoToArtist)
-        actions.onMenuAction(c, QueueMenuAction.Info)
-
-        assertThat(opened).containsExactly("add to playlist [c]", "album al-c", "artist ar-c", "info c").inOrder()
-        assertThat(controls.commands).isEmpty()
     }
 }

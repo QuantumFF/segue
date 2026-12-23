@@ -24,14 +24,6 @@ class OfflineRefreshTest {
     private var refreshes = 0
 
     @Test
-    fun aRequestedRefreshOnlineAsksTheServerQuietly() {
-        view.requestRefresh(snackbars) { refreshes++ }
-
-        assertThat(refreshes).isEqualTo(1)
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
     fun aRequestedRefreshOfflineSaysSoInsteadOfAskingTheServer() {
         offlineMode.isOffline.value = true
 

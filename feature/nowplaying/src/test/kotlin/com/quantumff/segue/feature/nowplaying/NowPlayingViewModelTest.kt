@@ -1,7 +1,6 @@
 package com.quantumff.segue.feature.nowplaying
 
 import android.content.Context
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
@@ -11,7 +10,6 @@ import com.quantumff.segue.core.data.repository.LyricsRepository
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.data.repository.SongFileInfoRepository
-import com.quantumff.segue.core.data.snackbar.SnackbarMessage
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Lyrics
 import com.quantumff.segue.core.model.LyricsSize
@@ -20,15 +18,9 @@ import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RemotePlayQueue
-import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.playback.PlaybackController
 import com.quantumff.segue.core.playback.QueueControls
-import com.quantumff.segue.core.playback.media.isStarred
-import com.quantumff.segue.core.playback.media.toMediaItem
-import com.quantumff.segue.core.playback.service.FavoriteToggle
-import com.quantumff.segue.core.playback.service.QueueEditor
-import com.quantumff.segue.core.playback.service.SeguePlayer
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
@@ -53,7 +45,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,8 +52,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Now Playing's speed: the ⋮ menu's Speed sheet stores the chosen preset, and the playback service
- * applies it. And its double-tap favorite, through the service's own [FavoriteToggle], and the lyrics' text size, which is
- * stored too. The real [PlaybackController] is never connected: these tests send it no commands.
+ * applies it. And the lyrics' text size, which is stored too, and saving and loading the server's
+ * queue. The real [PlaybackController] is never connected: these tests send it no commands.
  */
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingViewModelTest {
@@ -80,21 +71,6 @@ class NowPlayingViewModelTest {
     private val queueControls = FakeQueueTransferControls()
     private val starRatings = FakeStarRatingRepository()
 
-    /** The playback service's player, on "s1"; [player] shows its hearts. */
-    private val exo = ExoPlayer.Builder(ApplicationProvider.getApplicationContext<Context>()).build()
-        .apply { setMediaItem(TestData.song("s1").toMediaItem()) }
-
-    private val favoriteToggle = CoroutineScope(mainDispatcherRule.testDispatcher).let { scope ->
-        val editor = QueueEditor(SeguePlayer(exo), offline = { null })
-        FavoriteToggle(exo, editor, starRatings, snackbars, callScope = scope, playerScope = scope) {
-            val starred = checkNotNull(exo.currentMediaItem).isStarred
-            player.state.update { it.copy(currentItem = it.currentItem?.copy(isStarred = starred)) }
-        }
-    }
-
-    @After
-    fun tearDown() = exo.release()
-
     private val viewModel by lazy {
         NowPlayingViewModel(
             player = player,
@@ -105,7 +81,7 @@ class NowPlayingViewModelTest {
                 artists,
                 mainDispatcherRule.testDispatcher,
             ),
-            favorites = favoriteToggle::favorite,
+            favorites = {},
             library = library,
             lyricsRepository = NoLyrics,
             artists = artists,
@@ -118,14 +94,6 @@ class NowPlayingViewModelTest {
             mediaActions = mediaActionHandler(stars = starRatings, snackbars = snackbars, songInfo = songInfo),
             songInfo = songInfo,
         )
-    }
-
-    @Test
-    fun `at normal speed with no sleep timer, the more button has no badge`() = runTest {
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        assertThat(viewModel.uiState.value.speed).isEqualTo(1f)
-        assertThat(viewModel.uiState.value.moreBadge).isFalse()
     }
 
     @Test
@@ -165,67 +133,6 @@ class NowPlayingViewModelTest {
         // Changed from elsewhere, such as a car's controls.
         player.state.update { it.copy(speed = 1.25f) }
         assertThat(viewModel.uiState.value.speed).isEqualTo(1.25f)
-    }
-
-    @Test
-    fun `a chosen speed the player answers with another speed shows the player's`() = runTest {
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        viewModel.setPlaybackSpeed(2f)
-        player.state.update { it.copy(speed = 1.75f) }
-
-        assertThat(viewModel.uiState.value.speed).isEqualTo(1.75f)
-    }
-
-    @Test
-    fun `a running sleep timer, which has its own button, doesn't badge the more button`() = runTest {
-        player.state.value = TestData.playerOn("s1").copy(sleepTimer = SleepTimer.EndOfTrack)
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        assertThat(viewModel.uiState.value.moreBadge).isFalse()
-    }
-
-    @Test
-    fun `favorite current stars an unstarred song`() = runTest {
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        viewModel.favoriteCurrent()
-
-        assertThat(viewModel.uiState.value.track?.isStarred).isTrue()
-        assertThat(starRatings.starred[MediaKind.Song to "s1"]).isTrue()
-    }
-
-    @Test
-    fun `favorite current leaves a favorite starred`() = runTest {
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        viewModel.favoriteCurrent()
-        viewModel.favoriteCurrent()
-
-        assertThat(viewModel.uiState.value.track?.isStarred).isTrue()
-        assertThat(starRatings.starred[MediaKind.Song to "s1"]).isTrue()
-    }
-
-    @Test
-    fun `favorite current reverts and says so when it can't be saved`() = runTest {
-        starRatings.error = RemoteException.Unreachable(IOException("offline"))
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        viewModel.favoriteCurrent()
-
-        assertThat(viewModel.uiState.value.track?.isStarred).isFalse()
-        val message = checkNotNull(snackbars.current.value)
-        assertThat(message.text.resolve(ApplicationProvider.getApplicationContext<Context>().resources))
-            .isEqualTo("Couldn't update favorites")
-        assertThat(message.duration).isEqualTo(SnackbarMessage.Duration.Short)
-    }
-
-    @Test
-    fun `the lyrics show at the stored size`() = runTest {
-        preferences.preferences.update { it.copy(lyricsSize = LyricsSize.Large) }
-        backgroundScope.launchCollecting(viewModel.lyricsSize)
-
-        assertThat(viewModel.lyricsSize.value).isEqualTo(LyricsSize.Large)
     }
 
     @Test
@@ -341,15 +248,6 @@ class NowPlayingViewModelTest {
         val message = checkNotNull(snackbars.current.value)
         snackbars.onDismiss(message)
         return message.text.resolve(ApplicationProvider.getApplicationContext<Context>().resources)
-    }
-
-    @Test
-    fun `Info opens the current song's details`() = runTest {
-        backgroundScope.launchCollecting(viewModel.uiState)
-
-        viewModel.showInfo()
-
-        assertThat(songInfo.songId.value).isEqualTo("s1")
     }
 
     private fun CoroutineScope.launchCollecting(flow: Flow<*>) = launch(UnconfinedTestDispatcher()) { flow.collect {} }

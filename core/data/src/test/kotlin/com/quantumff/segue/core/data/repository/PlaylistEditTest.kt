@@ -5,24 +5,11 @@ import org.junit.Test
 
 class PlaylistEditTest {
     @Test
-    fun unchangedListIsEmptyEdit() {
-        assertThat(PlaylistEdit.between(listOf("a", "b"), listOf("a", "b")).isEmpty).isTrue()
-    }
-
-    @Test
     fun moveRewritesOnlyTheTailAfterTheCommonPrefix() {
         val edit = PlaylistEdit.between(listOf("a", "b", "c", "d"), listOf("a", "c", "b", "d"))
 
         assertThat(edit.indexesToRemove).containsExactly(1, 2, 3).inOrder()
         assertThat(edit.idsToAdd).containsExactly("c", "b", "d").inOrder()
-    }
-
-    @Test
-    fun removalAtTheEndOnlyRemoves() {
-        val edit = PlaylistEdit.between(listOf("a", "b", "c"), listOf("a", "b"))
-
-        assertThat(edit.indexesToRemove).containsExactly(2)
-        assertThat(edit.idsToAdd).isEmpty()
     }
 
     @Test

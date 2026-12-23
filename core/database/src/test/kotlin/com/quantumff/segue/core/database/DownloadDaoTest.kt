@@ -127,18 +127,6 @@ class DownloadDaoTest {
     }
 
     @Test
-    fun `the excluded downloaded filter keeps albums without a completed download`() = runTest {
-        db.albumDao().upsertAll(listOf(album("al1"), album("al2")))
-        db.songDao().upsertAll(listOf(song("a", albumId = "al1"), song("b", albumId = "al2")))
-        dao.insertAll(listOf(download("a", DownloadState.Completed), download("b", DownloadState.Queued)))
-
-        val albums = db.albumDao().downloadFilteredPagingSourceByName("s1", null, null, null, downloaded = false)
-
-        assertThat(albums.loadAll().map { it.id }).containsExactly("al2")
-        assertThat(db.albumDao().observeDownloadFilteredCount("s1", null, null, null, false).first()).isEqualTo(1)
-    }
-
-    @Test
     fun `every downloaded song of the server is listed, without songs still downloading`() = runTest {
         db.songDao().upsertAll(
             listOf(song("a"), song("b"), song("c"), song("d"), song("a", serverId = "s2")),

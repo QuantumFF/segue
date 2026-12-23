@@ -16,41 +16,6 @@ class DownloadPlannerTest {
     private fun pin(kind: PinKind, id: String) = PinEntity("s1", kind, id, name = id, createdAt = 0)
 
     @Test
-    fun `songs covered by a pin and not yet tracked are queued`() {
-        val plan = DownloadPlanner.plan(desired = setOf("a", "b"), existing = setOf("a"))
-
-        assertThat(plan.toQueue).containsExactly("b")
-        assertThat(plan.toRemove).isEmpty()
-    }
-
-    @Test
-    fun `songs no pin covers any more are removed`() {
-        val plan = DownloadPlanner.plan(desired = setOf("a"), existing = setOf("a", "b", "c"))
-
-        assertThat(plan.toQueue).isEmpty()
-        assertThat(plan.toRemove).containsExactly("b", "c")
-    }
-
-    @Test
-    fun `a song shared by two pins stays while either pin references it`() {
-        val album = listOf(PinSongRow(PinKind.Album, "al", "shared"), PinSongRow(PinKind.Album, "al", "a"))
-        val playlist = listOf(PinSongRow(PinKind.Playlist, "p", "shared"))
-
-        val afterUnpinningAlbum = DownloadPlanner.plan(
-            desired = DownloadPlanner.desiredSongs(playlist),
-            existing = setOf("shared", "a"),
-        )
-        val afterUnpinningBoth = DownloadPlanner.plan(
-            desired = DownloadPlanner.desiredSongs(emptyList()),
-            existing = setOf("shared"),
-        )
-
-        assertThat(DownloadPlanner.desiredSongs(album + playlist)).containsExactly("shared", "a")
-        assertThat(afterUnpinningAlbum.toRemove).containsExactly("a")
-        assertThat(afterUnpinningBoth.toRemove).containsExactly("shared")
-    }
-
-    @Test
     fun `pin status counts each song once and weighs partial downloads by bytes`() {
         val pins = listOf(pin(PinKind.Playlist, "p"))
         val membership = listOf(

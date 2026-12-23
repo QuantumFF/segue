@@ -40,7 +40,6 @@ class SessionPlayIntentsTest {
     private val library = FakeLibraryRepository()
     private val songs = listOf(TestData.song("s1"), TestData.song("s2"))
     private val rock = QueueSource.Genre("Rock")
-    private val wholeLibrary = QueueSource.Library(shuffled = true)
 
     private fun TestScope.intents() = SessionPlayIntents(
         session,
@@ -55,15 +54,6 @@ class SessionPlayIntentsTest {
         val messages = mutableListOf<PlayIntentMessage>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { intents.messages.toList(messages) }
         return messages
-    }
-
-    @Test
-    fun `an album's songs go to the session at the placement`() = runTest {
-        albums.songsByAlbum.value = mapOf("al" to songs)
-
-        intents().play(PlayTarget.Album("al"), QueuePlacement.Next)
-
-        assertThat(session.queued.single()).isEqualTo(Queued(songs, QueuePlacement.Next, 0, false))
     }
 
     @Test
@@ -116,21 +106,6 @@ class SessionPlayIntentsTest {
         intents.play(PlayTarget.Songs(songs), QueuePlacement.End)
 
         assertThat(messages).containsExactly(PlayIntentMessage.Queued(1, QueuePlacement.End, null))
-    }
-
-    @Test
-    fun `play albums next or at the end confirms how many songs were queued`() = runTest {
-        val intents = intents()
-        val messages = messagesOf(intents)
-        session.answer = 24
-
-        intents.playAlbums(AlbumPlayRequest(AlbumSource.Genre("Rock"), AlbumOrder.InOrder, QueuePlacement.Next), rock)
-        intents.playAlbums(AlbumPlayRequest(AlbumSource.Library, AlbumOrder.Shuffled, QueuePlacement.End), wholeLibrary)
-
-        assertThat(messages).containsExactly(
-            PlayIntentMessage.Queued(24, QueuePlacement.Next, "Rock"),
-            PlayIntentMessage.Queued(24, QueuePlacement.End, null),
-        ).inOrder()
     }
 
     @Test

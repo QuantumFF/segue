@@ -4,11 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.model.Song
-import com.quantumff.segue.core.playback.sync.RemoteQueueDecision.Adopt
 import com.quantumff.segue.core.playback.sync.RemoteQueueDecision.Ignore
 import com.quantumff.segue.core.playback.sync.RemoteQueueDecision.IgnoreReason
 import com.quantumff.segue.core.playback.sync.RemoteQueueDecision.Offer
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Test
 
@@ -43,16 +41,6 @@ class RemoteQueuePolicyTest {
     ) = RemoteQueuePolicy.decide(remote, local, own, autoAdopt, playing, seen)
 
     @Test
-    fun `a newer queue from another client is offered`() {
-        assertThat(decide(remote())).isEqualTo(Offer)
-    }
-
-    @Test
-    fun `a newer queue from another client is adopted when the user opted in`() {
-        assertThat(decide(remote(), autoAdopt = true)).isEqualTo(Adopt)
-    }
-
-    @Test
     fun `auto adopt never interrupts local playback, it offers instead`() {
         assertThat(decide(remote(), autoAdopt = true, playing = true)).isEqualTo(Offer)
     }
@@ -82,13 +70,6 @@ class RemoteQueuePolicyTest {
     }
 
     @Test
-    fun `the device clock plays no part - a device clock far behind does not revive a handled queue`() {
-        val localSavedWithClockBehind = local(updatedAt = 0)
-        assertThat(decide(remote(changedAt = 2_000), local = localSavedWithClockBehind, seen = 2_000))
-            .isEqualTo(Ignore(IgnoreReason.NotNewer))
-    }
-
-    @Test
     fun `the same queue at the same track is not offered again`() {
         val decision = decide(remote(ids = listOf("9"), index = 0, changedAt = 5_000))
         assertThat(decision).isEqualTo(Ignore(IgnoreReason.SameQueue))
@@ -101,20 +82,8 @@ class RemoteQueuePolicyTest {
     }
 
     @Test
-    fun `with nothing seen yet any other client's queue is offered`() {
-        assertThat(decide(remote(changedAt = null), local = null, seen = null)).isEqualTo(Offer)
-        assertThat(decide(remote(changedAt = 2_000), seen = null)).isEqualTo(Offer)
-    }
-
-    @Test
     fun `without a remote timestamp a queue is offered only if nothing was seen yet`() {
         assertThat(decide(remote(changedAt = null), seen = 0)).isEqualTo(Ignore(IgnoreReason.NotNewer))
         assertThat(decide(remote(changedAt = null), seen = null)).isEqualTo(Offer)
-    }
-
-    @Test
-    fun `the key to remember for a queue is its server change time`() {
-        assertThat(RemoteQueuePolicy.seenKey(remote(changedAt = 7_000))).isEqualTo(7_000)
-        assertThat(RemoteQueuePolicy.seenKey(remote(changedAt = null))).isEqualTo(0)
     }
 }

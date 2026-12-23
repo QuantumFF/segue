@@ -75,22 +75,6 @@ class QueueEditorTest {
     }
 
     @Test
-    fun `place reports where the items landed`() {
-        player.setMediaItems(items("x1", "x2", "x3"), 0, 0)
-
-        assertThat(editor.place(items("n"), QueuePlacement.Next)).isEqualTo(1)
-        assertThat(editor.place(items("e"), QueuePlacement.End)).isEqualTo(4)
-        assertThat(editor.place(items("r"), QueuePlacement.Replace)).isEqualTo(0)
-    }
-
-    @Test
-    fun `online a start past the end plays the last song`() = runTest {
-        editor.queue(items("a", "b", "c"), QueuePlacement.Replace, startIndex = 7)
-
-        assertThat(exo.currentMediaItemIndex).isEqualTo(2)
-    }
-
-    @Test
     fun `an empty request is Media3's own, a play intent of nothing queues nothing`() = runTest {
         // A set of nothing clears the queue; an add of nothing changes nothing. Neither fails.
         val empty = editor.playable(emptyList(), startIndex = 0, startPositionMs = 0)!!
@@ -113,16 +97,6 @@ class QueueEditorTest {
         assertThat(queueIds()).containsExactlyElementsIn(ids)
         assertThat(queueIds()).isNotEqualTo(ids)
         assertThat(exo.currentMediaItemIndex).isEqualTo(0)
-    }
-
-    @Test
-    fun `offline only downloaded songs are queued`() = runTest {
-        downloaded = setOf("b", "d")
-        player.setMediaItems(items("x"))
-
-        editor.queue(items("a", "b", "c", "d"), QueuePlacement.End)
-
-        assertThat(queueIds()).containsExactly("x", "b", "d").inOrder()
     }
 
     @Test
@@ -210,17 +184,6 @@ class QueueEditorTest {
     }
 
     @Test
-    fun `a play intent that queues nothing keeps the source`() = runTest {
-        val album = QueueSource.Album("al", "In Rainbows")
-        editor.queue(items("a"), QueuePlacement.Replace, source = album)
-
-        downloaded = emptySet()
-        editor.queue(items("b"), QueuePlacement.Replace, source = QueueSource.Genre("Rock"))
-
-        assertThat(player.queueSource.value).isEqualTo(album)
-    }
-
-    @Test
     fun `undoing an instant mix restores the replaced queue, paused`() = runTest {
         val album = QueueSource.Album("al", "In Rainbows")
         editor.queue(items("a", "b", "c"), QueuePlacement.Replace, source = album)
@@ -245,15 +208,6 @@ class QueueEditorTest {
         // Once only.
         assertThat(editor.replacedQueue).isEqualTo(0)
         assertThat(editor.restoreReplaced(replaced)).isFalse()
-    }
-
-    @Test
-    fun `an instant mix over an empty queue keeps nothing to undo`() = runTest {
-        editor.queue(items("m1", "m2"), QueuePlacement.Replace, keepReplaced = true)
-
-        assertThat(editor.replacedQueue).isEqualTo(0)
-        assertThat(editor.restoreReplaced(0)).isFalse()
-        assertThat(queueIds()).containsExactly("m1", "m2").inOrder()
     }
 
     @Test

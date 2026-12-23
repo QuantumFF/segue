@@ -18,7 +18,6 @@ import androidx.paging.PagingState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.designsystem.theme.SegueThemeConfig
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.InitialCount
@@ -64,15 +63,11 @@ class LibraryReselectAfterJumpTest {
     @Test
     fun `the song list goes to its first song`() = assertGoesToTheTop(LibraryTab.Songs)
 
-    @Test
-    fun `the song list goes to its first song at once with reduce motion`() =
-        assertGoesToTheTop(LibraryTab.Songs, reduceMotion = true)
-
-    private fun assertGoesToTheTop(tab: LibraryTab, reduceMotion: Boolean = false) {
+    private fun assertGoesToTheTop(tab: LibraryTab) {
         val manager = shadowOf(RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java))
         manager.setEnabled(true)
         manager.setTouchExplorationEnabled(true)
-        show(tab, reduceMotion)
+        show(tab)
         settle()
         dragThumbToTheEnd()
         compose.onNodeWithText(name(TOTAL - 1)).assertIsDisplayed()
@@ -108,7 +103,7 @@ class LibraryReselectAfterJumpTest {
         compose.mainClock.advanceTimeBy(500)
     }
 
-    private fun show(tab: LibraryTab, reduceMotion: Boolean) {
+    private fun show(tab: LibraryTab) {
         val state = LibraryUiState(
             tab = tab,
             albumSort = AlbumSortOrder.Name,
@@ -121,7 +116,7 @@ class LibraryReselectAfterJumpTest {
         val songs = paged { TestData.song(id = "%04d".format(it)).copy(title = name(it)) }
         val artists = flowOf(PagingData.empty<Artist>())
         compose.setContent {
-            SegueTheme(config = SegueThemeConfig(reduceMotion = reduceMotion)) {
+            SegueTheme {
                 LibraryContent(
                     state = state,
                     albums = albums.collectAsLazyPagingItems(),

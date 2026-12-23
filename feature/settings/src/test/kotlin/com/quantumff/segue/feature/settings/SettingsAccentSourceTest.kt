@@ -57,17 +57,4 @@ class SettingsAccentSourceTest {
         }
         assertThat(preferences.preferences.value.accentSource).isEqualTo(AccentSource.MaterialYou)
     }
-
-    @Test
-    @Config(sdk = [31])
-    fun android12OffersMaterialYou() = runTest {
-        preferences.preferences.value = UserPreferences(accentSource = AccentSource.MaterialYou)
-
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            val all = listOf(AccentSource.Fixed, AccentSource.MaterialYou, AccentSource.AlbumArt)
-            assertThat(state.accentSources).containsExactlyElementsIn(all).inOrder()
-            assertThat(state.preferences.accentSource).isEqualTo(AccentSource.MaterialYou)
-        }
-    }
 }

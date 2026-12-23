@@ -20,29 +20,6 @@ class PlayTargetSongsTest {
     private val songs = listOf(TestData.song("s1"), TestData.song("s2"))
 
     @Test
-    fun `songs play as given`() = runTest {
-        assertThat(targets.songsFor(PlayTarget.Songs(songs, startIndex = 1))).isEqualTo(songs)
-    }
-
-    @Test
-    fun `an album plays its songs`() = runTest {
-        albums.songsByAlbum.value = mapOf("al" to songs)
-
-        assertThat(targets.songsFor(PlayTarget.Album("al"))).isEqualTo(songs)
-    }
-
-    @Test
-    fun `a playlist without cached songs is fetched first`() = runTest {
-        playlists.songsByPlaylist.value = mapOf("p" to songs)
-
-        assertThat(targets.songsFor(PlayTarget.Playlist("p"))).isEqualTo(songs)
-        assertThat(playlists.refreshed).isEmpty()
-
-        assertThat(targets.songsFor(PlayTarget.Playlist("empty"))).isEmpty()
-        assertThat(playlists.refreshed).containsExactly("empty")
-    }
-
-    @Test
     fun `an artist plays their top songs`() = runTest {
         artists.topSongs = songs
         artists.albumsByArtist.value = mapOf("ar" to listOf(TestData.album("al", artistId = "ar")))

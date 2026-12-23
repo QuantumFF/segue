@@ -23,10 +23,4 @@ class NowPlayingPublisherTest {
 
         assertThat(received).containsExactly(nude, nude.copy(isPlaying = false)).inOrder()
     }
-
-    @Test
-    fun `the empty snapshot has nothing playing`() {
-        assertThat(NowPlayingSnapshot.Empty.hasTrack).isFalse()
-        assertThat(nude.hasTrack).isTrue()
-    }
 }

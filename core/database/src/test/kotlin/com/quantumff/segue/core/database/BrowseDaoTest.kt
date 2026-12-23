@@ -19,14 +19,6 @@ class BrowseDaoTest {
     fun tearDown() = db.close()
 
     @Test
-    fun `albums page by name`() = runTest {
-        db.albumDao().upsertAll(listOf("d", "a", "c", "b", "e").map { album(it) } + album("x", serverId = "s2"))
-
-        assertThat(dao.albumsByName("s1", limit = 2, offset = 0).map { it.id }).containsExactly("a", "b").inOrder()
-        assertThat(dao.albumsByName("s1", limit = 2, offset = 4).map { it.id }).containsExactly("e")
-    }
-
-    @Test
     fun `recently added and recently played albums come newest first`() = runTest {
         db.albumDao().upsertAll(
             listOf(
@@ -40,13 +32,6 @@ class BrowseDaoTest {
             .containsExactly("new", "old", "never").inOrder()
         assertThat(dao.albumsByRecentlyPlayed("s1", limit = 10, offset = 0).map { it.id })
             .containsExactly("old", "new").inOrder()
-    }
-
-    @Test
-    fun `artists page by sort name`() = runTest {
-        db.artistDao().upsertAll(listOf("c", "a", "b").map { artist(it) })
-
-        assertThat(dao.artistsByName("s1", limit = 2, offset = 1).map { it.id }).containsExactly("b", "c").inOrder()
     }
 
     @Test

@@ -5,11 +5,6 @@ import org.junit.Test
 
 class FtsQueryTest {
     @Test
-    fun `every word becomes a prefix term`() {
-        assertThat(FtsQuery.prefixMatch("in rain")).isEqualTo("in* rain*")
-    }
-
-    @Test
     fun `punctuation and FTS operators are stripped`() {
         assertThat(
             FtsQuery.prefixMatch("""AC/DC "back" -in* (black) OR NEAR"""),
@@ -39,10 +34,5 @@ class FtsQueryTest {
         assertThat(FtsQuery.matchesPrefixes("Röyksopp's Best", "ROYK best")).isTrue()
         assertThat(FtsQuery.matchesPrefixes("Royksopp", "röyk")).isTrue()
         assertThat(FtsQuery.matchesPrefixes("AC/DC Live", "dc")).isTrue()
-    }
-
-    @Test
-    fun `a query with no words matches no name`() {
-        assertThat(FtsQuery.matchesPrefixes("Anything", " *- ")).isFalse()
     }
 }

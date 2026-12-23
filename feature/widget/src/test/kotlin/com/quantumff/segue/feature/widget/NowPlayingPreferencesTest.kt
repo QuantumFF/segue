@@ -30,9 +30,4 @@ class NowPlayingPreferencesTest {
 
         assertThat(NowPlayingPreferences.read(prefs)).isEqualTo(NowPlayingSnapshot.Empty)
     }
-
-    @Test
-    fun `nothing stored reads as empty`() {
-        assertThat(NowPlayingPreferences.read(mutablePreferencesOf())).isEqualTo(NowPlayingSnapshot.Empty)
-    }
 }

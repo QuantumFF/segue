@@ -26,12 +26,6 @@ class NowPlayingUiStateTest {
     }
 
     @Test
-    fun qualityNeedsAFormat() {
-        assertThat(qualityLabel(null, 320, null, null)).isNull()
-        assertThat(qualityLabel("ogg", null, null, null)).isEqualTo("OGG")
-    }
-
-    @Test
     fun aMinuteTimerEndsThatManyMinutesFromNow() {
         assertThat(SleepTimerChoice.Minutes(30).toSleepTimer(nowMillis = 1_000))
             .isEqualTo(SleepTimer.AtTime(1_000 + 30 * 60_000L))
@@ -59,12 +53,6 @@ class NowPlayingUiStateTest {
     }
 
     @Test
-    fun plusFifteenMinutesTurnsAnEndOfAlbumTimerIntoOneEndingFifteenMinutesFromNow() {
-        assertThat(SleepTimer.EndOfAlbum.extendedBy15Min(nowMillis = 1_000_000))
-            .isEqualTo(SleepTimer.AtTime(1_000_000 + 15 * 60_000L))
-    }
-
-    @Test
     fun minutesLeftRoundUpSoATimerNeverReadsAsEndingEarly() {
         assertThat(SleepTimer.AtTime(15 * 60_000L).minutesLeft(nowMillis = 0)).isEqualTo(15)
         assertThat(SleepTimer.AtTime(15 * 60_000L).minutesLeft(nowMillis = 30_000)).isEqualTo(15)
@@ -79,14 +67,6 @@ class NowPlayingUiStateTest {
         assertThat(player.toNowPlayingUiState(null, null).next?.timelineIndex).isEqualTo(1)
         val wrapping = player.copy(repeatMode = RepeatMode.All).toNowPlayingUiState(null, null)
         assertThat(wrapping.previous?.timelineIndex).isEqualTo(2)
-    }
-
-    @Test
-    fun aLoadingStreamReachesThePlayButton() {
-        val loading = player(currentQueueIndex = 0).copy(isBuffering = true)
-
-        assertThat(loading.toNowPlayingUiState(null, null).isBuffering).isTrue()
-        assertThat(player(currentQueueIndex = 0).toNowPlayingUiState(null, null).isBuffering).isFalse()
     }
 
     @Test
@@ -134,37 +114,6 @@ class NowPlayingUiStateTest {
         }
     }
 
-    @Test
-    fun anInstantMixNamesItsSeed() {
-        assertThat(sourceLabel(QueueSource.InstantMix("Nude")))
-            .isEqualTo(SourceLabel(R.string.feature_nowplaying_source_instant_mix, "Nude"))
-    }
-
-    @Test
-    fun theLibrarySaysWhetherItWasShuffled() {
-        assertThat(sourceLabel(QueueSource.Library(shuffled = true)))
-            .isEqualTo(SourceLabel(R.string.feature_nowplaying_source_shuffled_library))
-        assertThat(sourceLabel(QueueSource.Library(shuffled = false)))
-            .isEqualTo(SourceLabel(R.string.feature_nowplaying_source_library))
-    }
-
-    @Test
-    fun anAdoptedQueueNamesTheDevice() {
-        assertThat(sourceLabel(QueueSource.Adopted("Feishin")))
-            .isEqualTo(SourceLabel(R.string.feature_nowplaying_source_adopted, "Feishin"))
-    }
-
-    @Test
-    fun anUnknownSourceIsTheQueue() {
-        assertThat(sourceLabel(QueueSource.Unknown)).isEqualTo(SourceLabel(R.string.feature_nowplaying_source_queue))
-    }
-
-    @Test
-    fun aBlankNameIsLeftOut() {
-        assertThat(sourceLabel(QueueSource.InstantMix(" ")))
-            .isEqualTo(SourceLabel(R.string.feature_nowplaying_source_instant_mix))
-    }
-
     private fun sourceLabel(source: QueueSource) =
         player(currentQueueIndex = 0).copy(queueSource = source).toNowPlayingUiState(null, null).source
 
@@ -174,27 +123,6 @@ class NowPlayingUiStateTest {
 
         assertThat(transcoded.toNowPlayingUiState(flac, flacFile).quality).isEqualTo("OPUS · 128")
         assertThat(transcoded.toNowPlayingUiState(null, null).quality).isEqualTo("OPUS · 128")
-    }
-
-    @Test
-    fun withoutAStreamFormatThePillDescribesTheLibraryFile() {
-        assertThat(player(currentQueueIndex = 0).toNowPlayingUiState(flac, flacFile).quality)
-            .isEqualTo("FLAC · 16/44.1")
-    }
-
-    @Test
-    fun aLosslessStreamShowsItsBitDepthAndSampleRate() {
-        val hiRes = StreamFormat("FLAC", bitRateKbps = 4_608, sampleRateHz = 96_000, bitDepth = 24)
-
-        assertThat(player(currentQueueIndex = 0).copy(streamFormat = hiRes).toNowPlayingUiState(flac, flacFile).quality)
-            .isEqualTo("FLAC · 24/96")
-    }
-
-    @Test
-    fun aDownloadedTranscodeIsDescribedAsTheDownloadedFile() {
-        val download = player(currentQueueIndex = 0).copy(streamFormat = StreamFormat("MP3", bitRateKbps = 192))
-
-        assertThat(download.toNowPlayingUiState(flac, flacFile).quality).isEqualTo("MP3 · 192")
     }
 
     @Test

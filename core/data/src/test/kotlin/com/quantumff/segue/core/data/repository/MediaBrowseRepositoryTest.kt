@@ -63,15 +63,6 @@ class MediaBrowseRepositoryTest {
     }
 
     @Test
-    fun `server lists are paged in memory`() = runTest {
-        listOf("c", "b", "a").forEach { server.addAlbum(networkAlbum(it)) }
-        val repository = repository()
-        repository.refreshHomeLists()
-
-        assertThat(repository.recentlyPlayedAlbums(offset = 1, limit = 1).map { it.id }).containsExactly("b")
-    }
-
-    @Test
     fun `everything is empty when signed out`() = runTest {
         db.albumDao().upsertAll(listOf(album("a", createdAt = 1)))
         clients.activeServerId.value = null

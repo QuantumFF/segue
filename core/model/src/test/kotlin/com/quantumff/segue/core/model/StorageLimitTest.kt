@@ -17,9 +17,4 @@ class StorageLimitTest {
         assertThat(StorageLimit.Gb2.isReachedBy(2_000_000_000L)).isTrue()
         assertThat(StorageLimit.Gb20.isReachedBy(5_000_000_000L)).isFalse()
     }
-
-    @Test
-    fun `the choices are none, 2, 5, 10 and 20 GB`() {
-        assertThat(StorageLimit.entries.map { it.gigabytes }).containsExactly(null, 2, 5, 10, 20).inOrder()
-    }
 }

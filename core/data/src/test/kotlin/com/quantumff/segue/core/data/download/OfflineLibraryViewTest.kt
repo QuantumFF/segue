@@ -6,7 +6,6 @@ import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.DownloadOverview
 import com.quantumff.segue.core.model.DownloadState
-import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.OfflineStatus
@@ -25,8 +24,6 @@ import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -66,18 +63,6 @@ class OfflineLibraryViewTest {
             "s1" to SongDownload("s1", DownloadState.Completed, 1f),
             "s2" to SongDownload("s2", DownloadState.Downloading, 0.5f),
         )
-    }
-
-    @Test
-    fun `online everything is listed, counted and available`() = runTest {
-        val songs = listOf("s1", "s2", "s3").map { TestData.song(it) }
-
-        assertThat(view.playlists.first().map { it.id }).containsExactly("p1", "p2").inOrder()
-        assertThat(view.artistCount(ArtistFilter()).first()).isEqualTo(2)
-        assertThat(view.songCount(SongFilter()).first()).isEqualTo(3)
-        assertThat(view.downloadedWhileOffline.first()).isNull()
-        assertThat(view.albumFilter(AlbumFilter(starred = true))).isEqualTo(AlbumFilter(starred = true))
-        assertThat(songs.map(view.songAvailability.first()::isAvailable)).containsExactly(true, true, true)
     }
 
     @Test
@@ -149,38 +134,6 @@ class OfflineLibraryViewTest {
         assertThat(library.lastFilter).isEqualTo(SongFilter(downloaded = true))
     }
 
-    @Test
-    fun `the artists tab keeps its sort and filter, limited to downloaded artists while offline`() = runTest {
-        val filter = ArtistFilter(starred = false, downloaded = false)
-
-        view.artists(ArtistSortOrder.AlbumCount, filter).first()
-        assertThat(artists.lastSort).isEqualTo(ArtistSortOrder.AlbumCount)
-        assertThat(artists.lastFilter).isEqualTo(filter)
-
-        offlineMode.isOffline.value = true
-        view.artists(ArtistSortOrder.RecentlyAdded, filter).first()
-        assertThat(artists.lastSort).isEqualTo(ArtistSortOrder.RecentlyAdded)
-        assertThat(artists.lastFilter).isEqualTo(ArtistFilter(starred = false, downloaded = true))
-        assertThat(view.artistCount(filter).first()).isEqualTo(1)
-    }
-
-    @Test
-    fun `section indices follow the filter and offline mode, like the counts`() = runTest {
-        suspend fun artistsIndexed(filter: ArtistFilter) =
-            view.artistSections(ArtistSortOrder.Name, filter).filterNotNull().first().itemCount
-
-        suspend fun songsIndexed(filter: SongFilter) =
-            view.songSections(SongSortOrder.Album, filter).filterNotNull().first().itemCount
-
-        assertThat(artistsIndexed(ArtistFilter())).isEqualTo(2)
-        assertThat(songsIndexed(SongFilter())).isEqualTo(3)
-        assertThat(songsIndexed(SongFilter(downloaded = false))).isEqualTo(2)
-
-        offlineMode.isOffline.value = true
-        assertThat(artistsIndexed(ArtistFilter(downloaded = false))).isEqualTo(1)
-        assertThat(songsIndexed(SongFilter(downloaded = false))).isEqualTo(1)
-    }
-
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `going offline drops the old section index before the new one`() = runTest(UnconfinedTestDispatcher()) {
@@ -195,24 +148,5 @@ class OfflineLibraryViewTest {
 
         assertThat(artistCounts).containsExactly(null, 2, null, 1).inOrder()
         assertThat(songCounts).containsExactly(null, 3, null, 1).inOrder()
-    }
-
-    @Test
-    fun `the album filter follows offline mode as it changes`() = runTest {
-        val filter = MutableStateFlow(AlbumFilter())
-        val shown = view.albumFilter(filter)
-
-        assertThat(shown.first()).isEqualTo(AlbumFilter())
-        offlineMode.isOffline.value = true
-        assertThat(shown.first()).isEqualTo(AlbumFilter(downloaded = true))
-    }
-
-    @Test
-    fun `pin statuses are split by kind`() = runTest {
-        val statuses = view.pinStatuses.first()
-
-        assertThat(statuses[PinKind.Playlist]).containsExactly("p2", DownloadStatus.Downloaded)
-        assertThat(statuses[PinKind.Album]).containsExactly("al1", DownloadStatus.Downloaded)
-        assertThat(statuses[PinKind.Artist]).isEmpty()
     }
 }

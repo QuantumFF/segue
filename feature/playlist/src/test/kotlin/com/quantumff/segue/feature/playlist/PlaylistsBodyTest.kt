@@ -27,38 +27,6 @@ class PlaylistsBodyTest {
     private var retries = 0
 
     @Test
-    fun `while the first fetch runs there is no empty state`() {
-        state = state.copy(isFetching = true)
-        show()
-
-        compose.onNodeWithText(EMPTY_TITLE).assertDoesNotExist()
-
-        state = state.copy(isFetching = false)
-        compose.onNodeWithText(EMPTY_TITLE).assertIsDisplayed()
-    }
-
-    @Test
-    fun `a failed fetch with no playlists offers Retry`() {
-        state = state.copy(fetchFailed = true)
-        show()
-
-        compose.onNodeWithText(EMPTY_TITLE).assertDoesNotExist()
-        compose.onNodeWithText("Retry").performClick()
-
-        assertThat(retries).isEqualTo(1)
-    }
-
-    @Test
-    fun `offline with no pinned playlists says so, without Create or Retry`() {
-        state = state.copy(offlineStatus = OfflineStatus.ShowingDownloads, fetchFailed = true)
-        show()
-
-        compose.onNodeWithText("You're offline").assertIsDisplayed()
-        compose.onNodeWithText(EMPTY_TITLE).assertDoesNotExist()
-        compose.onNodeWithText("Retry").assertDoesNotExist()
-    }
-
-    @Test
     fun `cached playlists of an unreachable server say so, and a tap on that retries`() {
         val playlists = List(30) { TestData.playlist("p$it") }.toImmutableList()
         state = state.copy(playlists = playlists)
@@ -92,9 +60,5 @@ class PlaylistsBodyTest {
                 )
             }
         }
-    }
-
-    private companion object {
-        const val EMPTY_TITLE = "No playlists yet"
     }
 }

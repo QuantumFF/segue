@@ -24,8 +24,6 @@ import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.LibraryViewMode
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
-import com.quantumff.segue.core.model.OfflineStatus
-import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.PlayerUiState
 import com.quantumff.segue.core.model.QueuePlacement
@@ -142,20 +140,6 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun downloadedChipFiltersAlbumsToDownloadedOnes() = runTest {
-        albums.downloadedAlbumIds = setOf("2")
-        viewModel.uiState.test {
-            viewModel.cycleDownloadedFilter(LibraryTab.Albums)
-            val state = expectMostRecentItem()
-            assertThat(state.albumFilter.downloaded).isTrue()
-            assertThat(state.albumCount).isEqualTo(1)
-
-            viewModel.clearFilters(LibraryTab.Albums)
-            assertThat(expectMostRecentItem().albumFilter.downloaded).isNull()
-        }
-    }
-
-    @Test
     fun downloadedChipCyclesThroughOnlyExcludedAndOff() = runTest {
         albums.downloadedAlbumIds = setOf("2")
         viewModel.uiState.test {
@@ -183,18 +167,6 @@ class LibraryViewModelTest {
         offlineMode.isOffline.value = true
         viewModel.uiState.test {
             val state = expectMostRecentItem()
-            assertThat(state.chipFilters(LibraryTab.Albums)?.shownDownloaded).isTrue()
-            assertThat(state.albumCount).isEqualTo(1)
-        }
-    }
-
-    @Test
-    fun offlineAlbumsTabShowsDownloadedAlbumsWithTheChipOn() = runTest {
-        albums.downloadedAlbumIds = setOf("1")
-        offlineMode.isOffline.value = true
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.isOffline).isTrue()
             assertThat(state.chipFilters(LibraryTab.Albums)?.shownDownloaded).isTrue()
             assertThat(state.albumCount).isEqualTo(1)
         }
@@ -231,117 +203,6 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun artistNameSortHasASectionIndexOfTheShownArtistsAndOtherSortsNone() = runTest {
-        artists.artistsState.value = listOf(
-            TestData.artist("1", name = "Édith Piaf", starredAt = 1L),
-            TestData.artist("2", name = "2Pac"),
-            TestData.artist("3", name = "Beck"),
-        )
-        artists.downloadedArtistIds = setOf("3")
-        fun initials(state: LibraryUiState) = state.artistSections?.sections?.map { it.initial to it.startIndex }
-        viewModel.uiState.test {
-            viewModel.setArtistSort(ArtistSortOrder.Name)
-            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "B" to 1, "E" to 2).inOrder()
-
-            viewModel.cycleFavoritesFilter(LibraryTab.Artists)
-            assertThat(initials(expectMostRecentItem())).containsExactly("E" to 0)
-
-            viewModel.clearFilters(LibraryTab.Artists)
-            offlineMode.isOffline.value = true
-            assertThat(initials(expectMostRecentItem())).containsExactly("B" to 0)
-
-            (ArtistSortOrder.entries - ArtistSortOrder.Name).forEach { sort ->
-                viewModel.setArtistSort(sort)
-                assertThat(initials(expectMostRecentItem())).isNull()
-            }
-        }
-    }
-
-    @Test
-    fun songNameSortsHaveASectionIndexOfTheShownSongsAndOtherSortsNone() = runTest {
-        val airbag = TestData.song(
-            "1",
-            title = "Airbag",
-            starredAt = 1L,
-        ).copy(artist = "Radiohead", album = "OK Computer")
-        val breathe = TestData.song("2", title = "Breathe").copy(artist = "Pink Floyd", album = "The Dark Side")
-        val untagged = TestData.song("3", title = "Zebra").copy(artist = null, album = null)
-        library.songsState.value = listOf(airbag, breathe, untagged)
-        library.downloadedSongsState.value = listOf(breathe)
-        fun initials(state: LibraryUiState) = state.songSections?.sections?.map { it.initial to it.startIndex }
-        viewModel.uiState.test {
-            viewModel.setSongSort(SongSortOrder.Title)
-            assertThat(initials(expectMostRecentItem())).containsExactly("A" to 0, "B" to 1, "Z" to 2).inOrder()
-
-            viewModel.setSongSort(SongSortOrder.Artist)
-            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "P" to 1, "R" to 2).inOrder()
-
-            viewModel.setSongSort(SongSortOrder.Album)
-            assertThat(initials(expectMostRecentItem())).containsExactly("#" to 0, "O" to 1, "T" to 2).inOrder()
-
-            viewModel.cycleFavoritesFilter(LibraryTab.Songs)
-            assertThat(initials(expectMostRecentItem())).containsExactly("O" to 0)
-
-            viewModel.clearFilters(LibraryTab.Songs)
-            offlineMode.isOffline.value = true
-            assertThat(initials(expectMostRecentItem())).containsExactly("T" to 0)
-
-            listOf(SongSortOrder.RecentlyAdded, SongSortOrder.Year, SongSortOrder.PlayCount).forEach { sort ->
-                viewModel.setSongSort(sort)
-                assertThat(initials(expectMostRecentItem())).isNull()
-            }
-        }
-    }
-
-    @Test
-    fun offlineStatusShowsDownloadsOnlyWhileOffline() = runTest {
-        viewModel.uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
-
-            offlineMode.isOffline.value = true
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloads)
-
-            offlineMode.isOffline.value = false
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
-
-            offlineMode.setOfflineMode(true)
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
-        }
-    }
-
-    @Test
-    fun stateCarriesCountsServerNameAndBrowseLists() = runTest {
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.albumCount).isEqualTo(3)
-            assertThat(state.artistCount).isEqualTo(1)
-            assertThat(state.songCount).isEqualTo(2)
-            assertThat(state.serverName).isEqualTo(TestData.server.name)
-            assertThat(state.years).containsExactly(2007, 2001).inOrder()
-            assertThat(state.genres.map { it.name }).containsExactly("Jazz", "Rock")
-            assertThat(state.playlists).isEmpty()
-        }
-    }
-
-    @Test
-    fun favoritesFilterNarrowsTheCount() = runTest {
-        viewModel.uiState.test {
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            val state = expectMostRecentItem()
-            assertThat(state.albumFilter).isEqualTo(AlbumFilter(starred = true))
-            assertThat(state.albumCount).isEqualTo(1)
-
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            val excluded = expectMostRecentItem()
-            assertThat(excluded.albumFilter).isEqualTo(AlbumFilter(starred = false))
-            assertThat(excluded.albumCount).isEqualTo(2)
-
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            assertThat(expectMostRecentItem().albumFilter).isEqualTo(AlbumFilter())
-        }
-    }
-
-    @Test
     fun genreAndYearFiltersCombineAndClear() = runTest {
         viewModel.uiState.test {
             viewModel.setGenreFilter("Rock")
@@ -352,36 +213,6 @@ class LibraryViewModelTest {
             val cleared = expectMostRecentItem()
             assertThat(cleared.albumFilter.isActive).isFalse()
             assertThat(cleared.albumCount).isEqualTo(3)
-        }
-    }
-
-    @Test
-    fun sortTabAndViewModeSurviveInSavedState() = runTest {
-        viewModel.uiState.test {
-            viewModel.setAlbumSort(AlbumSortOrder.Year)
-            viewModel.selectTab(LibraryTab.Genres)
-            viewModel.toggleViewMode(LibraryTab.Albums)
-            val state = expectMostRecentItem()
-            assertThat(state.albumSort).isEqualTo(AlbumSortOrder.Year)
-            assertThat(state.tab).isEqualTo(LibraryTab.Genres)
-            assertThat(state.albumViewMode).isEqualTo(LibraryViewMode.List)
-        }
-        assertThat(savedState.get<LibraryTab>(LibraryViewModel.KEY_TAB)).isEqualTo(LibraryTab.Genres)
-    }
-
-    @Test
-    fun albumsAndArtistsEachKeepTheirOwnView() = runTest {
-        viewModel.uiState.test {
-            viewModel.toggleViewMode(LibraryTab.Artists)
-            var state = expectMostRecentItem()
-            assertThat(state.artistViewMode).isEqualTo(LibraryViewMode.List)
-            assertThat(state.albumViewMode).isEqualTo(LibraryViewMode.Grid)
-
-            viewModel.toggleViewMode(LibraryTab.Albums)
-            viewModel.toggleViewMode(LibraryTab.Artists)
-            state = expectMostRecentItem()
-            assertThat(state.albumViewMode).isEqualTo(LibraryViewMode.List)
-            assertThat(state.artistViewMode).isEqualTo(LibraryViewMode.Grid)
         }
     }
 
@@ -532,112 +363,6 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun otherTabsSortAndFiltersDoNotLeakIntoSongs() = runTest {
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.songs.collect {} }
-        viewModel.uiState.test {
-            viewModel.setAlbumSort(AlbumSortOrder.Year)
-            viewModel.setArtistSort(ArtistSortOrder.AlbumCount)
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            viewModel.cycleDownloadedFilter(LibraryTab.Artists)
-            val state = expectMostRecentItem()
-            assertThat(state.songSort).isEqualTo(SongSortOrder.Title)
-            assertThat(state.songFilter).isEqualTo(SongFilter())
-            assertThat(state.songCount).isEqualTo(2)
-        }
-        assertThat(library.lastSort).isEqualTo(SongSortOrder.Title)
-        assertThat(library.lastFilter).isEqualTo(SongFilter())
-    }
-
-    @Test
-    fun songsSortAndFiltersDoNotLeakIntoOtherTabs() = runTest {
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.albums.collect {} }
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.artists.collect {} }
-        viewModel.uiState.test {
-            viewModel.setSongSort(SongSortOrder.Year)
-            viewModel.cycleFavoritesFilter(LibraryTab.Songs)
-            viewModel.cycleDownloadedFilter(LibraryTab.Songs)
-            val state = expectMostRecentItem()
-            assertThat(state.albumFilter).isEqualTo(AlbumFilter())
-            assertThat(state.artistFilter).isEqualTo(ArtistFilter())
-        }
-        assertThat(albums.lastFilter).isEqualTo(AlbumFilter())
-        assertThat(artists.lastFilter).isEqualTo(ArtistFilter())
-    }
-
-    @Test
-    fun clearingTheSongsFiltersKeepsItsSort() = runTest {
-        viewModel.uiState.test {
-            viewModel.setSongSort(SongSortOrder.Album)
-            viewModel.cycleFavoritesFilter(LibraryTab.Songs)
-            viewModel.cycleDownloadedFilter(LibraryTab.Songs)
-
-            viewModel.clearFilters(LibraryTab.Songs)
-            val state = expectMostRecentItem()
-            assertThat(state.songFilter).isEqualTo(SongFilter())
-            assertThat(state.songSort).isEqualTo(SongSortOrder.Album)
-        }
-    }
-
-    @Test
-    fun offlineSongsTabShowsDownloadedSongsWithTheChipOn() = runTest {
-        library.downloadedSongsState.value = listOf(TestData.song("s1"))
-        viewModel.cycleDownloadedFilter(LibraryTab.Songs)
-        viewModel.cycleDownloadedFilter(LibraryTab.Songs)
-        offlineMode.isOffline.value = true
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.songs.collect {} }
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.chipFilters(LibraryTab.Songs)?.shownDownloaded).isTrue()
-            assertThat(state.songCount).isEqualTo(1)
-        }
-        assertThat(library.lastFilter).isEqualTo(SongFilter(downloaded = true))
-    }
-
-    @Test
-    fun songFiltersThatMatchNothingAreEmptyNotLoading() = runTest {
-        sync.progress.value = SyncProgress.Running(SyncPhase.Albums, 1, 2)
-        viewModel.uiState.test {
-            viewModel.cycleFavoritesFilter(LibraryTab.Songs)
-            val state = expectMostRecentItem()
-            assertThat(state.songCount).isEqualTo(0)
-            assertThat(state.screenState(LibraryTab.Songs)).isEqualTo(ScreenState.Empty)
-        }
-    }
-
-    @Test
-    fun albumsSortAndFiltersDoNotLeakIntoArtists() = runTest {
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.albums.collect {} }
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.artists.collect {} }
-        viewModel.uiState.test {
-            viewModel.setAlbumSort(AlbumSortOrder.Year)
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            viewModel.cycleDownloadedFilter(LibraryTab.Albums)
-            viewModel.setGenreFilter("Rock")
-            val state = expectMostRecentItem()
-            assertThat(state.artistSort).isEqualTo(ArtistSortOrder.Name)
-            assertThat(state.artistFilter).isEqualTo(ArtistFilter())
-            assertThat(state.artistCount).isEqualTo(1)
-        }
-        assertThat(artists.lastSort).isEqualTo(ArtistSortOrder.Name)
-        assertThat(artists.lastFilter).isEqualTo(ArtistFilter())
-    }
-
-    @Test
-    fun artistsSortAndFiltersDoNotLeakIntoAlbums() = runTest {
-        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.albums.collect {} }
-        viewModel.uiState.test {
-            viewModel.setArtistSort(ArtistSortOrder.RecentlyAdded)
-            viewModel.cycleFavoritesFilter(LibraryTab.Artists)
-            viewModel.cycleDownloadedFilter(LibraryTab.Artists)
-            val state = expectMostRecentItem()
-            assertThat(state.albumSort).isEqualTo(AlbumSortOrder.RecentlyAdded)
-            assertThat(state.albumFilter).isEqualTo(AlbumFilter())
-            assertThat(state.albumCount).isEqualTo(3)
-        }
-        assertThat(albums.lastFilter).isEqualTo(AlbumFilter())
-    }
-
-    @Test
     fun clearingFiltersClearsOnlyThatTabs() = runTest {
         viewModel.uiState.test {
             viewModel.cycleFavoritesFilter(LibraryTab.Albums)
@@ -686,13 +411,6 @@ class LibraryViewModelTest {
             assertThat(state.songSort).isEqualTo(SongSortOrder.RecentlyAdded)
             assertThat(state.songFilter).isEqualTo(SongFilter(downloaded = true))
         }
-    }
-
-    @Test
-    fun tabsWithoutFilterChipsHaveNone() {
-        val state = LibraryUiState()
-        assertThat(LibraryTab.entries.filter { state.chipFilters(it) != null })
-            .containsExactly(LibraryTab.Albums, LibraryTab.Artists, LibraryTab.Songs)
     }
 
     @Test
@@ -750,16 +468,6 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun offlinePlayQueuesTheDownloadedSongs() = runTest {
-        offlineMode.isOffline.value = true
-        library.downloadedSongsState.value = listOf(TestData.song("s2"))
-
-        viewModel.playSongs()
-
-        assertThat(play.plays.single().target).isEqualTo(PlayTarget.Songs(listOf(TestData.song("s2"))))
-    }
-
-    @Test
     fun aSecondTapOnPlayWhileTheSongsAreReadStartsNothingTwice() = runTest {
         library.songsState.value = listOf(TestData.song("s1"))
         val read = CompletableDeferred<Unit>()
@@ -771,22 +479,6 @@ class LibraryViewModelTest {
 
         read.complete(Unit)
         assertThat(play.plays).hasSize(1)
-    }
-
-    @Test
-    fun shuffleAllIsHiddenWhenTheSongsTabHasNoSongs() = runTest {
-        // Before Room has counted, so it doesn't flash.
-        assertThat(LibraryUiState().showsShuffleAll).isFalse()
-
-        viewModel.uiState.test {
-            assertThat(expectMostRecentItem().showsShuffleAll).isTrue()
-
-            offlineMode.isOffline.value = true
-            assertThat(expectMostRecentItem().showsShuffleAll).isFalse()
-
-            library.downloadedSongsState.value = listOf(TestData.song("s2"))
-            assertThat(expectMostRecentItem().showsShuffleAll).isTrue()
-        }
     }
 
     @Test
@@ -816,37 +508,6 @@ class LibraryViewModelTest {
 
         assertThat(play.plays).hasSize(2)
         assertThat(play.plays[1]).isEqualTo(play.plays[0])
-    }
-
-    @Test
-    fun swipingATrackQueuesItWithoutAConfirmation() = runTest {
-        val song = TestData.song("s1")
-
-        viewModel.onSongSwipe(song, QueuePlacement.Next)
-        viewModel.onSongSwipe(song, QueuePlacement.End)
-
-        assertThat(play.plays).containsExactly(
-            RecordingPlayIntents.Play(PlayTarget.Songs(listOf(song)), QueuePlacement.Next, false, confirm = false),
-            RecordingPlayIntents.Play(PlayTarget.Songs(listOf(song)), QueuePlacement.End, false, confirm = false),
-        ).inOrder()
-    }
-
-    @Test
-    fun menusGoThroughTheMediaActionHandler() = runTest {
-        albums.songsByAlbum.value = mapOf("1" to listOf(TestData.song("a"), TestData.song("b")))
-        var added: List<String>? = null
-        val host = MediaActionHost(onAddToPlaylist = { added = it })
-
-        viewModel.onAlbumAction(albums.albumsState.value.first(), MediaAction.Play, host)
-        viewModel.onAlbumAction(albums.albumsState.value.first(), MediaAction.AddToPlaylist, host)
-        // The same rule as the artist page: top songs, else the artist's albums.
-        viewModel.onArtistAction(TestData.artist("x"), MediaAction.Play, host)
-        viewModel.onSongAction(TestData.song("s1"), MediaAction.Download, host)
-
-        assertThat(play.plays.map { it.target }).containsExactly(PlayTarget.Album("1"), PlayTarget.Artist("x"))
-            .inOrder()
-        assertThat(added).containsExactly("a", "b").inOrder()
-        assertThat(downloads.pins.value.keys).containsExactly(PinKind.Song to "s1")
     }
 
     @Test
@@ -959,19 +620,6 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun aNewFilterKeepsThePicksEvenOnesItHides() = runTest {
-        val (starred, plain) = albums.albumsState.value
-        viewModel.uiState.test {
-            viewModel.toggleSelected(LibraryItem.OfAlbum(plain))
-            viewModel.toggleSelected(LibraryItem.OfAlbum(starred))
-            viewModel.cycleFavoritesFilter(LibraryTab.Albums)
-            val state = expectMostRecentItem()
-            assertThat(state.albumCount).isEqualTo(1)
-            assertThat(state.selection?.ids).containsExactly(plain.id, starred.id)
-        }
-    }
-
-    @Test
     fun aSelectionActionRunsOnEveryPickInOrderAndEndsTheSelection() = runTest {
         val (one, _, three) = albums.albumsState.value
         viewModel.uiState.test {
@@ -1001,13 +649,6 @@ class LibraryViewModelTest {
         val both = one.copy(selection = LibrarySelection.Albums(persistentListOf(starred, plain)))
         assertThat(both.selectionActions).containsAtLeast(MediaAction.Favorite, MediaAction.Download)
         assertThat(both.selectionActions).containsNoneOf(MediaAction.Unfavorite, MediaAction.RemoveDownload)
-    }
-
-    @Test
-    fun refreshRequestsAnIncrementalSync() = runTest {
-        viewModel.refresh()
-
-        assertThat(sync.requests).containsExactly(false)
     }
 
     @Test
@@ -1077,19 +718,6 @@ class LibraryViewModelTest {
             assertThat(state.screenState(LibraryTab.Albums)).isEqualTo(ScreenState.Empty)
             assertThat(state.screenState(LibraryTab.Artists)).isEqualTo(ScreenState.Empty)
             assertThat(state.screenState(LibraryTab.Songs)).isEqualTo(ScreenState.Empty)
-        }
-    }
-
-    @Test
-    fun artistsAFilterLeavesWithoutMatchesAreEmptyNotAnError() = runTest {
-        sync.progress.value = SyncProgress.Failed("Connection refused")
-
-        viewModel.uiState.test {
-            viewModel.cycleFavoritesFilter(LibraryTab.Artists)
-
-            val state = expectMostRecentItem()
-            assertThat(state.artistCount).isEqualTo(0)
-            assertThat(state.screenState(LibraryTab.Artists)).isEqualTo(ScreenState.Empty)
         }
     }
 

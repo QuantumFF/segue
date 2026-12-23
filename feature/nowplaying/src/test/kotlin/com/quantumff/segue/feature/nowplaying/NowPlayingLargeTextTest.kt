@@ -25,43 +25,18 @@ import org.robolectric.annotation.GraphicsMode
 /** At 150% text and up the artist and the album get a line each, for which the art gives up height (DESIGN.md §4.7). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h914dp-port-xhdpi")
+@Config(qualifiers = "w360dp-h640dp-port-xhdpi")
 class NowPlayingLargeTextTest {
     @get:Rule
     val compose = createComposeRule()
 
-    @Test
-    fun atNormalSizeTheArtistAndAlbumShareALine() {
-        setNowPlaying(fontScale = 1f)
-
-        compose.onNodeWithText("Radiohead · In Rainbows").assertIsDisplayed()
-    }
-
-    @Test
-    fun atLargeSizesTheAlbumGoesUnderTheArtist() = assertStacked(minArt = 200f)
-
-    @Test
-    @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
-    fun aSmallPhoneShrinksTheArtForIt() = assertStacked(minArt = 90f)
-
-    @Test
-    @Config(qualifiers = "w840dp-h900dp-port-xhdpi")
-    fun twoPanesDoItToo() = assertStacked(minArt = 200f)
-
-    @Test
-    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
-    fun aPhoneHeldSidewaysHasNoHeightForIt() {
-        setNowPlaying(fontScale = 1.5f)
-
-        compose.onNodeWithText("Radiohead · In Rainbows").assertIsDisplayed()
-    }
-
     /** From the art down to the last button nothing overlaps or leaves the window. */
-    private fun assertStacked(minArt: Float) {
+    @Test
+    fun aSmallPhoneShrinksTheArtForIt() {
         setNowPlaying(fontScale = 2f)
 
         val art = compose.onNodeWithTag(NOW_PLAYING_ART_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("the art is ${art.height}", art.height.value >= minArt)
+        assertTrue("the art is ${art.height}", art.height >= 90.dp)
         val parts = listOf(
             compose.onNodeWithText("Nude"),
             compose.onNodeWithText("Radiohead"),

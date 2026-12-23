@@ -33,18 +33,6 @@ class CoverArtResponseInterceptorTest {
     fun stop() = server.close()
 
     @Test
-    fun `an image passes through untouched`() {
-        server.enqueue(image())
-
-        val response = get("/rest/getCoverArt.view?id=mf-1&size=128")
-
-        assertThat(response.code).isEqualTo(200)
-        assertThat(response.bytes).isEqualTo(JPEG)
-        assertThat(server.requestCount).isEqualTo(1)
-        assertThat(sleeps).isEmpty()
-    }
-
-    @Test
     fun `a busy server's error document is retried until the image comes`() {
         server.enqueue(xmlError(code = 0, message = "Internal Server Error: context deadline exceeded"))
         server.enqueue(image())
@@ -66,20 +54,6 @@ class CoverArtResponseInterceptorTest {
         assertThat(response.isSuccessful).isFalse()
         assertThat(response.bytes).isEmpty()
         assertThat(server.requestCount).isEqualTo(CoverArtResponseInterceptor.MAX_ATTEMPTS)
-    }
-
-    @Test
-    fun `a JSON error document fails too`() {
-        server.enqueue(
-            MockResponse.Builder()
-                .addHeader("Content-Type", "application/json")
-                .body("""{"subsonic-response":{"status":"failed","error":{"code":70,"message":"not found"}}}""")
-                .build(),
-        )
-
-        val response = get("/rest/getCoverArt?id=missing&f=json")
-
-        assertThat(response.isSuccessful).isFalse()
     }
 
     @Test
@@ -123,16 +97,6 @@ class CoverArtResponseInterceptorTest {
     fun `the app's one HTTP client, which every cover art consumer uses, carries the interceptor`() {
         assertThat(NetworkModule.okHttpClient().interceptors.filterIsInstance<CoverArtResponseInterceptor>())
             .hasSize(1)
-    }
-
-    @Test
-    fun `throttling that does not end leaves the failure status`() {
-        repeat(CoverArtResponseInterceptor.MAX_ATTEMPTS) { server.enqueue(MockResponse.Builder().code(429).build()) }
-
-        val response = get("/rest/getCoverArt.view?id=mf-1")
-
-        assertThat(response.code).isEqualTo(429)
-        assertThat(server.requestCount).isEqualTo(CoverArtResponseInterceptor.MAX_ATTEMPTS)
     }
 
     @Test

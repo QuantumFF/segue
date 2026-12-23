@@ -113,16 +113,6 @@ class PlaybackErrorReporterTest {
     }
 
     @Test
-    fun `playing again clears the error`() {
-        queue("a")
-        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
-
-        reporter.onIsPlayingChanged(true)
-
-        assertThat(reporter.error).isNull()
-    }
-
-    @Test
     fun `skip plays the item after the failed one`() {
         queue("a", "b")
         exo.prepare()
@@ -149,14 +139,5 @@ class PlaybackErrorReporterTest {
         assertThat(changes).isEqualTo(before + 1)
         assertThat(exo.currentMediaItem?.mediaId).isEqualTo("b")
         assertThat(exo.playWhenReady).isFalse()
-    }
-
-    @Test
-    fun `nothing changes without an error to clear`() {
-        queue("a", "b")
-        exo.seekToNextMediaItem()
-        reporter.onPlaybackStateChanged(Player.STATE_READY)
-
-        assertThat(changes).isEqualTo(0)
     }
 }

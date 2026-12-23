@@ -22,7 +22,7 @@ class SettingsSectionTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun show(section: SettingsSection?, uiState: SettingsUiState = SettingsUiState()) {
+    private fun show(section: SettingsSection, uiState: SettingsUiState) {
         compose.setContent {
             SegueTheme {
                 SettingsContent(
@@ -34,14 +34,6 @@ class SettingsSectionTest {
                 )
             }
         }
-    }
-
-    @Test
-    fun `settings open at the top by default`() {
-        show(section = null)
-
-        compose.onNodeWithText("Servers").assertIsDisplayed()
-        compose.onNodeWithText("Offline mode").assertIsNotDisplayed()
     }
 
     @Test

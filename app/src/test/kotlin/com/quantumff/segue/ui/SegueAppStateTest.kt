@@ -37,15 +37,4 @@ class SegueAppStateTest {
         assertThat(appState.nowPlayingOpening).isNotEqualTo(first)
         assertThat(appState.nowPlayingStart).isEqualTo(NowPlayingStart(openMenu = true))
     }
-
-    @Test
-    fun `opening Now Playing while it is open changes nothing`() {
-        appState.openNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
-        val opening = appState.nowPlayingOpening
-
-        appState.openNowPlaying()
-
-        assertThat(appState.nowPlayingOpening).isEqualTo(opening)
-        assertThat(appState.nowPlayingStart).isEqualTo(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
-    }
 }

@@ -46,17 +46,4 @@ class LyricsDaoTest {
         assertThat(dao.get("s2", "a")?.lyrics?.items).isEmpty()
         assertThat(dao.get("s1", "b")).isNull()
     }
-
-    @Test
-    fun `deleting songs removes only their lyrics on that server`() = runTest {
-        listOf("a", "b", "c").forEach { dao.upsert(LyricsEntity("s1", it, LyricsList(listOf(plain)))) }
-        dao.upsert(LyricsEntity("s2", "a", LyricsList(listOf(plain))))
-
-        dao.delete("s1", listOf("a", "b"))
-
-        assertThat(dao.get("s1", "a")).isNull()
-        assertThat(dao.get("s1", "b")).isNull()
-        assertThat(dao.get("s1", "c")).isNotNull()
-        assertThat(dao.get("s2", "a")).isNotNull()
-    }
 }

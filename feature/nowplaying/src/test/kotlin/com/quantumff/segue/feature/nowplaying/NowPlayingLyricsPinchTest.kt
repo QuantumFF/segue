@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
@@ -29,13 +28,6 @@ import org.robolectric.annotation.Config
 class NowPlayingLyricsPinchTest {
     @get:Rule
     val compose = createComposeRule()
-
-    @Test
-    fun `the lyrics show at the stored size`() {
-        show(LyricsSize.Small)
-
-        assertThat(lyric().textSize()).isEqualTo(20.sp)
-    }
 
     @Test
     fun `a pinch that moves down the screen resizes the lyrics and leaves the panel open`() {
@@ -73,7 +65,7 @@ class NowPlayingLyricsPinchTest {
         return layouts.single().layoutInput.style.fontSize
     }
 
-    private fun show(size: LyricsSize = LyricsSize.Default) {
+    private fun show() {
         compose.setContent {
             SegueTheme(systemDark = true) {
                 NowPlayingScreen(
@@ -86,7 +78,6 @@ class NowPlayingLyricsPinchTest {
                     queueContent = {},
                     start = NowPlayingStart(panel = NowPlayingPanel.Lyrics),
                     posture = Posture.Flat,
-                    lyricsSize = size,
                 )
             }
         }

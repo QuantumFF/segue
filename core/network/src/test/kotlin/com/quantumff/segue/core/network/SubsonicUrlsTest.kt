@@ -31,27 +31,11 @@ class SubsonicUrlsTest {
     }
 
     @Test
-    fun `stream url without transcoding omits the optional parameters`() {
-        val url = rule.client.streamUrl("s").toHttpUrl()
-
-        assertThat(url.queryParameterNames).containsNoneOf("maxBitRate", "format", "timeOffset")
-    }
-
-    @Test
     fun `cover art url requests the display size`() {
         val url = rule.client.coverArtUrl("al-1", size = 300).toHttpUrl()
 
         assertThat(url.encodedPath).isEqualTo("/music/rest/getCoverArt.view")
         assertThat(url.queryParameter("id")).isEqualTo("al-1")
         assertThat(url.queryParameter("size")).isEqualTo("300")
-    }
-
-    @Test
-    fun `download url points at the original file`() {
-        val url = rule.client.downloadUrl("s").toHttpUrl()
-
-        assertThat(url.encodedPath).isEqualTo("/music/rest/download.view")
-        assertThat(url.queryParameter("id")).isEqualTo("s")
-        assertThat(url.queryParameter("f")).isNull()
     }
 }

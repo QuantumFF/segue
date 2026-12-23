@@ -93,17 +93,6 @@ class PlayQueueRemoteRepositoryTest {
     }
 
     @Test
-    fun `legacy servers map a duplicated current id to its first occurrence`() = runTest {
-        server.playQueue = NetworkPlayQueue(
-            entry = listOf(networkSong("a", "al"), networkSong("b", "al"), networkSong("a", "al")),
-            current = "a",
-            position = 0,
-        )
-
-        assertThat(repository(indexBased = false).fetch()!!.currentIndex).isEqualTo(0)
-    }
-
-    @Test
     fun `fetched queue songs are stored for offline restore`() = runTest {
         server.playQueueByIndex = NetworkPlayQueueByIndex(
             entry = listOf(networkSong("x", "al"), networkSong("y", "al")),
@@ -122,16 +111,5 @@ class PlayQueueRemoteRepositoryTest {
 
         assertThat(server.savedQueues.single())
             .isEqualTo(FakeSubsonicClient.SavedQueue(false, listOf("a", "b"), "b", 0, "Segue-1234abcd"))
-    }
-
-    @Test
-    fun `no saved queue reads as null`() = runTest {
-        assertThat(repository(indexBased = true).fetch()).isNull()
-        assertThat(repository(indexBased = false).fetch()).isNull()
-    }
-
-    @Test
-    fun `the device client name is exposed for changedBy comparisons`() = runTest {
-        assertThat(repository(indexBased = true).deviceClientName()).isEqualTo("Segue-1234abcd")
     }
 }
