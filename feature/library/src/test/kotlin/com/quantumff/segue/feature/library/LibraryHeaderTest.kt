@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -17,8 +19,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -140,6 +144,33 @@ class LibraryHeaderTest {
         scrollDown()
 
         assertHeaderShown()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `a low window has the buttons at the end of the tab row, in place of the title`() {
+        show()
+
+        compose.onNodeWithText("Library").assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Library")).assertExists()
+        val tabs = compose.onNodeWithText("Albums").getUnclippedBoundsInRoot()
+        val settings = compose.onNodeWithContentDescription("Settings").getUnclippedBoundsInRoot()
+        assertThat(tabs.top.value).isWithin(1f).of(0f)
+        assertThat(settings.top).isLessThan(tabs.bottom)
+
+        // They stay in place while the tabs scroll before them.
+        compose.onNodeWithText("Downloads").performScrollTo().assertIsDisplayed()
+        assertThat(compose.onNodeWithText("Downloads").getUnclippedBoundsInRoot().right)
+            .isAtMost(
+                compose.onNodeWithContentDescription("Switch between grid and list").getUnclippedBoundsInRoot().left,
+            )
+
+        // The rows under the tabs still make room for the list.
+        scrollDown()
+        compose.onNodeWithText("$COUNT albums").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        scrollUp()
+        compose.onNodeWithText("$COUNT albums").assertIsDisplayed()
     }
 
     private fun scrollDown() = compose.onNodeWithTag(LIBRARY_PAGER_TAG).performTouchInput { swipeUp() }

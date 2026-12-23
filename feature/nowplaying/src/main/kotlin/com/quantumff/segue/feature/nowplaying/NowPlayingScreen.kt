@@ -72,12 +72,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,6 +107,8 @@ import com.quantumff.segue.feature.nowplaying.component.NowPlayingSeekbar
 import com.quantumff.segue.feature.nowplaying.component.PanelBar
 import com.quantumff.segue.feature.nowplaying.component.PanelHandle
 import com.quantumff.segue.feature.nowplaying.component.SleepTimerChip
+import com.quantumff.segue.feature.nowplaying.component.TITLE_LINE
+import com.quantumff.segue.feature.nowplaying.component.TITLE_SIZE
 import com.quantumff.segue.feature.nowplaying.component.TrackMetadata
 import com.quantumff.segue.feature.nowplaying.component.TransportRow
 import com.quantumff.segue.feature.nowplaying.component.label
@@ -611,16 +613,25 @@ private fun PhoneLayout(parts: NowPlayingParts, panelDrag: PanelDrag) {
         val content = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val compact = content < COMPACT_MAX_HEIGHT
         // The height the art shares with the gaps.
-        val room = content - SegueSizes.topBar - controlsHeight(compact)
-        val art = portraitArt(maxWidth, room)
+        val stackedRoom = content - SegueSizes.topBar - controlsHeight(compact, stacked = true)
+        val stackedArt = if (isLargeText()) stackedPortraitArt(maxWidth, stackedRoom) else null
+        val room = if (stackedArt != null) stackedRoom else content - SegueSizes.topBar - controlsHeight(compact)
+        val art = stackedArt ?: portraitArt(maxWidth, room)
         val spare = room - art - SegueSpacing.xl
         val gaps = playerGaps(spare, compact, over = parts.openPanel != null).animated()
-        PhoneColumn(parts, panelDrag, gaps, compact, art)
+        PhoneColumn(parts, panelDrag, gaps, compact, art, stacked = stackedArt != null)
     }
 }
 
 @Composable
-private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: PlayerGaps, compact: Boolean, art: Dp) {
+private fun PhoneColumn(
+    parts: NowPlayingParts,
+    panelDrag: PanelDrag,
+    gaps: PlayerGaps,
+    compact: Boolean,
+    art: Dp,
+    stacked: Boolean,
+) {
     // The controls stay as wide as the art, with its 24 margins.
     val contentWidth = max(art + SegueSpacing.xl * 2, CONTENT_WIDTH)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -641,7 +652,7 @@ private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: Play
                         .fillMaxWidth(),
                     maxSide = max(art, SegueSizes.nowPlayingArtMax),
                 )
-                parts.Metadata(contentWidth)
+                parts.Metadata(contentWidth, stacked)
             }
         }
         parts.Controls(gaps, compact, contentWidth)
@@ -682,13 +693,32 @@ private fun PlayerGaps.animated(): PlayerGaps {
     return PlayerGaps(aboveSeekbar, belowTimes, belowTransport)
 }
 
-/** What the metadata, seekbar, transport and, [withBottomRow], the panel buttons need without any gaps. */
+/** Whether the text is too large for the artist and the album to share a line. */
 @Composable
-private fun controlsHeight(compact: Boolean, withBottomRow: Boolean = true): Dp {
-    val text = with(LocalDensity.current) { METADATA_TEXT_HEIGHT.toDp() + TIMES_TEXT_HEIGHT.toDp() }
-    val bottomRow = if (withBottomRow) PANEL_BAR_HEIGHT else 0.dp
-    return text + SEEK_SLOT_HEIGHT + playButtonSize(compact) + bottomRow
+private fun isLargeText(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+
+/**
+ * What the metadata, with a line each for the artist and the album if [stacked], the seekbar, transport
+ * and, [withBottomRow], the panel buttons need without any gaps.
+ */
+@Composable
+private fun controlsHeight(compact: Boolean, withBottomRow: Boolean = true, stacked: Boolean = false): Dp {
+    val type = MaterialTheme.typography
+    val title = lineHeight(type.titleLarge.copy(fontSize = TITLE_SIZE, lineHeight = TITLE_LINE))
+    val names = lineHeight(type.bodyLarge) * if (stacked) 2 else 1
+    val label = lineHeight(type.labelMedium)
+    val times = label + TIMES_PADDING
+    val bottomRow = if (withBottomRow) PANEL_BAR_ICONS_HEIGHT + label else 0.dp
+    return title + names + METADATA_PADDING + times + SEEK_SLOT_HEIGHT + playButtonSize(compact) + bottomRow
 }
+
+/**
+ * How tall a line of [style] is. It grows with its font size, which the system scales less the larger it
+ * is, so converting the line height itself would come out short.
+ */
+@Composable
+private fun lineHeight(style: TextStyle): Dp =
+    with(LocalDensity.current) { style.fontSize.toDp() } * (style.lineHeight.value / style.fontSize.value)
 
 /**
  * The art, drawn by [art], or the open panel in its place under an optional [panelHeader]: a panel
@@ -736,7 +766,7 @@ private fun PanelInPlaceOfArt(parts: NowPlayingParts, panelDrag: PanelDrag, head
         val pagerState = rememberPagerState(initialPage = (parts.openPanel ?: NowPlayingPanel.Lyrics).ordinal) {
             NowPlayingPanel.entries.size
         }
-        SyncPager(pagerState, NowPlayingPanel.entries, parts.openPanel) { parts.onOpenPanelChange(it) }
+        SyncPager(pagerState, parts.openPanel) { parts.onOpenPanelChange(it) }
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), key = { it }) { page ->
             val panel = NowPlayingPanel.entries[page]
             // Rows keep 16 of their own: with 8 more they line up with the header and controls at 24.
@@ -863,7 +893,7 @@ private fun SidePanel(parts: NowPlayingParts, modifier: Modifier = Modifier) {
         var shown by remember { mutableStateOf(parts.openPanel ?: NowPlayingPanel.Lyrics) }
         if (parts.openPanel != null) shown = parts.openPanel
         val pagerState = rememberPagerState(initialPage = shown.ordinal) { NowPlayingPanel.entries.size }
-        SyncPager(pagerState, NowPlayingPanel.entries, parts.openPanel) { parts.onOpenPanelChange(it) }
+        SyncPager(pagerState, parts.openPanel) { parts.onOpenPanelChange(it) }
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -877,16 +907,17 @@ private fun SidePanel(parts: NowPlayingParts, modifier: Modifier = Modifier) {
 }
 
 /**
- * Art and controls on the left, the panels as tabs on the right. The tab shown is the open panel, the
- * same one the other layouts show, or Queue when none is open; choosing a tab opens that panel.
+ * Art and controls on the left, the panels as tabs on the right, in the order of the other layouts'
+ * buttons. The tab shown is the open panel, the same one the other layouts show, or Queue when none is
+ * open; choosing a tab opens that panel.
  */
 @Composable
 private fun TwoPaneLayout(parts: NowPlayingParts) {
-    val tabs = TWO_PANE_TABS
-    val shown = NowPlayingLayout.TwoPane.shownPanel(parts.openPanel) ?: tabs.first()
-    val pagerState = rememberPagerState(initialPage = tabs.indexOf(shown)) { tabs.size }
+    val tabs = NowPlayingPanel.entries
+    val shown = NowPlayingLayout.TwoPane.shownPanel(parts.openPanel) ?: NowPlayingPanel.Queue
+    val pagerState = rememberPagerState(initialPage = shown.ordinal) { tabs.size }
     // A swipe to another tab opens it; settling on Queue with no panel open leaves none open.
-    SyncPager(pagerState, tabs, parts.openPanel) { settled -> if (settled != shown) parts.onOpenPanelChange(settled) }
+    SyncPager(pagerState, parts.openPanel) { settled -> if (settled != shown) parts.onOpenPanelChange(settled) }
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize()) {
         Row(
@@ -952,7 +983,10 @@ private fun ArtPane(parts: NowPlayingParts, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val compact = maxHeight < COMPACT_MAX_HEIGHT - SegueSizes.topBar
         val art = min(maxWidth - SegueSpacing.xl * 2, SegueSizes.nowPlayingArtMax) + SegueSpacing.xl
-        val gaps = playerGaps(maxHeight - art - controlsHeight(compact, withBottomRow = false), compact)
+        val stackedControls = controlsHeight(compact, withBottomRow = false, stacked = true)
+        val stacked = isLargeText() && maxHeight - stackedControls - SegueSpacing.xl >= MIN_STACKED_ART
+        val controls = if (stacked) stackedControls else controlsHeight(compact, withBottomRow = false)
+        val gaps = playerGaps(maxHeight - art - controls, compact)
         Column(
             Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -964,7 +998,7 @@ private fun ArtPane(parts: NowPlayingParts, modifier: Modifier = Modifier) {
                     .height(art)
                     .fillMaxWidth(),
             )
-            parts.Metadata(CONTENT_WIDTH)
+            parts.Metadata(CONTENT_WIDTH, stacked)
             parts.Controls(gaps, compact, CONTENT_WIDTH)
         }
     }
@@ -989,14 +1023,15 @@ private fun NowPlayingParts.Art(modifier: Modifier = Modifier, maxSide: Dp = Seg
     )
 }
 
-/** The title, artists, album and heart, at most [maxWidth] wide. */
+/** The title, artists, album and heart, at most [maxWidth] wide. [stacked] gives the album its own line. */
 @Composable
-private fun NowPlayingParts.Metadata(maxWidth: Dp = Dp.Unspecified) {
+private fun NowPlayingParts.Metadata(maxWidth: Dp, stacked: Boolean) {
     TrackMetadata(
         track = track,
         onArtistClick = actions.onArtistClick,
         onAlbumClick = actions.onAlbumClick,
         onFavoriteClick = actions.onToggleFavorite,
+        stacked = stacked,
         // The heart's 48 target reaches past its icon, whose edge lines up with the art's at 24.
         modifier = Modifier
             .widthIn(max = maxWidth)
@@ -1012,14 +1047,16 @@ private fun NowPlayingParts.Metadata(maxWidth: Dp = Dp.Unspecified) {
 private fun NowPlayingParts.MetadataControlsAndBottomRow(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val compact = maxHeight < COMPACT_CONTROLS_MAX_HEIGHT
-        val gaps = playerGaps(maxHeight - controlsHeight(compact), compact)
+        val stackedSpare = maxHeight - controlsHeight(compact, stacked = true)
+        val stacked = isLargeText() && stackedSpare >= MIN_STACKED_GAPS
+        val gaps = playerGaps(if (stacked) stackedSpare else maxHeight - controlsHeight(compact), compact)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Metadata(CONTENT_WIDTH)
+                Metadata(CONTENT_WIDTH, stacked)
                 Controls(gaps, compact, CONTENT_WIDTH)
             }
             BottomRow(CONTENT_WIDTH)
@@ -1113,24 +1150,17 @@ private fun NothingPlaying(onCollapse: () -> Unit) {
 
 /** Keeps a panel pager and the open panel in step, both ways. */
 @Composable
-private fun SyncPager(
-    pagerState: PagerState,
-    order: List<NowPlayingPanel>,
-    openPanel: NowPlayingPanel?,
-    onSettle: (NowPlayingPanel) -> Unit,
-) {
+private fun SyncPager(pagerState: PagerState, openPanel: NowPlayingPanel?, onSettle: (NowPlayingPanel) -> Unit) {
     val reduceMotion = LocalReduceMotion.current
     LaunchedEffect(openPanel) {
-        val page = openPanel?.let(order::indexOf) ?: return@LaunchedEffect
+        val page = openPanel?.ordinal ?: return@LaunchedEffect
         if (pagerState.currentPage != page) pagerState.showPanelPage(page, reduceMotion)
     }
     val latestOnSettle by rememberUpdatedState(onSettle)
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { latestOnSettle(order[it]) }
+        snapshotFlow { pagerState.settledPage }.collect { latestOnSettle(NowPlayingPanel.entries[it]) }
     }
 }
-
-private val TWO_PANE_TABS = persistentListOf(NowPlayingPanel.Queue, NowPlayingPanel.Lyrics, NowPlayingPanel.Related)
 
 private val INDICATOR_HEIGHT = 2.dp
 
@@ -1143,11 +1173,19 @@ private val COMPACT_MAX_HEIGHT = 620.dp
 /** The same for the controls' own column beside or below the art. */
 private val COMPACT_CONTROLS_MAX_HEIGHT = 320.dp
 
-/** The metadata's and the seekbar times' lines, which grow with the text size. */
-private val METADATA_TEXT_HEIGHT = 56.sp
-private val TIMES_TEXT_HEIGHT = 24.sp
+/** What stands around the metadata's and the seekbar times' lines. */
+private val METADATA_PADDING = 4.dp
+private val TIMES_PADDING = 8.dp
+
+/** From this text size the artist and the album get a line each where the window has the height. */
+private const val LARGE_FONT_SCALE = 1.5f
+
+/** What the gaps around the seekbar and transport need at least, for the album's line to fit beside the art. */
+private val MIN_STACKED_GAPS = 40.dp
 private val SEEK_SLOT_HEIGHT = 32.dp
-private val PANEL_BAR_HEIGHT = 56.dp
+
+/** The panel buttons' icons with the space around them; a label stands under each. */
+private val PANEL_BAR_ICONS_HEIGHT = 40.dp
 private const val ART_PANE_WEIGHT = 0.45f
 
 /** How much a panel fades when pulled down its whole height. */

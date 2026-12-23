@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -269,7 +270,7 @@ internal const val NOW_PLAYING_ART_TAG = "nowPlayingArt"
 
 /**
  * Title (22sp, marquee while resumed, unless reduce motion is on), then the artists and album as links at 70%, with the
- * favorite heart on the right.
+ * favorite heart on the right. [stacked], the artists and the album have a line each, for large text.
  */
 @Composable
 internal fun TrackMetadata(
@@ -278,6 +279,7 @@ internal fun TrackMetadata(
     onAlbumClick: (String) -> Unit,
     onFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier,
+    stacked: Boolean = false,
 ) {
     val onArt = SegueTheme.colors.onArt
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
@@ -292,13 +294,15 @@ internal fun TrackMetadata(
                 overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = if (marquee) Modifier.basicMarquee() else Modifier,
             )
-            Text(
-                text = rememberArtistAlbumLinks(track, onArtistClick, onAlbumClick),
-                style = MaterialTheme.typography.bodyLarge,
-                color = SegueTheme.colors.onArtMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            rememberArtistAlbumLinks(track, stacked, onArtistClick, onAlbumClick).forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = SegueTheme.colors.onArtMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         IconButton(onClick = onFavoriteClick, modifier = Modifier.size(SegueSizes.touchTarget)) {
             Icon(
@@ -316,15 +320,16 @@ internal fun TrackMetadata(
     }
 }
 
-/** "Artist A, Artist B · Album", each name a link when its ID is known. */
+/** "Artist A, Artist B · Album", or a line for each half when [stacked]. Each name is a link when its ID is known. */
 @Composable
 private fun rememberArtistAlbumLinks(
     track: NowPlayingTrack,
+    stacked: Boolean,
     onArtistClick: (String) -> Unit,
     onAlbumClick: (String) -> Unit,
-) = remember(track.artists, track.artist, track.album, track.albumId, onArtistClick, onAlbumClick) {
+) = remember(track.artists, track.artist, track.album, track.albumId, stacked, onArtistClick, onAlbumClick) {
     val linkStyle = TextLinkStyles(SpanStyle())
-    buildAnnotatedString {
+    val artists = buildAnnotatedString {
         if (track.artists.isNotEmpty()) {
             track.artists.forEachIndexed { index, artist ->
                 if (index > 0) append(", ")
@@ -335,18 +340,21 @@ private fun rememberArtistAlbumLinks(
         } else {
             track.artist?.let(::append)
         }
-        val album = track.album
-        if (album != null) {
-            if (length > 0) append(" · ")
-            val albumId = track.albumId
-            if (albumId == null) {
-                append(album)
-            } else {
-                withLink(LinkAnnotation.Clickable("album:$albumId", linkStyle) { onAlbumClick(albumId) }) {
-                    append(album)
-                }
-            }
+    }
+    val album = buildAnnotatedString {
+        val name = track.album ?: return@buildAnnotatedString
+        val albumId = track.albumId
+        if (albumId == null) {
+            append(name)
+        } else {
+            withLink(LinkAnnotation.Clickable("album:$albumId", linkStyle) { onAlbumClick(albumId) }) { append(name) }
         }
+    }
+    val named = listOf(artists, album).filter { it.isNotEmpty() }
+    if (stacked || named.size < 2) {
+        named
+    } else {
+        listOf(artists + AnnotatedString(" · ") + album)
     }
 }
 
@@ -426,5 +434,7 @@ private const val SEEK_SHADE_ALPHA = 0.7f
 private val SEEK_TIME_SIZE = 56.sp
 private val SEEK_TIME_LINE = 64.sp
 private val SEEK_TIME_MIN_SIZE = 24.sp
-private val TITLE_SIZE = 22.sp
-private val TITLE_LINE = 28.sp
+
+/** The metadata's title. */
+internal val TITLE_SIZE = 22.sp
+internal val TITLE_LINE = 28.sp

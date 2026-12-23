@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.MediaAction
@@ -99,6 +100,18 @@ class PlaylistEditSemanticsTest {
         compose.onNodeWithContentDescription("Remove ${songs[1].title}").performClick()
 
         assertThat(removed).containsExactly(editing.entries[1].key)
+    }
+
+    @Test
+    fun `an edit row is laid out as a queue row, with its handle's space at the left`() {
+        show(editing)
+
+        val row = row(1).getUnclippedBoundsInRoot()
+        val remove = compose.onNodeWithContentDescription("Remove ${songs[1].title}").getUnclippedBoundsInRoot()
+        // The row's own 16 margin is inside the handle's 48.
+        assertThat(row.left).isEqualTo(32.dp)
+        assertThat(remove.right).isEqualTo(360.dp)
+        assertThat(remove.width).isEqualTo(48.dp)
     }
 
     @Test

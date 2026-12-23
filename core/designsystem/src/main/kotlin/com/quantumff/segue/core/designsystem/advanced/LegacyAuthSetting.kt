@@ -1,18 +1,13 @@
 package com.quantumff.segue.core.designsystem.advanced
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,46 +28,40 @@ internal fun LegacyAuthSetting(
     onCheckedChange: (Boolean) -> Unit,
     insecureAddress: Boolean,
     enabled: Boolean,
+    inCard: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val alpha = if (enabled) 1f else SegueAlpha.DISABLED
     val warningColor = with(MaterialTheme.colorScheme) { if (insecureAddress) error else onSurfaceVariant }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SegueSpacing.lg),
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .heightIn(min = SegueSizes.touchTarget)
-            .padding(vertical = SegueSpacing.xs),
+    AdvancedRow(
+        title = stringResource(R.string.ds_legacy_auth_title),
+        icon = SegueIcons.Account,
+        inCard = inCard,
+        enabled = enabled,
+        modifier = modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
+        trailing = { SegueSwitch(checked = checked, onCheckedChange = null, enabled = enabled) },
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SegueSpacing.xs)) {
-            Text(
-                text = stringResource(R.string.ds_legacy_auth_title),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
-                if (insecureAddress) {
-                    Icon(
-                        imageVector = SegueIcons.Error,
-                        contentDescription = null,
-                        tint = warningColor.copy(alpha = alpha),
-                        modifier = Modifier.size(SegueSizes.iconSmall),
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        if (insecureAddress) {
-                            R.string.ds_legacy_auth_warning_http
-                        } else {
-                            R.string.ds_legacy_auth_warning
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = warningColor.copy(alpha = alpha),
+        Row(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
+            if (insecureAddress) {
+                Icon(
+                    imageVector = SegueIcons.Error,
+                    contentDescription = null,
+                    tint = warningColor.copy(alpha = alpha),
+                    modifier = Modifier.size(SegueSizes.iconSmall),
                 )
             }
+            Text(
+                text = stringResource(
+                    if (insecureAddress) R.string.ds_legacy_auth_warning_http else R.string.ds_legacy_auth_warning,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = warningColor.copy(alpha = alpha),
+            )
         }
-        SegueSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

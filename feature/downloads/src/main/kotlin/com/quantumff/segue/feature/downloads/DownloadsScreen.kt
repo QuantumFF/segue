@@ -27,7 +27,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -54,6 +53,7 @@ import com.quantumff.segue.core.designsystem.component.ScreenReaderFocus
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSwitch
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.extraScreenMargin
@@ -305,7 +305,7 @@ private fun LazyListScope.pinSection(
 /** "Remove all" at the end of a section's header. */
 @Composable
 private fun RemoveAllButton(onClick: () -> Unit) {
-    TextButton(
+    SegueTextButton(
         onClick = onClick,
         // The label, not the button's edge, sits on the screen margin.
         modifier = Modifier.padding(end = SegueSpacing.xs),
@@ -526,7 +526,7 @@ private fun RemoveAllDialog(onConfirm: () -> Unit, onDismissRequest: () -> Unit)
         title = { Text(stringResource(R.string.feature_downloads_remove_all_title)) },
         text = { Text(stringResource(R.string.feature_downloads_remove_all_message)) },
         confirmButton = {
-            TextButton(onClick = {
+            SegueTextButton(onClick = {
                 onConfirm()
                 onDismissRequest()
             }) {
@@ -534,7 +534,7 @@ private fun RemoveAllDialog(onConfirm: () -> Unit, onDismissRequest: () -> Unit)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_downloads_keep)) }
+            SegueTextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_downloads_keep)) }
         },
     )
 }

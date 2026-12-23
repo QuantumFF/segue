@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.designsystem.component
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,6 +25,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -30,7 +36,9 @@ import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewData
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.SegueMotion
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
+import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 
 /**
  * Album, artist and playlist detail layout (DESIGN.md §4.3): a [HeroHeader] as the first list
@@ -81,6 +89,8 @@ fun HeroDetailLayout(
                 (titleBottom > 0 && listState.firstVisibleItemScrollOffset > titleBottom - topBarPx)
         }
     }
+    val barCollapsed = collapsed || !showHero
+    val barColor = hero.tint ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val shellPadding = LocalShellContentPadding.current
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -106,17 +116,41 @@ fun HeroDetailLayout(
             content()
         }
         overlay()
+        BarFade(visible = barCollapsed, color = barColor, top = with(density) { topBarPx.toDp() })
         DetailTopBar(
             title = hero.title,
-            collapsed = collapsed || !showHero,
+            collapsed = barCollapsed,
             onBackClick = onBackClick,
-            containerColor = hero.tint ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = barColor,
             onPlayClick = onPlayClick.takeUnless { isSelecting },
             isPlaying = isPlaying,
             onMoreClick = onMoreClick.takeUnless { isSelecting },
             actions = { if (!isSelecting) topBarActions() },
         )
     }
+}
+
+/**
+ * The collapsed bar's [color] running out over the rows under it, so they slip under the bar instead of being
+ * cut by its edge. It comes and goes with the bar's own fade.
+ */
+@Composable
+private fun BarFade(visible: Boolean, color: Color, top: Dp) {
+    val fraction by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = SegueMotion.medium(),
+        label = "barFade",
+    )
+    val brush = remember(color) {
+        Brush.verticalGradient(*BarFadeStops.map { (at, alpha) -> at to color.copy(alpha = alpha) }.toTypedArray())
+    }
+    Spacer(
+        Modifier
+            .padding(top = top)
+            .fillMaxWidth()
+            .height(BAR_FADE_HEIGHT)
+            .drawBehind { drawRect(brush, alpha = fraction) },
+    )
 }
 
 /**
@@ -153,6 +187,11 @@ private class HeroFold(private val list: LazyListState) {
 }
 
 private const val HERO_KEY = "hero"
+
+private val BAR_FADE_HEIGHT = SegueSpacing.md
+
+/** The fade's alpha down its height. It falls off early, so it hardly tints art that rests 8 under the bar. */
+private val BarFadeStops = listOf(0f to 1f, 0.35f to 0.55f, 0.7f to 0.15f, 1f to 0f)
 
 @PreviewSegueThemes
 @Composable

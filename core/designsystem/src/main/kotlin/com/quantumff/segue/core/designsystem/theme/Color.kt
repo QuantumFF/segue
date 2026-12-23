@@ -243,12 +243,14 @@ internal fun NeutralPalette.colorScheme(accent: AccentColors): ColorScheme {
     val tintedContainer = accent.primary.copy(alpha = containerAccentAlpha).compositeOver(background)
     val errorContainer = error.copy(alpha = containerAccentAlpha).compositeOver(background)
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    // Snackbars: a light chip on dark themes, a dark chip on the light theme.
+    val inverseSurface = if (isDark) onSurface else SeguePalettes.Dark.surfaceContainerHigh
     return base.copy(
         primary = accent.primary,
         onPrimary = accent.onPrimary,
         primaryContainer = accent.primaryContainer ?: tintedContainer,
         onPrimaryContainer = accent.onPrimaryContainer ?: onSurface,
-        inversePrimary = accent.primary,
+        inversePrimary = accent.primary.readableAsTextOn(inverseSurface),
         secondary = accent.secondary,
         onSecondary = accent.onSecondary,
         // M3 uses secondaryContainer for the navigation indicator pill: primary @ 16%.
@@ -265,8 +267,7 @@ internal fun NeutralPalette.colorScheme(accent: AccentColors): ColorScheme {
         surfaceVariant = surfaceContainerHighest,
         onSurfaceVariant = onSurfaceVariant,
         surfaceTint = accent.primary,
-        // Snackbars: a light chip on dark themes, a dark chip on the light theme.
-        inverseSurface = if (isDark) onSurface else SeguePalettes.Dark.surfaceContainerHigh,
+        inverseSurface = inverseSurface,
         inverseOnSurface = if (isDark) SeguePalettes.Light.onSurface else SeguePalettes.Dark.onSurface,
         error = error,
         onError = Color.White,

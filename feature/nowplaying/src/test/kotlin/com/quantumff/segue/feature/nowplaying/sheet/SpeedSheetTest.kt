@@ -38,7 +38,7 @@ class SpeedSheetTest {
         show(speed = 1.5f)
 
         compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
-        compose.onNodeWithText("Speed").assertTextEquals("Speed", "1.5×").performClick()
+        compose.onNodeWithText("Playback speed").assertTextEquals("Playback speed", "1.5×").performClick()
 
         assertThat(compose.onAllNodes(isRadioRow).fetchSemanticsNodes()).hasSize(7)
         compose.onNodeWithText("1.5×").assertIsSelected()
@@ -53,7 +53,7 @@ class SpeedSheetTest {
 
         compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
 
-        compose.onNodeWithText("Speed").assertTextEquals("Speed", "1×")
+        compose.onNodeWithText("Playback speed").assertTextEquals("Playback speed", "1×")
         compose.onNodeWithText("Sleep timer").assertTextEquals("Sleep timer", "Off")
     }
 

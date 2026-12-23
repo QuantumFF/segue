@@ -22,6 +22,8 @@ import com.quantumff.segue.core.data.repository.PlaylistRepository
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.TrackRowState
+import com.quantumff.segue.core.designsystem.component.isSaidByHero
+import com.quantumff.segue.core.designsystem.component.withoutDoneCheck
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.model.CurrentSong
 import com.quantumff.segue.core.model.DownloadStatus
@@ -131,9 +133,13 @@ data class PlaylistUiState(
     /** Save is enabled only when there is a change to save. */
     val canSave: Boolean get() = hasChanges && !isSaving
 
+    /** Every track is downloaded, which the hero's check says, so the rows have none of their own. */
+    internal val areChecksInHero: Boolean = availability.isSaidByHero(download, songs)
+
     /** [entry]'s track row: its download badge, whether it is available, and whether it is playing. */
     fun trackRow(entry: PlaylistEntry): TrackRowState =
         entry.song.toTrackRowState(availability, currentSong, rowKey = entry.key)
+            .let { if (areChecksInHero) it.withoutDoneCheck() else it }
 }
 
 /**

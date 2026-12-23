@@ -714,7 +714,7 @@ private fun ShellPlayerBar(player: ShellPlayer, modifier: Modifier = Modifier) {
             onNextClick = actions.onNext,
             onRepeatClick = actions.onCycleRepeat,
             onLyricsClick = { open(NowPlayingStart(panel = NowPlayingPanel.Lyrics)) },
-            // The queue is a Now Playing panel: the first tab in its two-pane layout.
+            // The queue is a Now Playing panel, the one its two-pane layout opens on.
             onQueueClick = { open(NowPlayingStart.Default) },
             onMoreClick = { open(NowPlayingStart(openMenu = true)) },
             onVolumeChange = player.volume.onChange,

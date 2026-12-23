@@ -25,6 +25,7 @@ import com.quantumff.segue.core.testing.repository.FakeServerRepository
 import com.quantumff.segue.core.testing.repository.FakeUserPreferencesRepository
 import java.io.IOException
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -75,6 +76,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun onlyARealChangeCanBeSaved() = runTest {
+        openHome(tokenHeader)
+        assertThat(editor.hasChanges).isFalse()
+
+        // A header not filled in yet is dropped on Save.
+        viewModel.setAdvancedOptions(
+            tokenHeader.copy(customHeaders = (tokenHeader.customHeaders + CustomHeader("", "")).toImmutableList()),
+        )
+        assertThat(editor.hasChanges).isFalse()
+
+        viewModel.setAdvancedOptions(tokenHeader.copy(legacyAuth = true))
+        assertThat(editor.hasChanges).isTrue()
+        viewModel.setAdvancedOptions(tokenHeader)
+        assertThat(editor.hasChanges).isFalse()
+
+        // Saving with the switch on offers an untrusted certificate for review.
+        viewModel.setTrustSelfSigned(true)
+        assertThat(editor.hasChanges).isTrue()
+    }
+
+    @Test
     fun aSignedOutServerOpensNoEditorAndSaysWhy() = runTest {
         servers.signedOut += "home"
 
@@ -112,6 +134,7 @@ class SettingsViewModelTest {
         assertThat(editor.checking).isFalse()
         assertThat(editor.error).isEqualTo(AdvancedError.ServerError)
         assertThat(editor.errorDetail).isEqualTo("HTTP 403")
+        assertThat(editor.hasChanges).isTrue()
         assertThat(servers.optionsById["home"]).isEqualTo(AdvancedOptions())
 
         viewModel.setAdvancedOptions(tokenHeader.copy(legacyAuth = true))

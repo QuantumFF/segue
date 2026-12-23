@@ -184,7 +184,7 @@ fun TrackTableRow(
                 modifier = Modifier.spokenTitle(state),
                 style = MaterialTheme.typography.titleSmall,
                 color = if (state.isCurrent) {
-                    MaterialTheme.colorScheme.primary
+                    SegueTheme.accentText
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
@@ -256,8 +256,8 @@ private fun TrackTableColumns(
     leading: @Composable () -> Unit,
     title: @Composable () -> Unit,
     album: (@Composable () -> Unit)?,
-    duration: @Composable RowScope.() -> Unit,
     favorite: @Composable () -> Unit,
+    duration: @Composable RowScope.() -> Unit,
     more: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -277,6 +277,8 @@ private fun TrackTableColumns(
             Box(Modifier.weight(ALBUM_WEIGHT)) { album() }
         }
         Spacer(Modifier.width(SegueSpacing.lg))
+        // The heart, the check and the time, in the order of TrackRow's.
+        Box(Modifier.width(SegueSizes.touchTarget)) { favorite() }
         Row(
             modifier = Modifier.widthIn(min = DurationWidth),
             horizontalArrangement = Arrangement.End,
@@ -284,7 +286,6 @@ private fun TrackTableColumns(
             content = duration,
         )
         Spacer(Modifier.width(SegueSpacing.sm))
-        Box(Modifier.width(SegueSizes.touchTarget)) { favorite() }
         Box(Modifier.width(SegueSizes.touchTarget)) { more() }
     }
 }

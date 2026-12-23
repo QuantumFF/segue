@@ -1,5 +1,10 @@
 package com.quantumff.segue.core.data.repository
 
+import androidx.paging.LoadState
+import androidx.paging.PagingDataEvent
+import androidx.paging.PagingDataPresenter
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.testing.FakeClientProvider
@@ -12,10 +17,17 @@ import com.quantumff.segue.core.data.testing.networkSong
 import com.quantumff.segue.core.model.AlbumFilter
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.AlbumSource
+import com.quantumff.segue.core.model.Song
+import com.quantumff.segue.core.model.SongFilter
+import com.quantumff.segue.core.model.SongSortOrder
 import com.quantumff.segue.core.model.StreamingQuality
 import com.quantumff.segue.core.network.SubsonicException
 import com.quantumff.segue.core.network.model.NetworkArtistRef
 import java.io.IOException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -230,5 +242,51 @@ class PlaybackRepositoriesTest {
         val songs = repository.songsByIds(listOf("a1-s2", "missing", "a1-s1", "a1-s2"))
 
         assertThat(songs.map { it.id }).containsExactly("a1-s2", "a1-s1", "a1-s2").inOrder()
+    }
+
+    @Test
+    fun `every song of the songs tab is read in list order, past the first page`() = runTest {
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(networkAlbum("a1", songs = 400), networkAlbum("a2", songs = 1)))
+        val repository = OfflineFirstLibraryRepository(
+            clients,
+            db.songDao(),
+            db.genreDao(),
+            StandardTestDispatcher(testScheduler),
+        )
+
+        for (sort in SongSortOrder.entries) {
+            val list = object : PagingDataPresenter<Song>(StandardTestDispatcher(testScheduler)) {
+                override suspend fun presentPagingDataEvent(event: PagingDataEvent<Song>) = Unit
+            }
+            val collecting = launch { repository.songs(sort).collectLatest(list::collectFrom) }
+            list.loadStateFlow.filterNotNull().first { it.refresh is LoadState.NotLoading && list.size > 0 }
+            val firstPage = list.snapshot().items
+            collecting.cancel()
+
+            val all = repository.allSongs(sort)
+            assertThat(all).hasSize(401)
+            assertThat(firstPage.size).isLessThan(all.size)
+            assertThat(all.take(firstPage.size)).isEqualTo(firstPage)
+        }
+        assertThat(repository.allSongs(SongSortOrder.Title, SongFilter(starred = true))).isEmpty()
+    }
+
+    @Test
+    fun `a list the database outdates before it is read is read again`() = runTest {
+        var sources = 0
+        val rows = readAll {
+            sources++
+            object : PagingSource<Int, Int>() {
+                private val outdated = sources == 1
+
+                override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Int> =
+                    if (outdated) LoadResult.Invalid() else LoadResult.Page(listOf(1, 2), null, null)
+
+                override fun getRefreshKey(state: PagingState<Int, Int>): Int? = null
+            }
+        }
+
+        assertThat(rows).containsExactly(1, 2).inOrder()
+        assertThat(sources).isEqualTo(2)
     }
 }

@@ -150,6 +150,13 @@ fun ArtistSongsScreen(
                 ListCountLine(
                     count = pluralStringResource(R.plurals.feature_artist_tracks, state.songs.size, state.songs.size),
                     margin = margin,
+                    order = stringResource(
+                        if (state.startsWithTopSongs) {
+                            R.string.feature_artist_songs_popular_first
+                        } else {
+                            R.string.feature_artist_songs_most_played_first
+                        },
+                    ).takeIf { state.songs.size > 1 },
                 ) { SongPlayActions(enabled = tracks.any { it.isAvailable }, onPlay = onPlay) }
             }
             PullToRefreshBox(

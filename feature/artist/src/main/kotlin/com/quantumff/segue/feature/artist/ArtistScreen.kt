@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
 import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
 import com.quantumff.segue.core.designsystem.component.TrackSelectionState
@@ -525,7 +525,7 @@ internal fun About(biography: String, modifier: Modifier = Modifier, margin: Dp 
             modifier = Modifier.padding(horizontal = margin),
         )
         if (expanded || overflows) {
-            TextButton(
+            SegueTextButton(
                 onClick = { expanded = !expanded },
                 modifier = Modifier.padding(horizontal = margin - TEXT_BUTTON_INSET),
             ) {

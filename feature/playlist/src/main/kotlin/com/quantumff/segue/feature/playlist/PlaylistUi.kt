@@ -6,8 +6,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,9 +22,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.Playlist
 
 /** "12 songs · 1 h 12 min": the playlist row subtitle (DESIGN.md §4.2). */
@@ -83,6 +85,7 @@ internal fun PlaylistNameDialog(
                 label = { Text(stringResource(R.string.feature_playlist_name_label)) },
                 singleLine = true,
                 shape = SegueShapes.sm,
+                colors = OutlinedTextFieldDefaults.colors(focusedLabelColor = SegueTheme.accentText),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
@@ -94,10 +97,10 @@ internal fun PlaylistNameDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = confirm, enabled = name.isNotBlank()) { Text(confirmLabel) }
+            SegueTextButton(onClick = confirm, enabled = name.isNotBlank()) { Text(confirmLabel) }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_playlist_cancel)) }
+            SegueTextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_playlist_cancel)) }
         },
         modifier = modifier,
     )
@@ -116,12 +119,12 @@ internal fun DeletePlaylistDialog(
         title = { Text(stringResource(R.string.feature_playlist_delete_title)) },
         text = { Text(stringResource(R.string.feature_playlist_delete_message, name)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            SegueTextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.feature_playlist_delete), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_playlist_cancel)) }
+            SegueTextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_playlist_cancel)) }
         },
         modifier = modifier,
     )
@@ -134,12 +137,12 @@ internal fun DiscardChangesDialog(onDiscard: () -> Unit, onKeepEditing: () -> Un
         onDismissRequest = onKeepEditing,
         title = { Text(stringResource(R.string.feature_playlist_discard_title)) },
         confirmButton = {
-            TextButton(onClick = onDiscard) {
+            SegueTextButton(onClick = onDiscard) {
                 Text(stringResource(R.string.feature_playlist_discard), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onKeepEditing) { Text(stringResource(R.string.feature_playlist_keep_editing)) }
+            SegueTextButton(onClick = onKeepEditing) { Text(stringResource(R.string.feature_playlist_keep_editing)) }
         },
         modifier = modifier,
     )

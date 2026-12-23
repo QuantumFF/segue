@@ -117,6 +117,21 @@ data class HomeUiState(
         get() = syncProgress is SyncProgress.Running || syncProgress == SyncProgress.Pending
 }
 
+/** This without the album carousels that show just the albums of one above them, in whatever order. */
+private fun HomeUiState.withoutRepeatedSections(): HomeUiState {
+    val shown = mutableSetOf<Set<String>>()
+    fun ImmutableList<Album>.unlessRepeated(): ImmutableList<Album> =
+        if (shown.add(mapTo(HashSet()) { it.id })) this else persistentListOf()
+    // In the order Home shows them, so the first of the same stays.
+    return copy(
+        recentlyPlayed = recentlyPlayed.unlessRepeated(),
+        recentlyAdded = recentlyAdded.unlessRepeated(),
+        mostPlayed = mostPlayed.unlessRepeated(),
+        explore = explore.unlessRepeated(),
+        favorites = favorites.unlessRepeated(),
+    )
+}
+
 private data class AlbumSections(
     val random: List<Album>,
     val recent: List<Album>,
@@ -181,7 +196,7 @@ class HomeViewModel @Inject constructor(
         // Featured albums held through an Explore refresh still follow the offline filter.
         val featured = pinned?.let { OfflineLibrary.albums(it, downloaded) } ?: sections.random.take(FEATURED_COUNT)
         val featuredIds = featured.mapTo(HashSet()) { it.id }
-        HomeUiState(
+        val state = HomeUiState(
             serverName = server?.name,
             featured = featured.toImmutableList(),
             recentlyPlayed = sections.recent.take(HOME_SECTION_SIZE).toImmutableList(),
@@ -201,6 +216,8 @@ class HomeViewModel @Inject constructor(
             isLoading = false,
             message = status.message,
         )
+        // A few downloads would fill every carousel with the same cards.
+        if (downloaded == null) state else state.withoutRepeatedSections()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), HomeUiState())
 
     init {

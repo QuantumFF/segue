@@ -386,7 +386,7 @@ private fun LazyListScope.albumSection(
     }
 }
 
-/** A section's cards, ending in "See all" for [type]'s full list. */
+/** A section's cards, ending in "See all" for [type]'s full list. Favorites leave out the heart they would all have. */
 @Composable
 private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: Dp, callbacks: AlbumSectionCallbacks) {
     val cardWidth = cardWidth()
@@ -400,7 +400,10 @@ private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: 
     ) { album ->
         val download = callbacks.downloads[album.id]
         AlbumCard(
-            state = remember(album, download) { album.toCardState(download = download?.toBadgeState()) },
+            state = remember(album, download, type) {
+                album.toCardState(download = download?.toBadgeState())
+                    .copy(isFavorite = album.isStarred && type != AlbumListType.Starred)
+            },
             onClick = { callbacks.onAlbumClick(album) },
             onLongClick = { callbacks.onAlbumLongClick(album) },
             artDisplaySize = cardWidth,

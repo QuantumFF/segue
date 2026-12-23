@@ -64,4 +64,22 @@ internal fun Color.darkenToContrast(background: Color, minContrast: Float = 4.5f
     return color
 }
 
+/** Lightens [this] in the same steps until it reaches [minContrast] against the dark [background]. */
+internal fun Color.lightenToContrast(background: Color, minContrast: Float = 4.5f): Color {
+    var hsl = toHsl()
+    var color = this
+    while (contrastRatio(color, background) < minContrast && hsl.lightness < 1f) {
+        hsl = hsl.copy(lightness = min(1f, hsl.lightness + LIGHTNESS_STEP))
+        color = hsl.toColor()
+    }
+    return color
+}
+
+/** This accent as small text on [background]: 4.5:1 or more, whichever way that takes it. */
+internal fun Color.readableAsTextOn(background: Color): Color =
+    if (background.luminance() < MID_LUMINANCE) lightenToContrast(background) else darkenToContrast(background)
+
+/** Where black and white text have the same contrast. */
+private const val MID_LUMINANCE = 0.18f
+
 private const val LIGHTNESS_STEP = 0.01f

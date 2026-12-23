@@ -103,7 +103,7 @@ private val NowPlayingMenuAction.group: Int
 private val NowPlayingMenuAction.label: Int
     get() = when (this) {
         NowPlayingMenuAction.SleepTimer -> R.string.feature_nowplaying_menu_sleep_timer
-        NowPlayingMenuAction.Speed -> R.string.feature_nowplaying_menu_speed
+        NowPlayingMenuAction.Speed -> R.string.feature_nowplaying_speed
         NowPlayingMenuAction.InstantMix -> com.quantumff.segue.core.designsystem.R.string.ds_action_instant_mix
         NowPlayingMenuAction.AddToPlaylist -> com.quantumff.segue.core.designsystem.R.string.ds_action_add_to_playlist
         NowPlayingMenuAction.SaveQueueAsPlaylist -> R.string.feature_nowplaying_menu_save_queue

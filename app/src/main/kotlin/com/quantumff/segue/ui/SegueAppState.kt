@@ -195,8 +195,8 @@ class SegueAppState(
         arrivedAtSearchState.value = false
     }
 
-    /** Switches to [tab] at its root, whatever its stack last showed: Home's "See all" on Playlists. */
-    fun navigateToTabRoot(tab: TopLevelDestination) {
+    /** Switches to [tab] at its root, whatever its stack last showed. */
+    private fun navigateToTabRoot(tab: TopLevelDestination) {
         switchToTab(tab)
         navController.popBackStack(tab.root, inclusive = false)
     }
@@ -208,7 +208,7 @@ class SegueAppState(
     var requestedLibraryTab: LibraryTab? by mutableStateOf(null)
         private set
 
-    /** Opens the Library at its root on [libraryTab]: Home's "See all" on Genres. */
+    /** Opens the Library at its root on [libraryTab]: Home's "See all" on Playlists and Genres. */
     fun openLibrary(libraryTab: LibraryTab) {
         requestedLibraryTab = libraryTab
         navigateToTabRoot(TopLevelDestination.Library)

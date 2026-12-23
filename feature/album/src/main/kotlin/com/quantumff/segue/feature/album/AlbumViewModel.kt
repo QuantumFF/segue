@@ -24,6 +24,8 @@ import com.quantumff.segue.core.data.repository.ArtistRepository
 import com.quantumff.segue.core.data.repository.StarRatingRepository
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.component.TrackRowState
+import com.quantumff.segue.core.designsystem.component.isSaidByHero
+import com.quantumff.segue.core.designsystem.component.withoutDoneCheck
 import com.quantumff.segue.core.designsystem.model.toTrackRowState
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumOrder
@@ -286,12 +288,16 @@ sealed interface AlbumUiState {
     ) : AlbumUiState {
         val showDiscHeaders: Boolean get() = discs.size > 1
 
+        /** Every track is downloaded, which the hero's check says, so the rows have none of their own. */
+        internal val areChecksInHero: Boolean = availability.isSaidByHero(download, songs)
+
         /**
          * [song]'s track row: its download badge, whether it is available, and whether it is playing. The
          * artist is blank when it is the album's own, which the hero already names; screen readers still say it.
          */
         fun trackRow(song: Song): TrackRowState {
             val row = song.toTrackRowState(availability, currentSong)
+                .let { if (areChecksInHero) it.withoutDoneCheck() else it }
             if (!row.artist.equals(album.artist, ignoreCase = true)) return row
             return row.copy(artist = "", spokenArtist = row.artist.ifEmpty { null })
         }

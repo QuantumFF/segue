@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.testing.data.TestData
@@ -63,6 +64,7 @@ class LibraryPagerViewModelTest {
         play,
         mediaActionHandler(play, downloads, FakeStarRatingRepository(), albums, playlists, artists),
         preferences,
+        Snackbars(),
         FakePlayerStateSource(),
     )
 

@@ -337,6 +337,27 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun offlineASectionWithTheAlbumsOfOneAboveItIsLeftOut() = runTest {
+        downloads.downloadedLibrary.value = DownloadedLibrary(albumIds = setOf("a", "b"))
+        val both = listOf(TestData.album("a"), TestData.album("b"))
+        albums.lists.value = mapOf(
+            AlbumListType.Recent to both,
+            AlbumListType.Newest to both.reversed(),
+            AlbumListType.Frequent to both.take(1) + TestData.album("online"),
+        )
+
+        viewModel().uiState.test {
+            assertThat(expectMostRecentItem().recentlyAdded).hasSize(2)
+
+            offline.isOffline.value = true
+            val state = expectMostRecentItem()
+            assertThat(state.recentlyPlayed.map { it.id }).containsExactly("a", "b").inOrder()
+            assertThat(state.recentlyAdded).isEmpty()
+            assertThat(state.mostPlayed.map { it.id }).containsExactly("a")
+        }
+    }
+
+    @Test
     fun goingBackOnlineShowsTheWholeLibraryAgain() = runTest {
         offline.isOffline.value = true
         albums.lists.value = mapOf(AlbumListType.Random to listOf(TestData.album("r1")))

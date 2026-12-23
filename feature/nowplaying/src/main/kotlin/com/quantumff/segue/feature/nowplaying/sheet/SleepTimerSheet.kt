@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.quantumff.segue.core.designsystem.component.PickerHeading
 import com.quantumff.segue.core.designsystem.component.PickerRow
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.SheetDragHandle
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -200,10 +200,10 @@ private fun ActiveTimer(active: SleepTimer, onCancel: () -> Unit, onExtend: () -
             }
         }
         Row(Modifier.align(Alignment.End)) {
-            TextButton(onClick = onExtend) {
+            SegueTextButton(onClick = onExtend) {
                 Text(stringResource(R.string.feature_nowplaying_sleep_extend, SLEEP_TIMER_EXTENSION_MINUTES))
             }
-            TextButton(onClick = onCancel) {
+            SegueTextButton(onClick = onCancel) {
                 Text(stringResource(R.string.feature_nowplaying_sleep_cancel), color = MaterialTheme.colorScheme.error)
             }
         }

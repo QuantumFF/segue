@@ -9,13 +9,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.model.OfflineStatus
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The playlist list's states, shared by the Playlists screen and the Library's Playlists tab. */
+/** The playlist list's states, in the Library's Playlists tab. */
 @RunWith(RobolectricTestRunner::class)
 class PlaylistsBodyTest {
     @get:Rule
@@ -48,7 +47,7 @@ class PlaylistsBodyTest {
 
     @Test
     fun `offline with no pinned playlists says so, without Create or Retry`() {
-        state = state.copy(offlineStatus = OfflineStatus.ShowingDownloads, fetchFailed = true)
+        state = state.copy(isOffline = true, fetchFailed = true)
         show()
 
         compose.onNodeWithText("You're offline").assertIsDisplayed()

@@ -44,10 +44,8 @@ import com.quantumff.segue.feature.library.navigation.navigateToGenre
 import com.quantumff.segue.feature.login.navigation.loginScreen
 import com.quantumff.segue.feature.login.navigation.navigateToLogin
 import com.quantumff.segue.feature.playlist.PlaylistsTab
-import com.quantumff.segue.feature.playlist.navigation.PlaylistsRoute
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.playlist.navigation.playlistScreen
-import com.quantumff.segue.feature.playlist.navigation.playlistsScreen
 import com.quantumff.segue.feature.search.navigation.SearchRoute
 import com.quantumff.segue.feature.search.navigation.searchScreen
 import com.quantumff.segue.feature.settings.SettingsSection
@@ -112,7 +110,7 @@ fun SegueNavHost(
                 onSeeAllClick = { type -> appState.navigate { navigateToAlbumList(type) } },
                 onAddToPlaylist = onAddToPlaylist,
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
-                onPlaylistsSeeAllClick = { appState.navigateToTabRoot(TopLevelDestination.Playlists) },
+                onPlaylistsSeeAllClick = { appState.openLibrary(LibraryTab.Playlists) },
                 onGenresSeeAllClick = { appState.openLibrary(LibraryTab.Genres) },
                 reselections = appState.reselections(TopLevelDestination.Home),
             )
@@ -120,6 +118,7 @@ fun SegueNavHost(
         navigation<LibraryGraph>(startDestination = LibraryRoute) {
             libraryScreen(
                 onAccountClick = onAccountClick,
+                onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
                 onGenreClick = onGenreClick,
@@ -138,15 +137,6 @@ fun SegueNavHost(
                 requestedTab = { appState.requestedLibraryTab },
                 onRequestedTabShow = appState::clearLibraryTabRequest,
                 reselections = appState.reselections(TopLevelDestination.Library),
-            )
-        }
-        navigation<PlaylistsGraph>(startDestination = PlaylistsRoute) {
-            playlistsScreen(
-                onAccountClick = onAccountClick,
-                onOfflineModeSettingClick = onOfflineModeSettingClick,
-                onPlaylistClick = onPlaylistClick,
-                onAddToPlaylist = onAddToPlaylist,
-                reselections = appState.reselections(TopLevelDestination.Playlists),
             )
         }
         navigation<SearchGraph>(startDestination = SearchRoute) {

@@ -92,6 +92,17 @@ internal fun portraitArt(width: Dp, room: Dp): Dp {
     return min(fromWidth, fromHeight)
 }
 
+/**
+ * The portrait art's side when large text gives the artist and the album a line each: whatever [room]
+ * leaves once the gaps have theirs, up to [portraitArt]. Null if that is under [MIN_STACKED_ART], where
+ * they stay on one line instead.
+ */
+internal fun stackedPortraitArt(width: Dp, room: Dp): Dp? =
+    min(portraitArt(width, room), room - SegueSpacing.xl - WIDE_GAPS).takeIf { it >= MIN_STACKED_ART }
+
+/** The smallest art worth a second line of text under it: the size of a card's. */
+internal val MIN_STACKED_ART = 96.dp
+
 /** What a wide window keeps for the gaps around the seekbar and transport, and above and below the art. */
 private val WIDE_GAPS = 64.dp
 

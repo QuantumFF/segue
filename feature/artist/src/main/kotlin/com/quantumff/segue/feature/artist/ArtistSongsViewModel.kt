@@ -43,6 +43,8 @@ data class ArtistSongsUiState(
     val artist: Artist? = null,
     /** The server's top songs, then the artist's others by plays; offline the downloaded ones ([artistSongs]). */
     val songs: ImmutableList<Song> = persistentListOf(),
+    /** The server's top songs lead [songs]. Without any, all of them come by plays. */
+    val startsWithTopSongs: Boolean = false,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     /** The last load failed: the server could not be reached, or refused. */
@@ -105,6 +107,7 @@ class ArtistSongsViewModel @Inject constructor(
             } else {
                 persistentListOf()
             },
+            startsWithTopSongs = status.topSongs.orEmpty().any(availability::isAvailable),
             isLoading = !ready || status.isLoading,
             isRefreshing = status.isRefreshing,
             loadFailed = status.failed,

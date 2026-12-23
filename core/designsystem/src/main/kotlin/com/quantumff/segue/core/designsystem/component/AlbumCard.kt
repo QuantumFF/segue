@@ -54,8 +54,8 @@ data class AlbumCardState(
  * a muted subtitle. No card surface, no padding. Width comes from [modifier] (grid cell or section
  * size); [artDisplaySize] picks the image size bucket and should match that width.
  *
- * @param titleLines how many lines the title may take: 2 in a grid, whose rows line up by their tops, and
- *   1 in a row that scrolls sideways, which would change height as it scrolls.
+ * The title may take two lines, since what tells two albums apart is often at its end. Every card keeps
+ * room for them, so a row's cards are one height.
  */
 @Composable
 fun AlbumCard(
@@ -66,7 +66,6 @@ fun AlbumCard(
     artDisplaySize: Dp = SegueSizes.albumCard,
     selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
-    titleLines: Int = 1,
 ) {
     Column(modifier = modifier.selectableCard(selection).pressableCard(onClick, onLongClick, onLongClickLabel)) {
         Box {
@@ -90,7 +89,12 @@ fun AlbumCard(
             }
         }
         Spacer(Modifier.height(SegueSpacing.sm))
-        CardText(title = state.title, subtitle = state.subtitle, textAlign = TextAlign.Start, titleLines = titleLines)
+        CardText(
+            title = state.title,
+            subtitle = state.subtitle,
+            textAlign = TextAlign.Start,
+            titleLines = ALBUM_TITLE_LINES,
+        )
     }
 }
 
@@ -106,10 +110,12 @@ private fun BoxScope.CardFavoriteBadge(artSize: Dp) {
 
 private val SmallArt = 80.dp
 
+private const val ALBUM_TITLE_LINES = 2
+
 /** An album still to load: [AlbumCard]'s art square, as tall as the card so the grid keeps its place as albums load. */
 @Composable
-fun AlbumCardPlaceholder(modifier: Modifier = Modifier, titleLines: Int = 1) {
-    CardPlaceholder(SegueShapes.md, titleLines, modifier)
+fun AlbumCardPlaceholder(modifier: Modifier = Modifier) {
+    CardPlaceholder(SegueShapes.md, ALBUM_TITLE_LINES, modifier)
 }
 
 /** Artist variant of the card: circular art and centered text (DESIGN.md §5.1). */
@@ -186,17 +192,9 @@ private fun CardPlaceholder(artShape: Shape, titleLines: Int, modifier: Modifier
 private fun CardText(title: String, subtitle: String?, textAlign: TextAlign, titleLines: Int = 1) {
     val titleStyle = MaterialTheme.typography.titleSmall
     val subtitleStyle = MaterialTheme.typography.bodySmall
-    val density = LocalDensity.current
-    val wraps = density.fontScale >= LARGE_FONT_SCALE
+    val wraps = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     val maxLines = if (wraps) maxOf(2, titleLines) else titleLines
-    val minHeight = if (maxLines > 1) {
-        with(density) {
-            titleStyle.lineHeight.toDp() * maxLines +
-                if (subtitle == null) SegueSpacing.none else SegueSpacing.xxs + subtitleStyle.lineHeight.toDp()
-        }
-    } else {
-        Dp.Unspecified
-    }
+    val minHeight = if (maxLines > 1) cardTextHeight(maxLines, hasSubtitle = subtitle != null) else Dp.Unspecified
     Column(Modifier.fillMaxWidth().heightIn(min = minHeight)) {
         Text(
             text = title,
@@ -221,6 +219,17 @@ private fun CardText(title: String, subtitle: String?, textAlign: TextAlign, tit
         }
     }
 }
+
+@Composable
+private fun cardTextHeight(titleLines: Int, hasSubtitle: Boolean): Dp = with(LocalDensity.current) {
+    val typography = MaterialTheme.typography
+    typography.titleSmall.lineHeight.toDp() * titleLines +
+        if (hasSubtitle) SegueSpacing.xxs + typography.bodySmall.lineHeight.toDp() else SegueSpacing.none
+}
+
+/** How tall the text of an [AlbumCard] is, for a skeleton that keeps its place. */
+@Composable
+internal fun albumCardTextHeight(): Dp = cardTextHeight(ALBUM_TITLE_LINES, hasSubtitle = true)
 
 /** The font scale from which a card's or tile's title may wrap to a second line. */
 const val LARGE_FONT_SCALE = 1.5f

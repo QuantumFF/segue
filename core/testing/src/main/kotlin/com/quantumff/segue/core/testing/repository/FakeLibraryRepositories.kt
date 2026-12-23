@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -216,16 +217,26 @@ class FakeLibraryRepository : LibraryRepository {
      */
     val downloadedSongsState = MutableStateFlow<List<Song>>(emptyList())
 
-    /** The last sort [songs] was called with. Songs come back unsorted. */
+    /** The last sort [songs] or [allSongs] was called with. Songs come back unsorted. */
     var lastSort: SongSortOrder? = null
 
-    /** The last filter [songs] was called with. */
+    /** The last filter [songs] or [allSongs] was called with. */
     var lastFilter: SongFilter? = null
 
     override fun songs(sort: SongSortOrder, filter: SongFilter): Flow<PagingData<Song>> {
         lastSort = sort
         lastFilter = filter
         return matching(filter).map { PagingData.from(it) }
+    }
+
+    /** When set, [allSongs] waits for it, so a test can hold the read running. */
+    var allSongsGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun allSongs(sort: SongSortOrder, filter: SongFilter): ImmutableList<Song> {
+        lastSort = sort
+        lastFilter = filter
+        allSongsGate?.await()
+        return matching(filter).first().toImmutableList()
     }
 
     override fun songCount(filter: SongFilter): Flow<Int> = matching(filter).map { it.size }

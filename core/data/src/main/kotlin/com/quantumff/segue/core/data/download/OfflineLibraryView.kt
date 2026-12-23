@@ -113,6 +113,10 @@ class OfflineLibraryView @Inject constructor(
     fun songs(sort: SongSortOrder, filter: SongFilter): Flow<PagingData<Song>> =
         isOffline.flatMapLatest { offline -> libraryRepository.songs(sort, shownFilter(filter, offline)) }
 
+    /** Every song of [songs] right now, in the same order. */
+    suspend fun allSongs(sort: SongSortOrder, filter: SongFilter): ImmutableList<Song> =
+        libraryRepository.allSongs(sort, shownFilter(filter, isOffline.value))
+
     /** How many [songs] [filter] keeps, following offline mode the same way. */
     fun songCount(filter: SongFilter): Flow<Int> =
         isOffline.flatMapLatest { offline -> libraryRepository.songCount(shownFilter(filter, offline)) }

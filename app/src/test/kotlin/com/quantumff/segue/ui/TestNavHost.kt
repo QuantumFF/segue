@@ -18,7 +18,6 @@ import com.quantumff.segue.feature.artist.navigation.navigateToArtist
 import com.quantumff.segue.feature.home.navigation.HomeRoute
 import com.quantumff.segue.feature.library.navigation.LibraryRoute
 import com.quantumff.segue.feature.playlist.navigation.PlaylistRoute
-import com.quantumff.segue.feature.playlist.navigation.PlaylistsRoute
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.search.SearchCallbacks
 import com.quantumff.segue.feature.search.SearchContent
@@ -26,7 +25,6 @@ import com.quantumff.segue.feature.search.SearchUiState
 import com.quantumff.segue.feature.search.navigation.SearchRoute
 import com.quantumff.segue.navigation.HomeGraph
 import com.quantumff.segue.navigation.LibraryGraph
-import com.quantumff.segue.navigation.PlaylistsGraph
 import com.quantumff.segue.navigation.SearchGraph
 import com.quantumff.segue.navigation.TopLevelDestination
 
@@ -42,7 +40,7 @@ fun TestNavHost(appState: SegueAppState, modifier: Modifier = Modifier) {
             composable<HomeRoute> {
                 Column {
                     Screen("Home root", "Open a sample album") { appState.navigate { navigateToAlbum("sample-album") } }
-                    TextButton(onClick = { appState.navigateToTabRoot(TopLevelDestination.Playlists) }) {
+                    TextButton(onClick = { appState.openLibrary(LibraryTab.Playlists) }) {
                         Text("See all playlists")
                     }
                     TextButton(onClick = { appState.openLibrary(LibraryTab.Genres) }) { Text("See all genres") }
@@ -56,13 +54,6 @@ fun TestNavHost(appState: SegueAppState, modifier: Modifier = Modifier) {
                         appState.navigate { navigateToArtist("sample-artist") }
                     }
                     appState.requestedLibraryTab?.let { Text("Library asked to show $it") }
-                }
-            }
-        }
-        navigation<PlaylistsGraph>(startDestination = PlaylistsRoute) {
-            composable<PlaylistsRoute> {
-                Screen("Playlists root", "Open a sample playlist") {
-                    appState.navigate { navigateToPlaylist("sample-playlist") }
                 }
             }
         }

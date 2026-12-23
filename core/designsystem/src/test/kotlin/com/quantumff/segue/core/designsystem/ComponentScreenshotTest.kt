@@ -27,6 +27,7 @@ import com.quantumff.segue.core.designsystem.component.HeroHeaderSkeleton
 import com.quantumff.segue.core.designsystem.component.HeroHeaderState
 import com.quantumff.segue.core.designsystem.component.MediaRow
 import com.quantumff.segue.core.designsystem.component.MiniPlayer
+import com.quantumff.segue.core.designsystem.component.OfflineFilterChip
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.PickerSheetContent
 import com.quantumff.segue.core.designsystem.component.Pill
@@ -241,7 +242,7 @@ class ComponentScreenshotTest {
         }
     }
 
-    /** Offline: the status chip, and the Downloaded chip locked on beside an ordinary one. */
+    /** Offline: the status chip, and the one that stands in for the Downloaded filter beside an ordinary filter. */
     @Test
     fun offlineChips() = capture("offline_chips") {
         Column(
@@ -252,7 +253,7 @@ class ComponentScreenshotTest {
             OfflineStatusChip(status = OfflineStatus.ShowingDownloadsInOfflineMode)
             Row(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
                 SegueFilterChip(label = "Favorites", selected = true, onClick = {})
-                SegueFilterChip(label = "Downloaded", selected = false, lockedOffline = true, onClick = {})
+                OfflineFilterChip(OfflineStatus.ShowingDownloads, onRetry = {}, onOpenOfflineModeSetting = {})
             }
         }
     }

@@ -221,7 +221,6 @@ private fun AlbumGroupGrid(
                     onClick = { onAlbumClick(album.id) },
                     onLongClick = { onAlbumLongClick(album) },
                     artDisplaySize = SegueSizes.albumGridCell,
-                    titleLines = 2,
                 )
             }
         }

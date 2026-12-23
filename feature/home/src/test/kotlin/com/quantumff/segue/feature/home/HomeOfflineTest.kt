@@ -60,7 +60,7 @@ class HomeOfflineTest {
         state = state.copy(offlineStatus = OfflineStatus.ShowingDownloads)
         show()
 
-        compose.onNodeWithText("Offline · showing downloads").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Offline · downloads only").assertIsDisplayed().performClick()
 
         assertThat(taps).containsExactly("refresh")
     }
@@ -70,7 +70,7 @@ class HomeOfflineTest {
         state = HomeUiState(isLoading = false, offlineStatus = OfflineStatus.ShowingDownloads)
         show()
 
-        compose.onNodeWithText("Offline · showing downloads").assertIsDisplayed()
+        compose.onNodeWithText("Offline · downloads only").assertIsDisplayed()
     }
 
     @Test
@@ -78,7 +78,7 @@ class HomeOfflineTest {
         state = state.copy(offlineStatus = OfflineStatus.ShowingDownloadsInOfflineMode)
         show()
 
-        compose.onNodeWithText("Offline mode · showing downloads").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Offline mode · downloads only").assertIsDisplayed().performClick()
 
         assertThat(taps).containsExactly("settings")
     }

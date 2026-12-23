@@ -80,6 +80,7 @@ import com.quantumff.segue.core.designsystem.component.SectionHeader
 import com.quantumff.segue.core.designsystem.component.SegueChoiceChip
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.StatusChip
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
 import com.quantumff.segue.core.designsystem.component.TrackRow
@@ -545,12 +546,12 @@ private fun ClearRecentSearchesDialog(onConfirm: () -> Unit, onDismissRequest: (
         title = { Text(stringResource(R.string.feature_search_clear_title)) },
         text = { Text(stringResource(R.string.feature_search_clear_message)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            SegueTextButton(onClick = onConfirm) {
                 Text(stringResource(DesignR.string.ds_clear), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_search_cancel)) }
+            SegueTextButton(onClick = onDismissRequest) { Text(stringResource(R.string.feature_search_cancel)) }
         },
         shape = SegueShapes.xl,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

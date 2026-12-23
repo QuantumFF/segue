@@ -43,6 +43,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 
 /**
  * A settings screen (DESIGN.md §4.10): the title in `headlineSmall` heads the list and moves to the
@@ -211,7 +212,7 @@ internal fun SettingsRow(
                 Text(
                     text = status,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                    color = SegueTheme.accentText.copy(alpha = alpha),
                 )
             }
         }

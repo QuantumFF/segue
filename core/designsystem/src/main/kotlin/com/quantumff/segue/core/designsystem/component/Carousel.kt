@@ -77,7 +77,10 @@ fun <T : Any> HorizontalCarousel(
     }
 }
 
-/** A section header plus a carousel of album cards: the Home section building block. */
+/**
+ * A section header plus a carousel of all of a section's [albums]. The header opens them as a page
+ * ([onSeeAllClick]); a "See all" tile after the last one would only promise albums the row already has.
+ */
 @Composable
 fun AlbumCarouselSection(
     title: String,
@@ -95,7 +98,6 @@ fun AlbumCarouselSection(
             items = albums,
             key = { it.id },
             itemWidth = cardWidth,
-            onSeeAllClick = onSeeAllClick,
             contentType = "albumCard",
             horizontalPadding = horizontalPadding,
         ) { album ->

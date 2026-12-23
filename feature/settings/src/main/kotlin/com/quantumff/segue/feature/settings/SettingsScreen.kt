@@ -28,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +57,7 @@ import com.quantumff.segue.core.designsystem.advanced.CertificateReviewSheet
 import com.quantumff.segue.core.designsystem.component.PickerSheet
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSwitch
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
@@ -578,7 +578,7 @@ fun SettingsContent(
                 Text(listOfNotNull(message, outcome).joinToString("\n\n"))
             },
             confirmButton = {
-                TextButton(
+                SegueTextButton(
                     onClick = {
                         actions.onRemoveServer(server.id)
                         removing = null
@@ -591,7 +591,9 @@ fun SettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { removing = null }) { Text(stringResource(R.string.feature_settings_cancel)) }
+                SegueTextButton(onClick = {
+                    removing = null
+                }) { Text(stringResource(R.string.feature_settings_cancel)) }
             },
             shape = SegueShapes.xl,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

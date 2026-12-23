@@ -51,9 +51,9 @@ class CardPlaceholderTest {
         compose.setContent {
             SegueTheme {
                 Row {
-                    AlbumCard(short, {}, Modifier.width(100.dp).testTag("short"), titleLines = 2)
-                    AlbumCard(long, {}, Modifier.width(100.dp).testTag("long"), titleLines = 2)
-                    AlbumCardPlaceholder(Modifier.width(100.dp).testTag("placeholder"), titleLines = 2)
+                    AlbumCard(short, {}, Modifier.width(100.dp).testTag("short"))
+                    AlbumCard(long, {}, Modifier.width(100.dp).testTag("long"))
+                    AlbumCardPlaceholder(Modifier.width(100.dp).testTag("placeholder"))
                 }
             }
         }

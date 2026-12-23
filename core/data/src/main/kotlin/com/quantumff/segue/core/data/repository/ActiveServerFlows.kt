@@ -36,6 +36,21 @@ internal fun <E : Any, M : Any> SubsonicClientProvider.pagedForActiveServer(
         .map { page -> page.map(mapper) }
 }
 
+/**
+ * Every row of the paged list that [source] makes, read at once: the same query, so the same order. A
+ * source that the database outdated before it was read is replaced by a new one.
+ */
+internal suspend fun <E : Any> readAll(source: () -> PagingSource<Int, E>): List<E> {
+    val params = PagingSource.LoadParams.Refresh<Int>(key = null, Int.MAX_VALUE, placeholdersEnabled = false)
+    while (true) {
+        when (val result = source().load(params)) {
+            is PagingSource.LoadResult.Page -> return result.data
+            is PagingSource.LoadResult.Error -> throw result.throwable
+            is PagingSource.LoadResult.Invalid -> Unit
+        }
+    }
+}
+
 private const val PAGE_SIZE = 60
 
 /**

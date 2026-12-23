@@ -26,7 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Tapping Playlists again at its root (DESIGN.md §3), and Library again on its Playlists tab. */
+/** Tapping Library again on its Playlists tab (DESIGN.md §3). */
 @Config(qualifiers = "w411dp-h891dp")
 @RunWith(RobolectricTestRunner::class)
 class PlaylistsReselectTest {
@@ -97,10 +97,10 @@ class PlaylistsReselectTest {
     private fun show(reduceMotion: Boolean = false) {
         compose.setContent {
             SegueTheme(config = SegueThemeConfig(reduceMotion = reduceMotion)) {
-                PlaylistsScreenContent(
+                PlaylistsBody(
                     uiState = state,
-                    onAccountClick = {},
-                    onOfflineModeSettingClick = {},
+                    creating = false,
+                    onCreatingChange = {},
                     onPlaylistClick = {},
                     onRefresh = {},
                     onRetry = {},

@@ -77,6 +77,20 @@ class ColorTokensTest {
     }
 
     @Test
+    fun `every accent is readable as text on cards and snackbars`() {
+        for (palette in listOf(SeguePalettes.Dark, SeguePalettes.Black, SeguePalettes.Light)) {
+            for (preset in AccentPreset.entries) {
+                val accent = if (palette.isDark) preset.dark else preset.light
+                val scheme = palette.colorScheme(AccentColors(primary = accent))
+                val text = accent.readableAsTextOn(scheme.surfaceContainerHigh)
+                assertThat(contrastRatio(text, scheme.surfaceContainerHigh)).isAtLeast(4.5f)
+                assertThat(contrastRatio(text, scheme.background)).isAtLeast(4.5f)
+                assertThat(contrastRatio(scheme.inversePrimary, scheme.inverseSurface)).isAtLeast(4.5f)
+            }
+        }
+    }
+
+    @Test
     fun `hsl round trip keeps the color`() {
         val color = Color(0xFF8B5CF6)
         val back = color.toHsl().toColor()

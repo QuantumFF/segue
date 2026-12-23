@@ -24,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
@@ -59,6 +60,8 @@ import com.quantumff.segue.core.designsystem.component.DetailLoadingSkeleton
 import com.quantumff.segue.core.designsystem.component.DetailStateLayout
 import com.quantumff.segue.core.designsystem.component.DownloadButton
 import com.quantumff.segue.core.designsystem.component.DownloadSheet
+import com.quantumff.segue.core.designsystem.component.DragHandle
+import com.quantumff.segue.core.designsystem.component.DragHandleInset
 import com.quantumff.segue.core.designsystem.component.EmptyState
 import com.quantumff.segue.core.designsystem.component.ErrorState
 import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarInset
@@ -519,7 +522,9 @@ private fun PlaylistDetail(
                     key = { _, entry -> entry.key },
                     contentType = { _, _ -> TRACK_TYPE },
                 ) { index, entry ->
-                    val row = remember(entry, uiState.availability, uiState.currentSong) { uiState.trackRow(entry) }
+                    val row = remember(entry, uiState.availability, uiState.areChecksInHero, uiState.currentSong) {
+                        uiState.trackRow(entry)
+                    }
                     // Swipes queue the song; while selecting, rows only pick.
                     TrackSwipeBox(
                         onPlayNext = { onTrackSwipe(entry.song, QueuePlacement.Next) },
@@ -639,7 +644,8 @@ private fun LazyItemScope.EditableTrackRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = entry.song.toTrackRowState(rowKey = entry.key).copy(trackNumber = index + 1)
+    // As in the queue, the art stands for the album, whose name would push the artist out.
+    val state = remember(entry) { entry.song.toTrackRowState(rowKey = entry.key).copy(album = null) }
     val description = listOf(state.title, state.artist).filter { it.isNotEmpty() }.joinToString(", ")
     val moveUp = stringResource(R.string.feature_playlist_move_up)
     val moveDown = stringResource(R.string.feature_playlist_move_down)
@@ -693,22 +699,21 @@ private fun LazyItemScope.EditableTrackRow(
             },
         ),
     ) {
-        Row(
+        // Laid out as a queue row, so reordering is the same in both: the handle at the left edge.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(background)
                 .then(longPressDrag),
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.CenterStart,
         ) {
             TrackRow(
                 state = state,
                 // Not tappable while editing: rows only drag, swipe and take the actions below.
                 onClick = null,
                 leading = TrackRowLeading.Art,
-                // The buttons take the duration's room, and the title needs what is left.
-                durationInSubtitle = true,
                 modifier = Modifier
-                    .weight(1f)
+                    .padding(start = DragHandleInset, end = REMOVE_INSET)
                     // One TalkBack stop, not clickable: the drag and swipe gestures become actions.
                     .clearAndSetSemantics {
                         contentDescription = description
@@ -722,22 +727,15 @@ private fun LazyItemScope.EditableTrackRow(
                         )
                     },
             )
-            SegueIconButton(
-                icon = SegueIcons.Remove,
-                contentDescription = stringResource(R.string.feature_playlist_remove_song, state.title),
+            // TalkBack reorders with the row's Move up and Move down actions.
+            DragHandle(label = null, modifier = dragGestures)
+            IconButton(
                 onClick = onRemove,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Box(
-                modifier = Modifier
-                    .size(SegueSizes.touchTarget)
-                    .then(dragGestures),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier.align(Alignment.CenterEnd).size(SegueSizes.touchTarget),
             ) {
                 Icon(
-                    imageVector = SegueIcons.DragHandle,
-                    // TalkBack reorders with the row's Move up and Move down actions.
-                    contentDescription = null,
+                    imageVector = SegueIcons.RemoveFromList,
+                    contentDescription = stringResource(R.string.feature_playlist_remove_song, state.title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(SegueSizes.iconSmall),
                 )
@@ -766,6 +764,8 @@ private fun RemoveBackground() {
     }
 }
 
+/** Ends an edit row where a queue row does, before its ⋮: the row's own end padding makes up the rest. */
+private val REMOVE_INSET = SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg
 private const val SKELETON_ROWS = 4
 private const val COMMENT_MAX_LINES = 2
 private const val COLUMNS_KEY = "columns"

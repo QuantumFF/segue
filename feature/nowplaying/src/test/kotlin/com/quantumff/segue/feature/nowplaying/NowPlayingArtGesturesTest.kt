@@ -137,7 +137,7 @@ class NowPlayingArtGesturesTest {
 
         compose.onNodeWithTag(NOW_PLAYING_ART_TAG).performTouchInput { longClick() }
 
-        compose.onNodeWithText("Speed").assertExists()
+        compose.onNodeWithText("Playback speed").assertExists()
         assertThat(favorites).isEqualTo(0)
     }
 

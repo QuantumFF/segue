@@ -218,24 +218,21 @@ class SegueAppShellTest {
     fun `back at another tab's root goes to Home`() {
         setShell(ShellLayout.Compact)
 
-        tab("Playlists").performClick()
-        compose.onNodeWithText("Open a sample playlist").assertExists()
+        tab("Library").performClick()
+        compose.onNodeWithText("Open a sample artist").assertExists()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
         compose.onNodeWithText("Open a sample album").assertExists()
     }
 
     @Test
-    fun `Home's See all on playlists opens the Playlists tab at its root`() {
+    fun `Home's See all on playlists opens the Library and asks for the Playlists tab`() {
         setShell(ShellLayout.Compact)
-        tab("Playlists").performClick()
-        compose.onNodeWithText("Open a sample playlist").performClick()
-        tab("Home").performClick()
 
         compose.onNodeWithText("See all playlists").performClick()
 
-        compose.onNodeWithText("Open a sample playlist").assertExists()
-        tab("Playlists").assertIsSelected()
+        compose.onNodeWithText("Library asked to show Playlists").assertExists()
+        tab("Library").assertIsSelected()
     }
 
     @Test

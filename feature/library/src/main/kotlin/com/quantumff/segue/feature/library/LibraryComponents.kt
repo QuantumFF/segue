@@ -80,7 +80,7 @@ internal fun PagedAlbumGrid(
             val album = albums[index]
             val placement = if (zoom == null) Modifier else Modifier.reflow(zoom, index)
             if (album == null) {
-                AlbumCardPlaceholder(placement, titleLines = 2)
+                AlbumCardPlaceholder(placement)
             } else {
                 val download = downloads[album.id]
                 AlbumCard(
@@ -90,7 +90,6 @@ internal fun PagedAlbumGrid(
                     artDisplaySize = artDisplaySize,
                     selection = SelectionState.of(selected.isNotEmpty(), album.id in selected),
                     onLongClickLabel = onAlbumLongClickLabel,
-                    titleLines = 2,
                     modifier = if (firstItemFocus == null) placement else placement.focusIfFirst(index, firstItemFocus),
                 )
             }

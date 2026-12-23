@@ -1,8 +1,12 @@
 package com.quantumff.segue.feature.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -32,11 +37,8 @@ class HomeSeeAllTest {
 
     private val taps = mutableListOf<String>()
 
-    private val state = PreviewHomeState.copy(
-        playlists = persistentListOf(
-            TestData.playlist("p1"),
-            TestData.playlist("p2"),
-        ),
+    private var state by mutableStateOf(
+        PreviewHomeState.copy(playlists = persistentListOf(TestData.playlist("p1"), TestData.playlist("p2"))),
     )
 
     private fun show() {
@@ -119,5 +121,17 @@ class HomeSeeAllTest {
         show()
 
         compose.onNodeWithText("See all").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the Favorites section leaves out the heart, which every card would have`() {
+        val starred = PreviewAlbums.first().copy(starredAt = 1L)
+        state = HomeUiState(favorites = persistentListOf(starred), isLoading = false)
+        show()
+        compose.onNodeWithText(starred.name).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Favorite").assertDoesNotExist()
+
+        state = HomeUiState(recentlyPlayed = persistentListOf(starred), isLoading = false)
+        compose.onNodeWithContentDescription("Favorite").assertExists()
     }
 }

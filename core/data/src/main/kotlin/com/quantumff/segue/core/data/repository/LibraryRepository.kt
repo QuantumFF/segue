@@ -37,6 +37,9 @@ interface LibraryRepository {
     /** The Songs tab: songs in [sort] order, narrowed by [filter]. */
     fun songs(sort: SongSortOrder, filter: SongFilter = SongFilter()): Flow<PagingData<Song>>
 
+    /** Every song of [songs] with the same [sort] and [filter], in that order: what its Play plays. */
+    suspend fun allSongs(sort: SongSortOrder, filter: SongFilter = SongFilter()): ImmutableList<Song>
+
     /** How many songs [filter] keeps. */
     fun songCount(filter: SongFilter = SongFilter()): Flow<Int>
 
@@ -72,6 +75,12 @@ internal class OfflineFirstLibraryRepository @Inject constructor(
         source = { serverId -> songDao.songSource(serverId, sort, filter) },
         mapper = SongEntity::asExternalModel,
     )
+
+    override suspend fun allSongs(sort: SongSortOrder, filter: SongFilter): ImmutableList<Song> =
+        withContext(ioDispatcher) {
+            val serverId = clients.activeServerId.first() ?: return@withContext persistentListOf()
+            readAll { songDao.songSource(serverId, sort, filter) }.map { it.asExternalModel() }.toImmutableList()
+        }
 
     private fun SongDao.songSource(
         serverId: String,

@@ -17,7 +17,6 @@
     <string name="feature_album_hours_minutes">%1$d h %2$d min</string>
     <string name="feature_album_disc">Disc %1$d</string>
     <string name="feature_album_disc_titled">Disc %1$d · %2$s</string>
-    <string name="feature_album_released">Released %1$d</string>
     <string name="feature_album_more_by">More by %1$s</string>
     <string name="feature_album_shuffle_albums_title">Shuffle albums</string>
     <string name="feature_album_shuffle_by_artist">Shuffle albums by %1$s</string>

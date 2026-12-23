@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The current track's place in the queue: "3 of 11". -->
-    <string name="feature_queue_place">%1$d of %2$d</string>
-    <!-- The queue's total time, then the clock time it ends: "48 min · ends 21:40". -->
-    <string name="feature_queue_times">%1$s · ends %2$s</string>
+    <!-- The current track's place in the queue, then the queue's total time: "3 of 11 · 48 min". -->
+    <string name="feature_queue_place">%1$d of %2$d · %3$s</string>
+    <!-- The clock time the queue ends: "Ends 21:40". -->
+    <string name="feature_queue_ends">Ends %1$s</string>
     <string name="feature_queue_minutes">%1$d min</string>
     <string name="feature_queue_hours_minutes">%1$d h %2$d min</string>
     <plurals name="feature_queue_played">

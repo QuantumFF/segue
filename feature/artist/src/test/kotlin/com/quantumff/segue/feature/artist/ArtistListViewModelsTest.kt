@@ -165,8 +165,9 @@ class ArtistListViewModelsTest {
         listInLibrary("played", "classic", "hit", "unplayed")
 
         songsViewModel().uiState.test {
-            assertThat(expectMostRecentItem().songs.map { it.id })
-                .containsExactly("hit", "classic", "played", "unplayed").inOrder()
+            val state = expectMostRecentItem()
+            assertThat(state.songs.map { it.id }).containsExactly("hit", "classic", "played", "unplayed").inOrder()
+            assertThat(state.startsWithTopSongs).isTrue()
         }
     }
 
@@ -183,7 +184,9 @@ class ArtistListViewModelsTest {
         artists.topSongsDelay = 1.minutes
         songsViewModel().uiState.test {
             assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Loading)
-            assertThat(awaitItem().songs.map { it.id }).containsExactly("played", "hit").inOrder()
+            val byPlays = awaitItem()
+            assertThat(byPlays.songs.map { it.id }).containsExactly("played", "hit").inOrder()
+            assertThat(byPlays.startsWithTopSongs).isFalse()
         }
     }
 

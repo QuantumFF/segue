@@ -146,7 +146,7 @@ internal const val STATUS_BAR_SCRIM_TAG = "statusBarScrim"
 private const val STATUS_BAR_SCRIM_ALPHA = 0.92f
 
 /**
- * The settings action on Home, Library and Playlists: opens Settings. It is announced as
+ * The settings action on Home and Library: opens Settings. It is announced as
  * "Settings"; [serverName], when known, shows in a plain tooltip on long-press or hover.
  */
 @OptIn(ExperimentalMaterial3Api::class)

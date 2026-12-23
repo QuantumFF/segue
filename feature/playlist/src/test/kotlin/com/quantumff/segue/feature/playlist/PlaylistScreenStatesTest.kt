@@ -1,10 +1,12 @@
 package com.quantumff.segue.feature.playlist
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,11 +14,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.designsystem.component.DownloadBadgeState
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.DownloadState
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.SongAvailability
+import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableMap
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -135,10 +142,30 @@ class PlaylistScreenStatesTest {
         )
 
         compose.onNode(hasScrollToKeyAction()).performScrollToKey("offline")
-        compose.onNodeWithText("Offline mode · showing downloads").performClick()
+        compose.onNodeWithText("Offline mode · downloads only").performClick()
 
         assertThat(settingsOpened).isEqualTo(1)
         assertThat(retries).isEqualTo(0)
+    }
+
+    @Test
+    fun `a wholly downloaded playlist has its check in the hero alone`() {
+        val downloaded = SongAvailability(
+            downloads = entries.associate { (song) ->
+                song.id to SongDownload(song.id, DownloadState.Completed, progress = 1f)
+            }.toImmutableMap(),
+        )
+        val state = PlaylistUiState(
+            playlist = playlist,
+            entries = entries,
+            loadState = LoadState.Loaded,
+            download = DownloadStatus.Downloaded,
+            availability = downloaded,
+        )
+        show(state)
+
+        compose.onAllNodesWithContentDescription("Downloaded").assertCountEquals(1)
+        assertThat(state.copy(download = null).trackRow(entries[0]).download).isEqualTo(DownloadBadgeState.Done)
     }
 
     private fun show(state: PlaylistUiState) {

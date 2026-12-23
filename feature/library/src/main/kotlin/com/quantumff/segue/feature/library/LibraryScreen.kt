@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,11 +54,13 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -182,11 +185,17 @@ internal sealed interface LibraryEvent {
 
     data object ShuffleAll : LibraryEvent
 
+    /** Plays the Songs tab's list as it shows, from the top. */
+    data object PlaySongs : LibraryEvent
+
     data class PlayAlbums(val order: AlbumOrder, val placement: QueuePlacement) : LibraryEvent
 
     data object OpenAccount : LibraryEvent
 
     data object OpenDownloads : LibraryEvent
+
+    /** The offline chip was tapped in Offline mode, which only its setting turns off. */
+    data object OpenOfflineModeSetting : LibraryEvent
 
     data class OpenAlbum(val id: String) : LibraryEvent
 
@@ -256,6 +265,7 @@ fun LibraryScreen(
     requestedTab: LibraryTab? = null,
     onRequestedTabShow: () -> Unit = {},
     reselections: Flow<Unit> = emptyFlow(),
+    onOfflineModeSettingClick: () -> Unit = onAccountClick,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -290,9 +300,11 @@ fun LibraryScreen(
                 is LibraryEvent.ClearFilters -> viewModel.clearFilters(event.tab)
                 LibraryEvent.Refresh -> viewModel.refresh()
                 LibraryEvent.ShuffleAll -> viewModel.shuffleAll()
+                LibraryEvent.PlaySongs -> viewModel.playSongs()
                 is LibraryEvent.PlayAlbums -> viewModel.playAlbums(event.order, event.placement)
                 LibraryEvent.OpenAccount -> onAccountClick()
                 LibraryEvent.OpenDownloads -> onDownloadsClick()
+                LibraryEvent.OpenOfflineModeSetting -> onOfflineModeSettingClick()
                 is LibraryEvent.OpenAlbum -> onAlbumClick(event.id)
                 is LibraryEvent.OpenArtist -> onArtistClick(event.id)
                 is LibraryEvent.OpenGenre -> onGenreClick(event.name)
@@ -360,27 +372,45 @@ internal fun LibraryContent(
     // A tab opens with its header, and one with nothing to scroll never lacks it.
     LaunchedEffect(header, state.tab, state.screenState(state.tab)) { header.show() }
     TabReselectEffect(reselections) { header.show() }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    // A low window has no room for a title that the navigation says already.
+    val showsTitle = !isLowWindow()
+    val title = stringResource(R.string.feature_library_title)
+    val onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } }
+    BoxWithConstraints(
+        // Screen readers still hear where they are without the title.
+        modifier.fillMaxSize().then(if (showsTitle) Modifier else Modifier.semantics { paneTitle = title }),
+    ) {
         val margin = screenMargin(maxWidth)
         val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
         LibraryHeaderLayout(
             header = header,
             modifier = Modifier.fillMaxSize(),
             title = {
-                LibraryTopBar(
-                    modifier = sidePadding,
-                    state = state,
-                    onEvent = onEvent,
-                    onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } },
+                // Sorting lives on each tab's sort chip, not here (DESIGN.md §4.2).
+                if (showsTitle) {
+                    TopLevelTopBar(title = title, modifier = sidePadding) {
+                        LibraryActions(state, onEvent, onCreatePlaylistClick)
+                    }
+                }
+            },
+            tabs = {
+                LibraryTabRow(
+                    pager = libraryPager.pager,
+                    margin = margin,
+                    onSelect = libraryPager::show,
+                    actions = if (showsTitle) null else ({ LibraryActions(state, onEvent, onCreatePlaylistClick) }),
                 )
             },
-            tabs = { LibraryTabRow(libraryPager.pager, margin, onSelect = libraryPager::show) },
             below = {
-                // Says why the lists are shorter offline (DESIGN.md §5.8).
-                OfflineStatusChip(
-                    status = state.offlineStatus,
-                    modifier = Modifier.padding(start = margin, top = SegueSpacing.sm, end = margin),
-                )
+                // Says why the lists are shorter offline (DESIGN.md §5.8), where no Downloaded filter does.
+                if (state.chipFilters(state.tab) == null) {
+                    OfflineStatusChip(
+                        status = state.offlineStatus,
+                        onRetry = { onEvent(LibraryEvent.Refresh) },
+                        onOpenOfflineModeSetting = { onEvent(LibraryEvent.OpenOfflineModeSetting) },
+                        modifier = Modifier.padding(start = margin, end = margin),
+                    )
+                }
                 // Offline, a sync that waits for the network has nothing to add to the offline chip.
                 if (!(state.offlineStatus.isShowingDownloads && state.syncProgress == SyncProgress.Pending)) {
                     SyncStatusBar(
@@ -446,55 +476,89 @@ internal fun LibraryContent(
     }
 }
 
-/** [onCreatePlaylistClick] is null when no Playlists tab body can create a playlist. */
+/**
+ * Whether the window is under 700 tall, as a small phone or any phone in landscape: the title row then
+ * goes, and its buttons sit at the end of the tab row (DESIGN.md §4.2). The same height as the compact
+ * hero's smaller art (§5.4).
+ */
 @Composable
-private fun LibraryTopBar(
+private fun isLowWindow(): Boolean =
+    with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < LOW_WINDOW_HEIGHT
+
+private val LOW_WINDOW_HEIGHT = 700.dp
+
+/**
+ * The buttons of the tab on show, for the title bar, or for the tab row where there is none.
+ * [onCreatePlaylistClick] is null when no Playlists tab body can create a playlist.
+ */
+@Composable
+private fun LibraryActions(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
     onCreatePlaylistClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
 ) {
-    // Sorting lives on each tab's sort chip, not here (DESIGN.md §4.2).
-    TopLevelTopBar(title = stringResource(R.string.feature_library_title), modifier = modifier) {
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        if (state.tab == LibraryTab.Playlists && onCreatePlaylistClick != null) {
-            SegueIconButton(
-                icon = SegueIcons.Plus,
-                contentDescription = stringResource(R.string.feature_library_create_playlist),
-                onClick = onCreatePlaylistClick,
-                tint = muted,
-            )
-        }
-        state.viewMode(state.tab)?.let { viewMode ->
-            SegueIconButton(
-                icon = if (viewMode == LibraryViewMode.Grid) SegueIcons.ListView else SegueIcons.GridView,
-                contentDescription = stringResource(R.string.feature_library_view_mode),
-                onClick = { onEvent(LibraryEvent.ToggleViewMode(state.tab)) },
-                tint = muted,
-            )
-        }
-        AccountAction(serverName = state.serverName, onClick = { onEvent(LibraryEvent.OpenAccount) })
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    if (state.tab == LibraryTab.Playlists && onCreatePlaylistClick != null) {
+        SegueIconButton(
+            icon = SegueIcons.Plus,
+            contentDescription = stringResource(R.string.feature_library_create_playlist),
+            onClick = onCreatePlaylistClick,
+            tint = muted,
+        )
     }
+    state.viewMode(state.tab)?.let { viewMode ->
+        SegueIconButton(
+            icon = if (viewMode == LibraryViewMode.Grid) SegueIcons.ListView else SegueIcons.GridView,
+            contentDescription = stringResource(R.string.feature_library_view_mode),
+            onClick = { onEvent(LibraryEvent.ToggleViewMode(state.tab)) },
+            tint = muted,
+        )
+    }
+    AccountAction(serverName = state.serverName, onClick = { onEvent(LibraryEvent.OpenAccount) })
 }
 
 /**
  * The Library's tabs, driven by [pager]: the indicator follows the finger, and the row scrolls to
  * keep the tab under it in view. A tap goes to [onSelect], which moves the pager. The tabs spread out to the
  * screen margins, closer together on a phone so that all of them fit; where they can't, as with large
- * text, the row fades out at its end while there is more to scroll to.
+ * text, the row fades out at its end while there is more to scroll to. [actions], if any, stay in place at
+ * the end, and the tabs scroll before them.
  */
 @Composable
-private fun LibraryTabRow(pager: PagerState, margin: Dp, onSelect: (LibraryTab) -> Unit) {
-    val current = pager.currentPage
-    val scroll = rememberScrollState()
-    val labels = LibraryTab.entries.map { stringResource(it.label) }
-    BoxWithConstraints {
-        val padding = tabPadding(labels, maxWidth - margin * 2)
+private fun LibraryTabRow(
+    pager: PagerState,
+    margin: Dp,
+    onSelect: (LibraryTab) -> Unit,
+    actions: (@Composable () -> Unit)? = null,
+) {
+    Box {
         // Behind the row rather than in it, so the fade leaves the line whole.
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ScrollingTabs(pager, margin, onSelect, Modifier.weight(1f))
+            if (actions != null) {
+                // The last button's icon, not its target, sits on the margin.
+                Row(Modifier.padding(end = margin - ICON_BUTTON_INSET)) { actions() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollingTabs(
+    pager: PagerState,
+    margin: Dp,
+    onSelect: (LibraryTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val current = pager.currentPage
+    val scroll = rememberScrollState()
+    val labels = LibraryTab.entries.map { stringResource(it.label) }
+    BoxWithConstraints(modifier) {
+        val padding = tabPadding(labels, maxWidth - margin * 2)
         PrimaryScrollableTabRow(
             selectedTabIndex = current,
             scrollState = scroll,

@@ -284,7 +284,7 @@ private fun SegueNavigationRailPreview() {
 private fun SegueSidebarPreview() {
     SeguePreview {
         SegueSidebar(
-            currentTab = TopLevelDestination.Playlists,
+            currentTab = TopLevelDestination.Library,
             onTabClick = {},
             playlists = persistentListOf(SidebarPlaylist("1", "Road trip", coverArtId = null, songCount = 24)),
         )

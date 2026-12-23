@@ -37,6 +37,9 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.designsystem.theme.clampHsl
+import com.quantumff.segue.core.model.DownloadStatus
+import com.quantumff.segue.core.model.Song
+import com.quantumff.segue.core.model.SongAvailability
 
 /**
  * The dot badge at a ⋮'s top end while something in its menu is set, such as the sleep timer or
@@ -58,6 +61,13 @@ sealed interface DownloadBadgeState {
 
     data object Done : DownloadBadgeState
 }
+
+/**
+ * Whether a page's hero, whose [pin] shows a check, already says that every one of its [songs] is downloaded. Its
+ * rows then leave their own checks out ([withoutDoneCheck]): the same mark on each says nothing more.
+ */
+fun SongAvailability.isSaidByHero(pin: DownloadStatus?, songs: List<Song>): Boolean =
+    pin == DownloadStatus.Downloaded && songs.all { downloads[it.id]?.status == DownloadStatus.Downloaded }
 
 /** 16dp download badge: outline arrow (queued), ring progress, or a filled check in `success`. */
 @Composable
@@ -177,7 +187,7 @@ private fun BadgesPreview() {
 }
 
 /**
- * The heart on a favorite's art (DESIGN.md §5.1): a 14 filled heart on a 24 dark disc, or a 10 one on 16 when
+ * The heart on a favorite's art (DESIGN.md §5.1): a 14 filled heart on a 24 dark disc, or a 9 one on 14 when
  * [small], for a row's art. The heart is `primary`, lightened to stand out on the disc whatever the theme:
  * accents are made for the theme's own surfaces, and the disc over art is the same in all of them.
  */
@@ -185,7 +195,7 @@ private fun BadgesPreview() {
 internal fun FavoriteBadge(modifier: Modifier = Modifier, small: Boolean = false) {
     Box(
         modifier = modifier
-            .size(if (small) SegueSizes.badge else SegueSizes.icon)
+            .size(if (small) SMALL_DISC else SegueSizes.icon)
             .background(SegueTheme.colors.artShade.copy(alpha = HEART_DISC_ALPHA), SegueShapes.full),
         contentAlignment = Alignment.Center,
     ) {
@@ -201,4 +211,5 @@ internal fun FavoriteBadge(modifier: Modifier = Modifier, small: Boolean = false
 /** Denser than the selection ring's disc: a solid heart has no outline of its own to hold it off pale art. */
 private const val HEART_DISC_ALPHA = 0.7f
 private val HEART_LIGHTNESS = 0.72f..1f
-private val SMALL_HEART = 10.dp
+private val SMALL_DISC = 14.dp
+private val SMALL_HEART = 9.dp

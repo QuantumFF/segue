@@ -16,6 +16,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.quantumff.segue.core.designsystem.preview.PreviewData
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.designsystem.util.formatDuration
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +44,7 @@ class LargeTextRowsTest {
     private fun assertBothLinesFit() {
         val row = compose.onNodeWithTag(ROW).getBoundsInRoot()
         val first = compose.onNodeWithText(TITLE, useUnmergedTree = true).getBoundsInRoot()
-        val second = compose.onNodeWithText(SECOND, useUnmergedTree = true).getBoundsInRoot()
+        val second = compose.onNodeWithText(SECOND, substring = true, useUnmergedTree = true).getBoundsInRoot()
         assertWithMessage("the title starts inside the row").that(first.top.value).isAtLeast(row.top.value)
         assertWithMessage("the second line is under it").that(second.top.value).isAtLeast(first.bottom.value - 1f)
         assertWithMessage("the second line ends inside the row").that(second.bottom.value).isAtMost(row.bottom.value)
@@ -68,6 +69,19 @@ class LargeTextRowsTest {
         show(fontScale = 2f) { TrackRow(state = track, onClick = {}, onMoreClick = {}) }
 
         assertBothLinesFit()
+    }
+
+    @Test
+    fun `with large text a numbered row keeps its duration under the title`() {
+        val numbered = track.copy(artist = "", isFavorite = true)
+        show(fontScale = 2f) {
+            TrackRow(numbered, onClick = {}, leading = TrackRowLeading.Number, onMoreClick = {})
+        }
+
+        val title = compose.onNodeWithText(TITLE, useUnmergedTree = true).getBoundsInRoot()
+        val duration = compose.onNodeWithText(formatDuration(track.durationSeconds), useUnmergedTree = true)
+            .getBoundsInRoot()
+        assertWithMessage("the duration is under the title").that(duration.top.value).isAtLeast(title.bottom.value - 1f)
     }
 
     @Test

@@ -224,36 +224,7 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
                     style = MaterialTheme.typography.labelSmall,
                     color = onArtMuted,
                 )
-                FeaturedTitle(
-                    name = album.name,
-                    large = style.titleStyle(),
-                    small = if (style == FeaturedStyle.Roomy) {
-                        MaterialTheme.typography.titleLarge
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    },
-                    maxLines = if (short) 1 else 2,
-                )
-                val besideButton = Modifier.padding(end = if (besidePlay) PLAY_BUTTON_ROOM else SegueSpacing.none)
-                album.artist?.let {
-                    Text(
-                        modifier = besideButton,
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = onArtMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                FeaturedFacts(
-                    facts = listOfNotNull(
-                        album.year?.toString(),
-                        pluralStringResource(R.plurals.feature_home_track_count, album.songCount, album.songCount),
-                        album.genre.takeIf { style == FeaturedStyle.Roomy },
-                    ),
-                    stacks = style != FeaturedStyle.Roomy,
-                    modifier = besideButton,
-                )
+                FeaturedLines(album, style)
             }
         }
         val playLabel = stringResource(R.string.feature_home_play_album, album.name)
@@ -274,6 +245,76 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
     }
 }
 
+/**
+ * The album's name, artist and facts. Where the play button is beside them, only the lines as low as it end
+ * before it. An artist that would be cut there moves up past it, with the name a size smaller, if that takes
+ * the name to one line.
+ */
+@Composable
+private fun FeaturedLines(album: Album, style: FeaturedStyle) {
+    val type = MaterialTheme.typography
+    val large = style.titleStyle()
+    val small = if (style == FeaturedStyle.Roomy) type.titleLarge else type.titleMedium
+    val besidePlay = style.playsBesideText()
+    val buttonTop = cardHeight(style) - SegueSpacing.lg * 2 - SegueSizes.touchTarget
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        fun fits(text: String, textStyle: TextStyle, room: Int) =
+            measurer.measure(text, textStyle, softWrap = false).size.width <= room
+        val title = remember(album, width, style, large, small, density, measurer) {
+            val besideButton = width - with(density) { PLAY_BUTTON_ROOM.roundToPx() }
+            val artistIsCut = besidePlay && !fits(album.name, large, width) &&
+                album.artist?.let { fits(it, type.bodyMedium, besideButton) } == false
+            when {
+                // Hyphens for a word too long for the smaller size too.
+                !album.name.split(' ').all { fits(it, large, width) } -> small
+
+                artistIsCut && fits(album.name, small, width) -> small
+
+                else -> large
+            }
+        }
+        val gap = SegueSpacing.xxs
+        val lines = if (style == FeaturedStyle.Strip || fits(album.name, title, width)) 1 else 2
+        val artistBottom = with(density) {
+            type.labelSmall.lineHeight.toDp() + title.lineHeight.toDp() * lines + type.bodyMedium.lineHeight.toDp()
+        } + gap * 2
+        val factsBottom = artistBottom + gap + with(density) { type.bodySmall.lineHeight.toDp() }
+        val besideButton = Modifier.padding(end = PLAY_BUTTON_ROOM)
+        val facts = listOfNotNull(
+            album.year?.toString(),
+            pluralStringResource(R.plurals.feature_home_track_count, album.songCount, album.songCount),
+            album.genre.takeIf { style == FeaturedStyle.Roomy },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            Text(
+                text = album.name,
+                style = title.copy(hyphens = Hyphens.Auto),
+                color = SegueTheme.colors.onArt,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            album.artist?.let {
+                Text(
+                    modifier = if (besidePlay && artistBottom > buttonTop) besideButton else Modifier,
+                    text = it,
+                    style = type.bodyMedium,
+                    color = SegueTheme.colors.onArtMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FeaturedFacts(
+                facts = facts,
+                stacks = style != FeaturedStyle.Roomy,
+                modifier = if (besidePlay && factsBottom > buttonTop) besideButton else Modifier,
+            )
+        }
+    }
+}
+
 /** [facts] on one line, or with [stacks] a line each where they don't fit on one, so no fact is split. */
 @Composable
 private fun FeaturedFacts(facts: List<String>, stacks: Boolean, modifier: Modifier = Modifier) {
@@ -290,27 +331,6 @@ private fun FeaturedFacts(facts: List<String>, stacks: Boolean, modifier: Modifi
             style = style,
             color = SegueTheme.colors.onArtMuted,
             maxLines = if (stacks) Int.MAX_VALUE else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** The album's name on up to [maxLines] lines, [small] when a word of it is wider than the line at [large]. */
-@Composable
-private fun FeaturedTitle(name: String, large: TextStyle, small: TextStyle, maxLines: Int) {
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints {
-        val width = constraints.maxWidth
-        val style = remember(name, width, large, small, measurer) {
-            val fits = name.split(' ').all { measurer.measure(it, large, softWrap = false).size.width <= width }
-            if (fits) large else small
-        }
-        Text(
-            text = name,
-            // Hyphens for a word too long for the smaller size too.
-            style = style.copy(hyphens = Hyphens.Auto),
-            color = SegueTheme.colors.onArt,
-            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }

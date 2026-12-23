@@ -99,6 +99,8 @@ class AlbumSelectionTest {
         show()
 
         compose.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToNode(hasText("More by Radiohead"))
+        // The header opens them, so the row, which has them all, ends without a tile that says it again.
+        compose.onNodeWithText("See all").assertDoesNotExist()
         compose.onNode(hasText("More by Radiohead") and hasClickAction()).performClick()
 
         assertThat(artistAlbums).containsExactly("ar-1")

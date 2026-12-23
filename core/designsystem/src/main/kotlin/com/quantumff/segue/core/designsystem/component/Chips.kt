@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.quantumff.segue.core.designsystem.R
@@ -59,10 +60,6 @@ fun ChipLabel(label: String, modifier: Modifier = Modifier, color: Color = Color
  * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is
  * `surfaceContainerHigh` with an `outlineVariant` border; selected is filled with `primary` (Feishin) with a leading check, or
  * a leading ✕ when [excluded] (it hides what it names).
- *
- * [lockedOffline] holds the chip on while Offline (the Downloaded chip, as only downloaded music
- * plays): it is `surfaceContainerHighest` with a muted leading lock, TalkBack hears "On while offline", and taps do
- * nothing. It stays enabled, so TalkBack doesn't add "disabled".
  */
 @Composable
 fun SegueFilterChip(
@@ -71,57 +68,34 @@ fun SegueFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     excluded: Boolean = false,
-    lockedOffline: Boolean = false,
 ) {
-    val shownSelected = selected || lockedOffline
-    val state = when {
-        lockedOffline -> stringResource(R.string.ds_filter_locked_offline)
-        selected && excluded -> stringResource(R.string.ds_filter_excluded)
-        else -> null
-    }
-    val leadingIcon = when {
-        lockedOffline -> SegueIcons.Lock
-        !selected -> null
-        excluded -> SegueIcons.Close
-        else -> SegueIcons.Check
-    }
+    val state = if (selected && excluded) stringResource(R.string.ds_filter_excluded) else null
     FilterChip(
-        selected = shownSelected,
-        onClick = if (lockedOffline) ({}) else onClick,
+        selected = selected,
+        onClick = onClick,
         label = { ChipLabel(label) },
-        leadingIcon = leadingIcon?.let { icon ->
+        leadingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = icon,
+                    imageVector = if (excluded) SegueIcons.Close else SegueIcons.Check,
                     contentDescription = null,
                     modifier = Modifier.size(FilterChipDefaults.IconSize),
                 )
             }
+        } else {
+            null
         },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = if (lockedOffline) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-            selectedLabelColor = if (lockedOffline) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onPrimary
-            },
-            // Locked still reads as on; its muted lock says why it doesn't respond.
-            selectedLeadingIconColor = if (lockedOffline) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onPrimary
-            },
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
-            selected = shownSelected,
+            selected = selected,
             borderColor = MaterialTheme.colorScheme.outlineVariant,
             selectedBorderColor = Color.Transparent,
             borderWidth = SegueSizes.hairline,
@@ -257,7 +231,7 @@ fun StatusChip(
 
 /**
  * The offline status chip under a screen's top bar or tab row (DESIGN.md §5.8), with copy for each
- * [status]: "Offline · showing downloads", "Offline mode · showing downloads" or "Offline · showing
+ * [status]: "Offline · downloads only", "Offline mode · downloads only" or "Offline · showing
  * cached library". Nothing shows while [OfflineStatus.Online].
  *
  * A tap calls [onOpenOfflineModeSetting] in Offline mode, which only the user can turn off (Settings
@@ -277,13 +251,56 @@ fun OfflineStatusChip(
         OfflineStatus.ShowingDownloads -> R.string.ds_offline_downloads
         OfflineStatus.ShowingDownloadsInOfflineMode -> R.string.ds_offline_mode_downloads
     }
-    val onClick = if (status.opensOfflineModeSetting) onOpenOfflineModeSetting else onRetry
-    val onClickLabel = if (status.opensOfflineModeSetting) R.string.ds_open_settings else R.string.ds_retry
-    StatusChip(
+    OfflineChip(status, stringResource(label), onRetry, onOpenOfflineModeSetting, modifier)
+}
+
+/**
+ * [OfflineStatusChip] and the Downloaded filter in one, first in a filter row (DESIGN.md §5.8): "Offline ·
+ * downloads only", or "Offline mode · downloads only". Offline holds that filter on, as only downloaded
+ * music plays, so TalkBack hears a selected chip that is "On while offline". A tap does what the status
+ * chip's does. Nothing shows unless [OfflineStatus.isShowingDownloads].
+ */
+@Composable
+fun OfflineFilterChip(
+    status: OfflineStatus,
+    onRetry: () -> Unit,
+    onOpenOfflineModeSetting: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!status.isShowingDownloads) return
+    val label = if (status == OfflineStatus.ShowingDownloadsInOfflineMode) {
+        R.string.ds_offline_mode_downloads
+    } else {
+        R.string.ds_offline_downloads
+    }
+    val state = stringResource(R.string.ds_filter_locked_offline)
+    OfflineChip(
+        status = status,
         label = stringResource(label),
+        onRetry = onRetry,
+        onOpenOfflineModeSetting = onOpenOfflineModeSetting,
+        modifier = modifier.semantics {
+            selected = true
+            stateDescription = state
+        },
+    )
+}
+
+/** A chip whose tap leaves [status] behind: the Offline mode setting where that is why, else a retry. */
+@Composable
+private fun OfflineChip(
+    status: OfflineStatus,
+    label: String,
+    onRetry: (() -> Unit)?,
+    onOpenOfflineModeSetting: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val opensSetting = status.opensOfflineModeSetting
+    StatusChip(
+        label = label,
         modifier = modifier,
-        onClickLabel = stringResource(onClickLabel),
-        onClick = onClick,
+        onClickLabel = stringResource(if (opensSetting) R.string.ds_open_settings else R.string.ds_retry),
+        onClick = if (opensSetting) onOpenOfflineModeSetting else onRetry,
     )
 }
 
@@ -296,7 +313,6 @@ private fun ChipsPreview() {
                 SegueSortChip(label = "Recently added", onClick = {})
                 SegueFilterChip(label = "Favorites", selected = true, onClick = {})
                 SegueFilterChip(label = "Downloaded", selected = true, excluded = true, onClick = {})
-                SegueFilterChip(label = "Downloaded", selected = false, lockedOffline = true, onClick = {})
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm)) {
                 SegueChoiceChip(label = "All", selected = true, onClick = {})
@@ -308,6 +324,7 @@ private fun ChipsPreview() {
             }
             OfflineStatusChip(OfflineStatus.ShowingDownloads)
             OfflineStatusChip(OfflineStatus.ShowingDownloadsInOfflineMode)
+            OfflineFilterChip(OfflineStatus.ShowingDownloads, onRetry = {}, onOpenOfflineModeSetting = {})
         }
     }
 }

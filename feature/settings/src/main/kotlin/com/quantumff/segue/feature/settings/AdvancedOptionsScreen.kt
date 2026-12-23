@@ -1,5 +1,6 @@
 package com.quantumff.segue.feature.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.quantumff.segue.core.designsystem.advanced.AdvancedOptionsEditor
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
+import com.quantumff.segue.core.designsystem.component.SegueTextButton
 import com.quantumff.segue.core.designsystem.component.SubScreenTopBar
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
@@ -87,9 +90,7 @@ internal fun AdvancedOptionsScreen(
                     trustSelfSigned = editor.trustSelfSigned,
                     onTrustSelfSignedChange = onTrustSelfSignedChange,
                     enabled = !editor.checking,
-                    modifier = Modifier
-                        .settingsRowSurface()
-                        .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md),
+                    inCard = true,
                 )
             }
             Spacer(Modifier.height(SegueSpacing.lg))
@@ -106,32 +107,48 @@ internal fun AdvancedOptionsScreen(
                         )
                     }
                     if (editor.certificate != null) {
-                        TextButton(onClick = onReviewCertificateClick) {
+                        SegueTextButton(onClick = onReviewCertificateClick) {
                             Text(stringResource(R.string.feature_settings_advanced_review_certificate))
                         }
                     }
                 }
             }
-            Button(
-                onClick = onSaveClick,
-                enabled = !editor.checking,
-                shape = SegueShapes.full,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SegueSizes.touchTarget),
-            ) {
-                if (editor.checking) {
-                    CircularProgressIndicator(
-                        strokeWidth = SegueSizes.spinnerStroke,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(SegueSizes.spinner),
-                    )
-                    Spacer(Modifier.width(SegueSpacing.sm))
-                    Text(stringResource(R.string.feature_settings_advanced_checking))
-                } else {
-                    Text(stringResource(R.string.feature_settings_advanced_save))
-                }
-            }
+            SaveButton(editor, onSaveClick)
+        }
+    }
+}
+
+/** With nothing to save yet it is an outline whose label still reads, as in a playlist's edit mode. */
+@Composable
+private fun SaveButton(editor: AdvancedEditor, onClick: () -> Unit) {
+    val nothingToSave = !editor.hasChanges && !editor.checking
+    Button(
+        onClick = onClick,
+        enabled = editor.hasChanges && !editor.checking,
+        shape = SegueShapes.full,
+        colors = if (nothingToSave) {
+            ButtonDefaults.buttonColors(
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            ButtonDefaults.buttonColors()
+        },
+        border = if (nothingToSave) BorderStroke(SegueSizes.hairline, MaterialTheme.colorScheme.outline) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SegueSizes.touchTarget),
+    ) {
+        if (editor.checking) {
+            CircularProgressIndicator(
+                strokeWidth = SegueSizes.spinnerStroke,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(SegueSizes.spinner),
+            )
+            Spacer(Modifier.width(SegueSpacing.sm))
+            Text(stringResource(R.string.feature_settings_advanced_checking))
+        } else {
+            Text(stringResource(R.string.feature_settings_advanced_save))
         }
     }
 }

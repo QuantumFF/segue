@@ -215,9 +215,11 @@ fun AlbumCardSkeleton(width: Dp, modifier: Modifier = Modifier) {
             shape = SegueShapes.md,
         )
         Spacer(Modifier.height(SegueSpacing.sm))
-        SkeletonBlock(Modifier.fillMaxWidth(TITLE_FRACTION).height(SegueSpacing.md))
-        Spacer(Modifier.height(SegueSpacing.xs))
-        SkeletonBlock(Modifier.fillMaxWidth(SUBTITLE_FRACTION).height(SegueSpacing.md))
+        Column(Modifier.height(albumCardTextHeight())) {
+            SkeletonBlock(Modifier.fillMaxWidth(TITLE_FRACTION).height(SegueSpacing.md))
+            Spacer(Modifier.height(SegueSpacing.xs))
+            SkeletonBlock(Modifier.fillMaxWidth(SUBTITLE_FRACTION).height(SegueSpacing.md))
+        }
     }
 }
 

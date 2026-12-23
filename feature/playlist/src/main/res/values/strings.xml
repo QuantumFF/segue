@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feature_playlist_list_title">Playlists</string>
     <string name="feature_playlist_create">New playlist</string>
     <string name="feature_playlist_empty_title">No playlists yet</string>
     <string name="feature_playlist_empty_message">Create one here, or add songs from any song menu</string>

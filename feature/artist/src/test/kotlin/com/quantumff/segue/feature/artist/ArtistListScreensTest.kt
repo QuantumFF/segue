@@ -1,5 +1,9 @@
 package com.quantumff.segue.feature.artist
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.OfflineStatus
@@ -19,9 +24,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The full lists' screens: their buttons, group headings, selection and states. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h914dp-xhdpi")
 class ArtistListScreensTest {
     @get:Rule
@@ -35,7 +42,7 @@ class ArtistListScreensTest {
     fun `the songs' buttons play, shuffle and queue the list`() {
         showSongs()
 
-        compose.onNodeWithText("5 songs").assertExists()
+        compose.onNodeWithText("5 songs · most played first").assertExists()
         listOf("Play", "Shuffle", "Play next", "Add to queue").forEach {
             compose.onNodeWithContentDescription(it).performClick()
         }
@@ -46,6 +53,23 @@ class ArtistListScreensTest {
             QueuePlacement.Next to false,
             QueuePlacement.End to false,
         ).inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `the count says the server's top songs come first, beside the buttons on a small phone`() {
+        showSongs(topSongs)
+
+        compose.onNodeWithText("5 songs · popular first").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `with large text the count gives up the order, which screen readers still hear`() {
+        showSongs(topSongs, fontScale = 2f)
+
+        compose.onNodeWithText("5 songs").assertExists()
+            .assert(hasContentDescription("5 songs · popular first"))
     }
 
     @Test
@@ -98,23 +122,33 @@ class ArtistListScreensTest {
         compose.onNodeWithText("Appears on").assertDoesNotExist()
     }
 
+    private val topSongs = ArtistSongsUiState(
+        artist = artist,
+        songs = PreviewArtistState.topSongs,
+        startsWithTopSongs = true,
+        isLoading = false,
+    )
+
     private fun showSongs(
         state: ArtistSongsUiState =
             ArtistSongsUiState(artist = artist, songs = PreviewArtistState.topSongs, isLoading = false),
+        fontScale: Float = 1f,
     ) = compose.setContent {
-        SegueTheme(systemDark = true) {
-            ArtistSongsScreen(
-                state = state,
-                onBackClick = {},
-                onPlayFrom = { played += it },
-                onPlay = { placement, shuffle -> plays += placement to shuffle },
-                onSongAction = { _, _ -> },
-                onSongSwipe = { _, _ -> },
-                onSelectionAction = { _, _ -> },
-                onRefresh = {},
-                onOfflineModeSettingClick = {},
-                onMessageDismiss = {},
-            )
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            SegueTheme(systemDark = true) {
+                ArtistSongsScreen(
+                    state = state,
+                    onBackClick = {},
+                    onPlayFrom = { played += it },
+                    onPlay = { placement, shuffle -> plays += placement to shuffle },
+                    onSongAction = { _, _ -> },
+                    onSongSwipe = { _, _ -> },
+                    onSelectionAction = { _, _ -> },
+                    onRefresh = {},
+                    onOfflineModeSettingClick = {},
+                    onMessageDismiss = {},
+                )
+            }
         }
     }
 

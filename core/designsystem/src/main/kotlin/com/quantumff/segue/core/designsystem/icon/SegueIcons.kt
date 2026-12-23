@@ -24,7 +24,6 @@ object SegueIcons {
     val Library by lazy { lucide("library-big", LucidePaths.LibraryBig) }
     val LibrarySelected by lazy { lucide("library-big", LucidePaths.LibraryBig, strokeWidth = SELECTED_STROKE) }
     val Playlists by lazy { lucide("list-music", LucidePaths.ListMusic) }
-    val PlaylistsSelected by lazy { lucide("list-music", LucidePaths.ListMusic, strokeWidth = SELECTED_STROKE) }
     val Search by lazy { lucide("search", LucidePaths.Search) }
     val SearchSelected by lazy { lucide("search", LucidePaths.Search, strokeWidth = SELECTED_STROKE) }
     val Account by lazy { lucide("circle-user-round", LucidePaths.CircleUserRound) }
@@ -77,6 +76,7 @@ object SegueIcons {
     val AddToPlaylist by lazy { lucide("list-plus", LucidePaths.ListPlus) }
     val DragHandle by lazy { lucide("grip-vertical", LucidePaths.GripVertical) }
     val Remove by lazy { lucide("trash", LucidePaths.Trash) }
+    val RemoveFromList by lazy { lucide("circle-minus", LucidePaths.CircleMinus) }
     val ScrollToCurrent by lazy { lucide("locate-fixed", LucidePaths.LocateFixed) }
     val UploadQueue by lazy { lucide("cloud-upload", LucidePaths.CloudUpload) }
     val DownloadQueue by lazy { lucide("cloud-download", LucidePaths.CloudDownload) }

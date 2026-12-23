@@ -17,6 +17,7 @@ import com.quantumff.segue.core.model.AlbumFilter
 import com.quantumff.segue.core.model.Artist
 import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.LibraryTab
+import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.SyncProgress
 import kotlinx.coroutines.flow.flowOf
@@ -92,7 +93,9 @@ class LibraryTabStateTest {
 
     @Test
     fun `offline with nothing downloaded says so rather than an error`() {
-        show(emptyLibrary.copy(isOffline = true, syncProgress = SyncProgress.Failed(null)))
+        show(
+            emptyLibrary.copy(offlineStatus = OfflineStatus.ShowingDownloads, syncProgress = SyncProgress.Failed(null)),
+        )
 
         compose.onNodeWithText("You're offline").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertDoesNotExist()

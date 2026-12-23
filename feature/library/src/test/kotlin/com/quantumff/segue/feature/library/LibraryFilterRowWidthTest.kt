@@ -57,6 +57,10 @@ class LibraryFilterRowWidthTest {
         show(LibraryUiState(tab = LibraryTab.Genres, albumCount = 3, genres = persistentListOf(Genre("Rock", 60, 6))))
 
         assertThat(compose.onNodeWithText("1 genre").left()).isEqualTo(16.dp)
+        // And no more height than the text needs: the tabs' line is right above.
+        val tabs = compose.onNodeWithText("Genres").bottom()
+        val middle = (count("1 genre").top() + count("1 genre").bottom()) / 2
+        assertThat((middle - tabs).value).isWithin(1f).of(20f)
     }
 
     @Test
@@ -121,7 +125,7 @@ class LibraryFilterRowWidthTest {
 
     private fun label(tab: String) = compose.onNodeWithText(tab, useUnmergedTree = true)
 
-    private fun count() = compose.onNodeWithText("1,234 albums")
+    private fun count(text: String = "1,234 albums") = compose.onNodeWithText(text)
 
     /** How far the chips scroll, in pixels: 0 when they all fit. */
     private fun chipScrollRange(): Float = compose

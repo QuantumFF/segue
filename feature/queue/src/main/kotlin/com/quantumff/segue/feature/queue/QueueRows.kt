@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.quantumff.segue.core.designsystem.component.DragHandle
+import com.quantumff.segue.core.designsystem.component.DragHandleInset
 import com.quantumff.segue.core.designsystem.component.SwipeAction
 import com.quantumff.segue.core.designsystem.component.SwipeActionBox
 import com.quantumff.segue.core.designsystem.component.TrackRow
@@ -76,7 +78,7 @@ internal fun QueueTrackRow(
             onClick = onClick,
             onMoreClick = onMoreClick.takeUnless { isDragging },
             modifier = Modifier.padding(
-                start = HANDLE_INSET,
+                start = DragHandleInset,
                 // Without the ⋮ the row's end padding grows from xs to lg; this makes up the rest.
                 end = if (isDragging) SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg else 0.dp,
             ),
@@ -150,23 +152,6 @@ internal fun HistoryRow(history: QueueListItem.History, onClick: () -> Unit, mod
     }
 }
 
-@Composable
-private fun DragHandle(label: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(SegueSizes.touchTarget)
-            .padding(start = HANDLE_ICON_START),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Icon(
-            imageVector = SegueIcons.DragHandle,
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(SegueSizes.iconSmall),
-        )
-    }
-}
-
 /**
  * Symfonium's queue swipes (DESIGN.md §4.8): right = play next (`list-start`, `primary`), left =
  * remove (`trash`, `error`), which slides the row out. Both trigger at 40% of the width, with a
@@ -197,12 +182,6 @@ internal fun QueueSwipeBox(
 
 private const val HALF_TURN = 180f
 private const val PROGRESS_TRACK_ALPHA = 0.1f
-
-/** How far the track row starts from the edge: its own start padding makes up the rest of the handle's 48. */
-private val HANDLE_INSET = SegueSizes.touchTarget - SegueSpacing.lg
-
-/** Puts the grip's dots, 6 inside their icon, on the header's 16 margin. */
-private val HANDLE_ICON_START = 10.dp
 
 /** Where the title starts: the handle, the art and the gap after it. */
 private val PROGRESS_START = SegueSizes.touchTarget + SegueSizes.trackRowArt + SegueSpacing.md

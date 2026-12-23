@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.UserPreferences
@@ -72,6 +73,7 @@ class LibraryTabRequestTest {
         play,
         mediaActionHandler(play, downloads, stars, albums, playlists, artists),
         preferences,
+        Snackbars(),
         FakePlayerStateSource(),
     )
 

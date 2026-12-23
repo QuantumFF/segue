@@ -6,12 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -40,6 +43,7 @@ class FeaturedCarouselTest {
         name = "The Long and Winding Title of an Album That Never Ends",
         artist = "An Artist With a Rather Long Name Indeed",
     )
+    private var shown by mutableStateOf(album)
     private val texts = listOf("FEATURED", album.name, album.artist!!, "2007 · 10 songs")
 
     /** The same on a narrow phone, where the facts take a line each instead of breaking inside one. */
@@ -55,6 +59,38 @@ class FeaturedCarouselTest {
                 bounds.top < button.bottom && button.top < bounds.bottom
             assertFalse("\"$text\" at $bounds runs under the play button at $button", overlaps)
         }
+    }
+
+    @Test
+    fun aLineAboveThePlayButtonTakesTheFullWidth() {
+        shown = album.copy(name = "Kid A", artist = "An Artist With a Long Name")
+        setCarousel(fontScale = 1f)
+        val button = playButton()
+
+        val artist = textBounds("An Artist With a Long Name")
+        assertTrue("$artist stops before the button at $button", artist.right > button.left)
+        assertTrue("$artist reaches down to the button at $button", artist.bottom <= button.top)
+        assertTrue(textBounds("2007\n10 songs").right <= button.left)
+    }
+
+    @Test
+    fun aTitleDropsASizeWhereThatKeepsTheArtistClearOfThePlayButton() {
+        shown = album.copy(name = "What I Tell Myself", artist = "Forget the Whale")
+        setCarousel(fontScale = 1f)
+
+        val lines = mutableListOf<TextLayoutResult>()
+        listOf("What I Tell Myself", "Forget the Whale").forEach { text ->
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
+        }
+        lines.forEach { line ->
+            assertEquals(1, line.lineCount)
+            assertFalse(
+                "${line.layoutInput.text} is cut: ${line.size}, ${line.multiParagraph.width}",
+                line.isLineEllipsized(0),
+            )
+        }
+        assertTrue(textBounds("Forget the Whale").bottom <= playButton().top)
     }
 
     @Test
@@ -86,7 +122,6 @@ class FeaturedCarouselTest {
 
     @Test
     fun theOverlineStaysPutHoweverManyLinesTheTitleTakes() {
-        var shown by mutableStateOf(album)
         compose.setContent {
             Scaled(1f) { FeaturedCarousel(persistentListOf(shown), onAlbumClick = {}, onPlayClick = {}) }
         }
@@ -111,12 +146,15 @@ class FeaturedCarouselTest {
         assertEquals(FeaturedCards(FeaturedStyle.Strip, 2), featuredCards(780.dp, margin = 24.dp, short = true))
     }
 
+    private fun playButton(): DpRect =
+        compose.onNodeWithContentDescription("Play ${shown.name}").getUnclippedBoundsInRoot()
+
     private fun textBounds(text: String): DpRect =
         compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
 
     private fun setCarousel(fontScale: Float) {
         compose.setContent {
-            Scaled(fontScale) { FeaturedCarousel(persistentListOf(album), onAlbumClick = {}, onPlayClick = {}) }
+            Scaled(fontScale) { FeaturedCarousel(persistentListOf(shown), onAlbumClick = {}, onPlayClick = {}) }
         }
     }
 }

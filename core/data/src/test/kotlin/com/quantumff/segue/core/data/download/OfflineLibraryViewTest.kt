@@ -137,6 +137,19 @@ class OfflineLibraryViewTest {
     }
 
     @Test
+    fun `every song of the songs tab is read with its sort and filter, downloaded only while offline`() = runTest {
+        val filter = SongFilter(downloaded = false)
+
+        assertThat(view.allSongs(SongSortOrder.Year, filter)).hasSize(2)
+        assertThat(library.lastSort).isEqualTo(SongSortOrder.Year)
+        assertThat(library.lastFilter).isEqualTo(filter)
+
+        offlineMode.isOffline.value = true
+        assertThat(view.allSongs(SongSortOrder.Year, filter)).hasSize(1)
+        assertThat(library.lastFilter).isEqualTo(SongFilter(downloaded = true))
+    }
+
+    @Test
     fun `the artists tab keeps its sort and filter, limited to downloaded artists while offline`() = runTest {
         val filter = ArtistFilter(starred = false, downloaded = false)
 

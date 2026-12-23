@@ -7,6 +7,9 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
+import com.quantumff.segue.core.data.snackbar.SnackbarText
+import com.quantumff.segue.core.data.snackbar.Snackbars
+import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.AlbumFilter
 import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumPlayRequest
@@ -54,6 +57,7 @@ import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -77,6 +81,7 @@ class LibraryViewModelTest {
     private val savedState = SavedStateHandle()
     private val play = RecordingPlayIntents()
     private val preferences = FakeUserPreferencesRepository()
+    private val snackbars = Snackbars()
     private val player = FakePlayerStateSource()
     private lateinit var viewModel: LibraryViewModel
 
@@ -110,6 +115,7 @@ class LibraryViewModelTest {
         play,
         mediaActionHandler(play, downloads, stars, albums, playlists, artists),
         preferences,
+        snackbars,
         player,
     )
 
@@ -299,6 +305,9 @@ class LibraryViewModelTest {
 
             offlineMode.isOffline.value = false
             assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
+
+            offlineMode.setOfflineMode(true)
+            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
         }
     }
 
@@ -718,6 +727,55 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun playQueuesTheSongsTabAsItShowsFromTheTop() = runTest {
+        library.songsState.value = listOf(
+            TestData.song("a", starredAt = 1L),
+            TestData.song("b"),
+            TestData.song("c", starredAt = 1L),
+        )
+        viewModel.setSongSort(SongSortOrder.Year)
+        viewModel.cycleFavoritesFilter(LibraryTab.Songs)
+
+        viewModel.playSongs()
+
+        assertThat(library.lastSort).isEqualTo(SongSortOrder.Year)
+        assertThat(library.lastFilter).isEqualTo(SongFilter(starred = true))
+        val shown = listOf(TestData.song("a", starredAt = 1L), TestData.song("c", starredAt = 1L))
+        assertThat(play.intents).containsExactly(
+            RecordingPlayIntents.Play(
+                PlayTarget.Songs(shown),
+                QueuePlacement.Replace,
+                shuffle = false,
+                source = QueueSource.Library(shuffled = false),
+            ),
+        )
+    }
+
+    @Test
+    fun offlinePlayQueuesTheDownloadedSongs() = runTest {
+        offlineMode.isOffline.value = true
+        library.downloadedSongsState.value = listOf(TestData.song("s2"))
+
+        viewModel.playSongs()
+
+        assertThat(play.plays.single().target).isEqualTo(PlayTarget.Songs(listOf(TestData.song("s2"))))
+    }
+
+    @Test
+    fun aSecondTapOnPlayWhileTheSongsAreReadStartsNothingTwice() = runTest {
+        library.songsState.value = listOf(TestData.song("s1"))
+        val read = CompletableDeferred<Unit>()
+        library.allSongsGate = read
+
+        viewModel.playSongs()
+        viewModel.playSongs()
+        assertThat(play.plays).isEmpty()
+
+        read.complete(Unit)
+        assertThat(play.plays).hasSize(1)
+    }
+
+    @Test
     fun shuffleAllIsHiddenWhenTheSongsTabHasNoSongs() = runTest {
         // Before Room has counted, so it doesn't flash.
         assertThat(LibraryUiState().showsShuffleAll).isFalse()
@@ -951,6 +1009,16 @@ class LibraryViewModelTest {
     fun refreshRequestsAnIncrementalSync() = runTest {
         viewModel.refresh()
 
+        assertThat(sync.requests).containsExactly(false)
+    }
+
+    @Test
+    fun refreshWhileOfflineSaysSoAndSyncsOnceThereIsANetwork() = runTest {
+        offlineMode.isOffline.value = true
+
+        viewModel.refresh()
+
+        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.offline)
         assertThat(sync.requests).containsExactly(false)
     }
 

@@ -1,6 +1,7 @@
 package com.quantumff.segue.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,6 +66,10 @@ data class TrackRowState(
     val spokenArtist: String? = null,
 )
 
+/** This row without its done check, where the page's hero has one for all of them (DESIGN.md §4.3). */
+fun TrackRowState.withoutDoneCheck(): TrackRowState =
+    if (download == DownloadBadgeState.Done) copy(download = null) else this
+
 /** What the leading slot shows. */
 enum class TrackRowLeading {
     /** 40 art, radius `sm`. Default outside album context. */
@@ -80,6 +85,9 @@ enum class TrackRowLeading {
  *
  * With no artist, as for an album's own artist on its page, a [TrackRowLeading.Number] row is one line and
  * as low as a [dense] one.
+ *
+ * From a font scale of [LARGE_FONT_SCALE] the title takes two lines, and the heart, check and duration go
+ * under it, so only ⋮ stands beside it.
  *
  * @param durationInSubtitle the duration leads the secondary line instead of having its own column, which
  *   leaves the title more of a narrow row.
@@ -98,9 +106,11 @@ fun TrackRow(
     onLongClickLabel: String? = null,
     durationInSubtitle: Boolean = false,
 ) {
-    val titleColor = if (state.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val titleColor = if (state.isCurrent) SegueTheme.accentText else MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val isSelected = selection == SelectionState.Selected
+    val largeText = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val durationBelow = durationInSubtitle || largeText
     val duration = formatDuration(state.durationSeconds)
     val subtitle = if (leading == TrackRowLeading.Number || state.album == null) {
         state.artist
@@ -108,14 +118,26 @@ fun TrackRow(
         "${state.artist} · ${state.album}"
     }
     val secondLine = listOfNotNull(
-        duration.takeIf {
-            durationInSubtitle
-        },
+        duration.takeIf { durationBelow },
         subtitle.ifEmpty { null },
     ).joinToString(" · ")
     val oneLine = secondLine.isEmpty()
     // The selection mark fills the art, and a heart over its corner would cut into it.
     val isHeartOnArt = leading == TrackRowLeading.Art && selection == SelectionState.Off
+    // Beside large text a mark at its usual size is a speck.
+    val markModifier = if (largeText) Modifier.size(SegueSizes.iconSmall) else Modifier
+    val marks: @Composable () -> Unit = {
+        if (state.isFavorite && !isHeartOnArt) {
+            Icon(
+                imageVector = SegueIcons.HeartFilled,
+                contentDescription = stringResource(R.string.ds_is_favorite),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = markModifier.size(SegueSizes.favoriteBadgeIcon),
+            )
+        }
+        state.download?.let { DownloadBadge(it, markModifier) }
+    }
+    val hasMarks = (state.isFavorite && !isHeartOnArt) || state.download != null
     // An explicit state replaces Compose's own "Selected", so a selected playing row says both.
     val playingState = stringResource(if (isSelected) R.string.ds_selected_now_playing else R.string.ds_now_playing)
     Row(
@@ -133,8 +155,8 @@ fun TrackRow(
             .then(if (state.isCurrent) Modifier.semantics { stateDescription = playingState } else Modifier)
             .then(if (state.isAvailable) Modifier else Modifier.alpha(SegueAlpha.DISABLED))
             .padding(start = SegueSpacing.lg, end = if (onMoreClick == null) SegueSpacing.lg else SegueSpacing.xs)
-            // Only shows once large text fills the row.
-            .padding(vertical = SegueSpacing.xs),
+            // Only shows once large text fills the row; there it also sets the rows apart from their own lines.
+            .padding(vertical = if (largeText) SegueSpacing.sm else SegueSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (leading) {
@@ -192,17 +214,18 @@ fun TrackRow(
                     modifier = Modifier.spokenTitle(state),
                     style = MaterialTheme.typography.titleSmall,
                     color = titleColor,
-                    // Beside the duration and ⋮, one line of large text holds only a word or two.
-                    maxLines = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 2 else 1,
+                    // One line of large text holds only a word or two.
+                    maxLines = if (largeText) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (!oneLine) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.explicit) {
-                        ExplicitBadge()
-                        Spacer(Modifier.width(SegueSpacing.xs))
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (largeText) SegueSpacing.sm else SegueSpacing.xs),
+                ) {
+                    if (largeText) marks()
+                    if (state.explicit) ExplicitBadge()
                     Text(
                         text = secondLine,
                         style = MaterialTheme.typography.bodySmall,
@@ -213,20 +236,14 @@ fun TrackRow(
                 }
             }
         }
-        if (state.isFavorite && !isHeartOnArt) {
+        if (hasMarks && !largeText) {
             Spacer(Modifier.width(SegueSpacing.sm))
-            Icon(
-                imageVector = SegueIcons.HeartFilled,
-                contentDescription = stringResource(R.string.ds_is_favorite),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(SegueSizes.favoriteBadgeIcon),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm),
+            ) { marks() }
         }
-        state.download?.let {
-            Spacer(Modifier.width(SegueSpacing.sm))
-            DownloadBadge(it)
-        }
-        if (!durationInSubtitle) {
+        if (!durationBelow) {
             Spacer(Modifier.width(SegueSpacing.sm))
             Text(
                 text = duration,

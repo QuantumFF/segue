@@ -44,6 +44,12 @@ internal object LucidePaths {
         "m16 9-5.5 5.5L8 12",
     )
 
+    /** lucide:circle-minus */
+    val CircleMinus: List<String> = listOf(
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z",
+        "M8 12h8",
+    )
+
     /** lucide:circle-user-round */
     val CircleUserRound: List<String> = listOf(
         "M17.925 20.056a6 6 0 0 0-11.851.001",

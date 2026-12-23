@@ -87,7 +87,6 @@ import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
-import com.quantumff.segue.core.designsystem.theme.tabularNumbers
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.DiscTitle
 import com.quantumff.segue.core.model.ExplicitStatus
@@ -371,9 +370,6 @@ private fun AlbumContent(
             onSongAction = onSongAction,
             onSongSwipe = onSongSwipe,
         )
-        album.year?.takeIf { it > 0 }?.let { year ->
-            item(key = "footer", contentType = "footer") { AlbumFooter(year, margin) }
-        }
         if (state.moreByArtist.isNotEmpty()) {
             item(key = "moreBy", contentType = "carousel") {
                 val cards = remember(state.moreByArtist) {
@@ -461,7 +457,9 @@ private fun LazyListScope.trackItems(
         }
         items(items = disc.tracks, key = { trackKey(it.index, it.song) }, contentType = { TRACK_TYPE }) { entry ->
             val key = trackKey(entry.index, entry.song)
-            val row = remember(entry.song, state.availability, state.currentSong) { state.trackRow(entry.song) }
+            val row = remember(entry.song, state.availability, state.areChecksInHero, state.currentSong) {
+                state.trackRow(entry.song)
+            }
             // Swipes queue the song; while selecting, rows only pick.
             TrackSwipeBox(
                 onPlayNext = { onSongSwipe(entry.song, QueuePlacement.Next) },
@@ -594,17 +592,6 @@ private fun DiscHeader(number: Int, title: String?, margin: Dp, modifier: Modifi
             modifier = Modifier.semantics { heading() },
         )
     }
-}
-
-/** "Released 2019" (the server gives the year, not the full date). The hero has the count and length. */
-@Composable
-private fun AlbumFooter(year: Int, margin: Dp) {
-    Text(
-        text = stringResource(R.string.feature_album_released, year),
-        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = margin, vertical = SegueSpacing.lg),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
