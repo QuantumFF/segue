@@ -37,6 +37,7 @@ import com.quantumff.segue.core.designsystem.component.SegueFilterChip
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSortChip
 import com.quantumff.segue.core.designsystem.component.SheetHeader
+import com.quantumff.segue.core.designsystem.component.SongInfoContent
 import com.quantumff.segue.core.designsystem.component.TopLevelTopBar
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
@@ -47,6 +48,9 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.OfflineStatus
+import com.quantumff.segue.core.model.ReplayGain
+import com.quantumff.segue.core.model.SongDetails
+import com.quantumff.segue.core.model.SongTags
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -206,6 +210,36 @@ class ComponentScreenshotTest {
                     enabled = false,
                 )
             }
+        }
+    }
+
+    /** A song menu's Info (DESIGN.md §5.7), tall enough for both groups. */
+    @Test
+    @Config(qualifiers = "w360dp-h1000dp-xhdpi")
+    fun songInfoSheet() = capture("song_info_sheet") {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            SongInfoContent(
+                title = "Nude",
+                coverArtId = null,
+                details = SongDetails(
+                    tags = SongTags(
+                        albumArtist = "Radiohead",
+                        track = 3,
+                        discNumber = 1,
+                        year = 2007,
+                        genre = "Alternative",
+                        bpm = 125,
+                    ),
+                    format = "FLAC",
+                    bitRateKbps = 1_012,
+                    samplingRateHz = 44_100,
+                    bitDepth = 16,
+                    channelCount = 2,
+                    sizeBytes = null,
+                    replayGain = ReplayGain(trackGain = -7.12f, trackPeak = 0.98f),
+                    path = "Radiohead/In Rainbows/03 - Nude.flac",
+                ),
+            )
         }
     }
 

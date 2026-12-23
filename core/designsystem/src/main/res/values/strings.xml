@@ -91,6 +91,14 @@
     <string name="ds_pin_pause">Pause download</string>
     <string name="ds_pin_cancel">Cancel download</string>
     <string name="ds_action_info">Info</string>
+    <string name="ds_info_tags">Tags</string>
+    <string name="ds_info_album_artist">Album artist</string>
+    <string name="ds_info_track">Track</string>
+    <string name="ds_info_disc">Disc</string>
+    <string name="ds_info_year">Year</string>
+    <string name="ds_info_genre">Genre</string>
+    <string name="ds_info_bpm">BPM</string>
+    <string name="ds_info_file">File</string>
     <string name="ds_info_format">Format</string>
     <string name="ds_info_bitrate">Bit rate</string>
     <string name="ds_info_bitrate_value">%1$d kbps</string>
