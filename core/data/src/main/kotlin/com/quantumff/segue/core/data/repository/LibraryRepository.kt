@@ -31,6 +31,9 @@ import kotlinx.coroutines.withContext
 interface LibraryRepository {
     val genres: Flow<ImmutableList<Genre>>
 
+    /** The genres of downloaded music, counting only what is downloaded: what [genres] narrows to offline. */
+    val downloadedGenres: Flow<ImmutableList<Genre>>
+
     /** The Songs tab: songs in [sort] order, narrowed by [filter]. */
     fun songs(sort: SongSortOrder, filter: SongFilter = SongFilter()): Flow<PagingData<Song>>
 
@@ -61,6 +64,9 @@ internal class OfflineFirstLibraryRepository @Inject constructor(
 ) : LibraryRepository {
     override val genres: Flow<ImmutableList<Genre>> =
         clients.listForActiveServer(genreDao::observeAll, GenreEntity::asExternalModel)
+
+    override val downloadedGenres: Flow<ImmutableList<Genre>> =
+        clients.listForActiveServer(genreDao::observeDownloaded, GenreEntity::asExternalModel)
 
     override fun songs(sort: SongSortOrder, filter: SongFilter): Flow<PagingData<Song>> = clients.pagedForActiveServer(
         source = { serverId -> songDao.songSource(serverId, sort, filter) },

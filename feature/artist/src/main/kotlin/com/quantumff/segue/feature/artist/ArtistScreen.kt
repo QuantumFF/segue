@@ -124,9 +124,10 @@ fun ArtistDetailRoute(
 }
 
 /**
- * Artist detail (DESIGN.md §4.4): circular-art hero, actions, then top songs, albums, appears on,
- * similar artists and the biography. The headers of the top songs and of each group of albums open the full
- * list ([onTopSongsClick], [onAlbumsClick]). A long-press on a top song starts multi-select, whose actions are
+ * Artist detail (DESIGN.md §4.4): circular-art hero, actions, then top songs (or, without any, the library's
+ * most played under "Songs"), albums, appears on, similar artists and the biography. The headers of
+ * the songs and of each group of albums open the full list ([onTopSongsClick], [onAlbumsClick]). A long-press on a
+ * top song starts multi-select, whose actions are
  * [onSelectionAction]. The ⋮ also plays or queues the artist's albums ([onPlayAlbums]), in the order the page
  * lists them. The offline chip retries through [onRetry], or in Offline mode
  * opens the setting through [onOfflineModeSettingClick].
@@ -299,6 +300,7 @@ private fun ArtistContent(
         onPlayClick = onHeroPlay,
         isPlaying = state.heroPlayback == HeroPlayback.Playing,
         onMoreClick = { artistMenuOpen = true },
+        isSelecting = selection.isActive,
         heroActions = {
             // While a play resolves, the pills, Shuffle and Instant mix wait, and the tapped one spins.
             val idle = !state.isPreparingPlayback
@@ -365,7 +367,13 @@ private fun ArtistContent(
         if (topSongs.isNotEmpty()) {
             item(key = "topSongsHeader", contentType = "sectionHeader") {
                 SectionHeader(
-                    title = stringResource(R.string.feature_artist_top_songs),
+                    title = stringResource(
+                        if (state.areTopSongsFromLibrary) {
+                            R.string.feature_artist_songs
+                        } else {
+                            R.string.feature_artist_top_songs
+                        },
+                    ),
                     onSeeAllClick = onTopSongsClick,
                     horizontalPadding = margin,
                 )
@@ -433,10 +441,12 @@ private fun ArtistContent(
             )
         }
     }
-    state.topSongs.firstOrNull { it.id == menuSongId }?.let { song ->
+    val menuIndex = if (menuSongId == null) -1 else state.topSongs.indexOfFirst { it.id == menuSongId }
+    state.topSongs.getOrNull(menuIndex)?.let { song ->
         TopSongMenu(
             song = song,
             artistId = artist.id,
+            onPlay = { onPlayTopSong(menuIndex) },
             onAction = { onSongAction(song, it) },
             onDismissRequest = { menuSongId = null },
         )
@@ -525,7 +535,6 @@ internal fun About(biography: String, modifier: Modifier = Modifier, margin: Dp 
     }
 }
 
-private const val TOP_SONGS_PREVIEW = 5
 private const val BIOGRAPHY_LINES = 3
 
 /** A text button's own side padding, so its label lines up with the text above it. */

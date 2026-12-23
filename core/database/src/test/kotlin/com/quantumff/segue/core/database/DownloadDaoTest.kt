@@ -3,7 +3,9 @@ package com.quantumff.segue.core.database
 import androidx.paging.PagingSource
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.database.model.AlbumArtistCrossRef
+import com.quantumff.segue.core.database.model.AlbumGenreCrossRef
 import com.quantumff.segue.core.database.model.DownloadEntity
+import com.quantumff.segue.core.database.model.GenreEntity
 import com.quantumff.segue.core.database.model.PinEntity
 import com.quantumff.segue.core.database.model.PinSongRow
 import com.quantumff.segue.core.database.model.PlaylistEntity
@@ -168,6 +170,45 @@ class DownloadDaoTest {
         assertThat(dao.observeDownloadedAlbumIds("s1").first()).containsExactly("al1")
         assertThat(dao.observeDownloadedArtistIds("s1").first()).containsExactly("ar1", "ar3")
         assertThat(dao.observeDownloadedAlbumIds("s2").first()).isEmpty()
+    }
+
+    @Test
+    fun `downloaded genres count albums with a completed song, under each of their genres`() = runTest {
+        db.albumDao().upsertAll(
+            listOf(
+                album("al1").copy(genre = "Rock"),
+                album("al2").copy(genre = "rap"),
+                album("al3").copy(genre = "Rock"),
+            ),
+        )
+        db.albumDao().replaceAlbumGenres(
+            "s1",
+            listOf("al1"),
+            listOf(AlbumGenreCrossRef("s1", "al1", "Rock"), AlbumGenreCrossRef("s1", "al1", "Blues")),
+        )
+        db.songDao().upsertAll(
+            listOf(
+                song("a", albumId = "al1"),
+                song("b", albumId = "al1"),
+                song("c", albumId = "al2"),
+                song("d", albumId = "al3"),
+            ),
+        )
+        dao.insertAll(
+            listOf(
+                download("a", DownloadState.Completed),
+                download("b", DownloadState.Completed),
+                download("c", DownloadState.Completed),
+                download("d", DownloadState.Queued),
+            ),
+        )
+
+        assertThat(db.genreDao().observeDownloaded("s1").first()).containsExactly(
+            GenreEntity("s1", "Blues", songCount = 2, albumCount = 1),
+            GenreEntity("s1", "rap", songCount = 1, albumCount = 1),
+            GenreEntity("s1", "Rock", songCount = 2, albumCount = 1),
+        ).inOrder()
+        assertThat(db.genreDao().observeDownloaded("s2").first()).isEmpty()
     }
 
     private suspend fun <T : Any> PagingSource<Int, T>.loadAll(): List<T> {

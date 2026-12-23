@@ -15,6 +15,9 @@
     <string name="ds_repeat_off">Off</string>
     <string name="ds_repeat_all">All</string>
     <string name="ds_repeat_one">One</string>
+    <string name="ds_sleep_timer">Sleep timer</string>
+    <string name="ds_sleep_timer_on">On</string>
+    <string name="ds_sleep_timer_off">Off</string>
     <string name="ds_seek">Seek</string>
     <!-- The seekbar's position for screen readers: elapsed of total, e.g. "1:52 of 4:15". -->
     <string name="ds_seek_position">%1$s of %2$s</string>
@@ -72,7 +75,7 @@
     <string name="ds_album_queue_options">Queue options for these albums</string>
     <string name="ds_action_shuffle_next">Shuffle next</string>
     <string name="ds_action_shuffle_to_queue">Shuffle to queue</string>
-    <string name="ds_action_shuffle_artist_albums">Shuffle albums by artist</string>
+    <string name="ds_action_shuffle_artist_albums">Shuffle this artist\'s albums</string>
     <string name="ds_action_play_next">Play next</string>
     <string name="ds_action_add_to_queue">Add to queue</string>
     <string name="ds_action_instant_mix">Instant mix</string>

@@ -27,6 +27,7 @@ import com.quantumff.segue.core.model.SongAvailability
 import com.quantumff.segue.core.model.SourcePage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,9 +37,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ArtistSongsUiState(
     val artist: Artist? = null,
+    /** The server's top songs, then the artist's others by plays; offline the downloaded ones ([artistSongs]). */
     val songs: ImmutableList<Song> = persistentListOf(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -46,29 +49,32 @@ data class ArtistSongsUiState(
     val loadFailed: Boolean = false,
     /** Online, or why songs may be missing or dimmed: the chip under the top bar. */
     val offlineStatus: OfflineStatus = OfflineStatus.Online,
-    /** Row badges; offline, songs that are not downloaded are dimmed and do not play. */
+    /** Row badges. */
     val availability: SongAvailability = SongAvailability(),
     /** The song the player is on; its row is marked. */
     val currentSong: CurrentSong? = null,
     /** A failed menu action, for the snackbar. */
     val message: MediaActionFailure? = null,
 ) {
-    /** What the list shows (DESIGN.md §5.8). Top songs only come from the server, so Offline is an error. */
+    /**
+     * What the list shows (DESIGN.md §5.8). Offline, empty means none of the songs is downloaded: the server
+     * was not asked, so nothing failed.
+     */
     val screen: ScreenState
         get() = ScreenState.of(
             itemCount = songs.size,
             isLoading = isLoading,
-            failure = when {
-                offlineStatus.isShowingDownloads -> ScreenState.Cause.Offline
-                loadFailed -> ScreenState.Cause.Server
-                else -> null
-            },
+            failure = ScreenState.Cause.Server.takeIf { loadFailed && !offlineStatus.isShowingDownloads },
         )
 
     internal val rows: TopSongRows get() = TopSongRows(artist?.name, availability, currentSong)
 }
 
-/** All of an artist's top songs, fetched on entry: as many as the server names, up to [MAX_SONGS]. */
+/**
+ * All of an artist's songs (DESIGN.md §4.4): the server's top songs, fetched on entry, then the rest of the
+ * library's by plays. The list waits for the top songs, so it doesn't change order under a finger, but not
+ * for longer than [TOP_SONGS_WAIT]: a slow server only costs their place at the top.
+ */
 @HiltViewModel
 class ArtistSongsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -85,16 +91,21 @@ class ArtistSongsViewModel @Inject constructor(
     private val status = MutableStateFlow(Status())
 
     val uiState: StateFlow<ArtistSongsUiState> = combine(
-        artistRepository.artist(artistId),
+        combine(artistRepository.artist(artistId), artistRepository.artistSongs(artistId), ::Pair),
         offlineView.songAvailability,
         offlineView.offlineStatus,
         playerState.pagePlayback(SourcePage.Artist(artistId)),
         status,
-    ) { artist, availability, offlineStatus, player, status ->
+    ) { (artist, library), availability, offlineStatus, player, status ->
+        val ready = status.topSongs != null || availability.isOffline
         ArtistSongsUiState(
             artist = artist,
-            songs = status.songs,
-            isLoading = status.isLoading,
+            songs = if (ready) {
+                artistSongs(status.topSongs.orEmpty(), library, availability)
+            } else {
+                persistentListOf()
+            },
+            isLoading = !ready || status.isLoading,
             isRefreshing = status.isRefreshing,
             loadFailed = status.failed,
             offlineStatus = offlineStatus.withServerUnreachable(status.serverUnreachable),
@@ -105,9 +116,11 @@ class ArtistSongsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ArtistSongsUiState())
 
     init {
-        // On entry, and again on coming back online with nothing listed.
+        // On entry, and again on coming back online without them.
         viewModelScope.launch {
-            offlineView.isOffline.collect { offline -> if (!offline && status.value.songs.isEmpty()) load(false) }
+            offlineView.isOffline.collect { offline ->
+                if (!offline && status.value.topSongs.isNullOrEmpty()) load(pulled = false)
+            }
         }
     }
 
@@ -118,27 +131,30 @@ class ArtistSongsViewModel @Inject constructor(
         if (status.value.isLoading) return
         status.update { it.copy(isLoading = true, isRefreshing = pulled) }
         viewModelScope.launch {
-            val outcome = remoteOutcome { artistRepository.topSongs(artistId, MAX_SONGS) }
+            // Null when the server took too long. A pull waits for as long as it takes.
+            val outcome = if (pulled) topSongs() else withTimeoutOrNull(TOP_SONGS_WAIT) { topSongs() }
             status.update {
                 it.copy(
-                    songs = outcome.getOrNull() ?: it.songs,
+                    topSongs = outcome?.getOrNull() ?: it.topSongs ?: persistentListOf(),
                     isLoading = false,
                     isRefreshing = false,
-                    failed = outcome.isFailure,
-                    serverUnreachable = outcome.showsOfflineChip,
+                    failed = outcome == null || outcome.isFailure,
+                    serverUnreachable = outcome?.showsOfflineChip == true,
                 )
             }
         }
     }
 
+    private suspend fun topSongs() = remoteOutcome { artistRepository.topSongs(artistId) }
+
     /** Plays the song at [index] and the rest of the list after it. */
     fun playFrom(index: Int) {
-        if (index in status.value.songs.indices) play(QueuePlacement.Replace, startIndex = index)
+        if (index in uiState.value.songs.indices) play(QueuePlacement.Replace, startIndex = index)
     }
 
     /** The count line's buttons: the whole list at [placement], or with [shuffle] in a fresh shuffled order. */
     fun play(placement: QueuePlacement, shuffle: Boolean = false, startIndex: Int = 0) {
-        val target = PlayTarget.Songs(status.value.songs, startIndex)
+        val target = PlayTarget.Songs(uiState.value.songs, startIndex)
         viewModelScope.launch { playIntents.play(target, placement, shuffle, artistRepository.queueSource(artistId)) }
     }
 
@@ -153,7 +169,11 @@ class ArtistSongsViewModel @Inject constructor(
     }
 
     private fun finish(failure: MediaActionFailure?, action: MediaAction, songs: List<Song>) = status.update {
-        if (failure == null) it.copy(songs = it.songs.afterAction(action, songs)) else it.copy(message = failure)
+        if (failure == null) {
+            it.copy(topSongs = it.topSongs?.afterAction(action, songs))
+        } else {
+            it.copy(message = failure)
+        }
     }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
@@ -164,7 +184,8 @@ class ArtistSongsViewModel @Inject constructor(
     fun onMessageDismiss() = status.update { it.copy(message = null) }
 
     private data class Status(
-        val songs: ImmutableList<Song> = persistentListOf(),
+        /** Null until the first fetch is over, however it went. */
+        val topSongs: ImmutableList<Song>? = null,
         val isLoading: Boolean = false,
         val isRefreshing: Boolean = false,
         val failed: Boolean = false,
@@ -173,8 +194,7 @@ class ArtistSongsViewModel @Inject constructor(
     )
 
     companion object {
-        /** Twice what the artist's page fetches; servers rarely name more. */
-        const val MAX_SONGS = 100
+        private val TOP_SONGS_WAIT = 3.seconds
         private const val STOP_TIMEOUT_MS = 5_000L
     }
 }

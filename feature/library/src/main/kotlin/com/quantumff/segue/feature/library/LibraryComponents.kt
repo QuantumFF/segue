@@ -123,7 +123,7 @@ internal fun DropdownChip(label: String, selected: Boolean, onClick: () -> Unit,
         },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

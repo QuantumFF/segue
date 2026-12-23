@@ -94,6 +94,16 @@ class NowPlayingLayoutTest {
     }
 
     @Test
+    fun portraitArtFillsAPhonesWidthAndGrowsWithAWiderWindowsHeight() {
+        assertEquals(363.dp, portraitArt(width = 411.dp, room = 560.dp))
+        // Even where a phone is short, the art asks for its width: the layout shrinks it to fit.
+        assertEquals(312.dp, portraitArt(width = 360.dp, room = 300.dp))
+        // An unfolded foldable, upright: past the phones' largest art, as far as the height goes.
+        assertEquals(462.dp, portraitArt(width = 700.dp, room = 550.dp))
+        assertEquals(560.dp, portraitArt(width = 800.dp, room = 900.dp))
+    }
+
+    @Test
     fun aHalfOpenedHorizontalHingeIsTabletopPosture() {
         val hinge = HingeInfo(
             bounds = Rect(left = 0f, top = 800f, right = 1400f, bottom = 840f),

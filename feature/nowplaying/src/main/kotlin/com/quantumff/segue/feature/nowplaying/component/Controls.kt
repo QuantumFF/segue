@@ -48,13 +48,14 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.RepeatMode
+import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.feature.nowplaying.NowPlayingPanel
 import com.quantumff.segue.feature.nowplaying.R
 
 /**
- * Transport row (DESIGN.md §4.7): previous · play/pause (72 white circle) · next · repeat. There is
- * no shuffle button: music is shuffled when it is queued, never once it plays. An empty slot on
- * the left balances repeat, so play/pause stays centered. A [compact] row has a 56 circle, for a
+ * Transport row (DESIGN.md §4.7): sleep timer · previous · play/pause (72 white circle) · next ·
+ * repeat. There is no shuffle button: music is shuffled when it is queued, never once it plays. The
+ * sleep timer balances repeat, so play/pause stays centered. A [compact] row has a 56 circle, for a
  * window too short for the full one.
  */
 @Composable
@@ -66,6 +67,8 @@ internal fun TransportRow(
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onRepeatClick: () -> Unit,
+    sleepTimer: SleepTimer?,
+    onSleepTimerClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -76,7 +79,7 @@ internal fun TransportRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(Modifier.size(SegueSizes.touchTarget))
+            SleepTimerButton(sleepTimer, onSleepTimerClick)
             TransportButton(
                 icon = SegueIcons.SkipPrevious,
                 contentDescription = stringResource(R.string.feature_nowplaying_previous),
@@ -134,7 +137,19 @@ private fun TransportButton(icon: ImageVector, contentDescription: String, onCli
     }
 }
 
-/** Repeat: white 50% when off; white with a 4dp dot under the icon when on. Announces its mode. */
+/** Its own scope, so the minutes left, which only screen readers hear, recompose nothing else. */
+@Composable
+private fun SleepTimerButton(timer: SleepTimer?, onClick: () -> Unit) {
+    ModeButton(
+        icon = SegueIcons.Timer,
+        active = timer != null,
+        contentDescription = stringResource(R.string.feature_nowplaying_sleep_title),
+        stateDescription = sleepTimerLabel(timer),
+        onClick = onClick,
+    )
+}
+
+/** Sleep timer and repeat: white 50% when off; white with a 4dp dot under the icon when on. Announces its state. */
 @Composable
 private fun ModeButton(
     icon: ImageVector,
@@ -172,7 +187,7 @@ private fun ModeButton(
 /**
  * Bottom row of the phone layout: Lyrics · Queue · Related · ⋮, each 48 tall with a label.
  * The open panel's button is full white with a pill behind its icon; tapping it again closes the
- * panel. ⋮ shows a dot with [moreBadge]: while the sleep timer runs or the speed isn't 1×.
+ * panel. ⋮ shows a dot with [moreBadge]: while the speed isn't 1×.
  */
 @Composable
 internal fun PanelBar(

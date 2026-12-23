@@ -223,7 +223,7 @@ private fun CardText(title: String, subtitle: String?, textAlign: TextAlign, tit
 }
 
 /** The font scale from which a card's or tile's title may wrap to a second line. */
-internal const val LARGE_FONT_SCALE = 1.5f
+const val LARGE_FONT_SCALE = 1.5f
 
 @PreviewSegueThemes
 @Composable

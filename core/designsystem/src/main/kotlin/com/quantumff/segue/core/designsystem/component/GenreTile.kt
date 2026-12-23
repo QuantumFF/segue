@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
@@ -38,17 +37,10 @@ import kotlin.math.abs
 
 /**
  * Feishin's genre tile (DESIGN.md §4.2): at least 56 tall, radius `md`, `surfaceContainer`, with an 8
- * wide strip at the start in the genre's [genreColor]. [subtitle] is a muted count; [trailing] holds a
- * button, such as Shuffle albums.
+ * wide strip at the start in the genre's [genreColor]. [subtitle] is a muted count.
  */
 @Composable
-fun GenreTile(
-    name: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
+fun GenreTile(name: String, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
     val isDark = SegueTheme.isDark
     val strip = remember(name, isDark) { genreColor(name, isDark) }
     Row(
@@ -64,7 +56,7 @@ fun GenreTile(
             }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = SegueSizes.genreStrip + SegueSpacing.md)
-            .padding(end = if (trailing == null) SegueSpacing.md else SegueSpacing.none),
+            .padding(end = SegueSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = SegueSpacing.sm)) {
@@ -85,7 +77,6 @@ fun GenreTile(
                 )
             }
         }
-        trailing?.invoke()
     }
 }
 
@@ -136,9 +127,6 @@ private fun GenreTilePreview() {
                 name = "Electronic",
                 onClick = {},
                 subtitle = "9 albums",
-                trailing = {
-                    SegueIconButton(icon = SegueIcons.ShuffleAlbums, contentDescription = null, onClick = {})
-                },
             )
             GenreTile(name = "Jazz", onClick = {})
         }

@@ -45,6 +45,11 @@ class NowPlayingActions(
     /** Queues songs next or at the end: the Related panel's. */
     val onQueue: (List<Song>, QueuePlacement) -> Unit,
     val onSaveQueueAsPlaylist: (String) -> Unit,
+    val onSaveQueueToServer: () -> Unit,
+    val onLoadQueueFromServer: () -> Unit,
+    /** Lets the fetched queue ([NowPlayingUiState.queueLoadOffer]) replace this one, or drops it. */
+    val onConfirmQueueLoad: () -> Unit,
+    val onCancelQueueLoad: () -> Unit,
     val onClearQueue: () -> Unit,
 ) {
     companion object {
@@ -77,6 +82,10 @@ class NowPlayingActions(
             onInfo = {},
             onQueue = { _, _ -> },
             onSaveQueueAsPlaylist = {},
+            onSaveQueueToServer = {},
+            onLoadQueueFromServer = {},
+            onConfirmQueueLoad = {},
+            onCancelQueueLoad = {},
             onClearQueue = {},
         )
     }

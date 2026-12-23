@@ -43,7 +43,7 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFF242424),
         onSurface = Color(0xFFE1E1E1),
         onSurfaceVariant = Color(0xFF969696),
-        outline = Color(0xFF3B3B3B),
+        outline = Color(0xFF6E6E6E),
         outlineVariant = Color.White.copy(alpha = 0.10f),
         error = Color(0xFFE5484D),
         success = Color(0xFF3DCC5C),
@@ -61,7 +61,7 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFF1A1A1A),
         onSurface = Color(0xFFE1E1E1),
         onSurfaceVariant = Color(0xFF8C8C8C),
-        outline = Color(0xFF2E2E2E),
+        outline = Color(0xFF6B6B6B),
         outlineVariant = Color.White.copy(alpha = 0.08f),
         error = Color(0xFFE5484D),
         success = Color(0xFF3DCC5C),
@@ -79,7 +79,7 @@ internal object SeguePalettes {
         surfaceContainerHighest = Color(0xFFD8D8D8),
         onSurface = Color(0xFF191919),
         onSurfaceVariant = Color(0xFF505050),
-        outline = Color(0xFFBDBDBD),
+        outline = Color(0xFF858585),
         outlineVariant = Color.Black.copy(alpha = 0.14f),
         error = Color(0xFFD93025),
         success = Color(0xFF1E8E3E),
@@ -101,6 +101,9 @@ object SegueAlpha {
 
     /** The dark disc behind a small mark on art, such as a favorite's heart: the same in every theme. */
     const val ART_MARK = 0.60f
+
+    /** The unplayed part of the player bar's seek line, and the rest of its volume bar. */
+    const val SEEK_TRACK = 0.20f
 
     /** Secondary text over art. */
     const val ON_ART_MUTED = 0.70f
@@ -149,6 +152,8 @@ data class AccentColors(
 data class SegueExtendedColors(
     /** Download done, success states. */
     val success: Color,
+    /** Filled rating stars: amber, as in Feishin, so they don't read as an accent or a favorite. */
+    val rating: Color,
     /** Primary text and icons drawn over album art (Now Playing, feature carousel). */
     val onArt: Color,
     /** Secondary text over album art. */
@@ -196,6 +201,7 @@ private fun NeutralPalette.artContainers(): ArtContainerColors {
 internal val LocalSegueColors = staticCompositionLocalOf {
     SegueExtendedColors(
         success = SeguePalettes.Dark.success,
+        rating = RATING_ON_DARK,
         onArt = Color.White,
         onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
         play = Color.White,
@@ -207,8 +213,14 @@ internal val LocalSegueColors = staticCompositionLocalOf {
     )
 }
 
+private val RATING_ON_DARK = Color(0xFFFCC419)
+
+/** Darker, for 3:1 against the light theme's hero tints. */
+private val RATING_ON_LIGHT = Color(0xFFA85D00)
+
 internal fun NeutralPalette.extendedColors() = SegueExtendedColors(
     success = success,
+    rating = if (isDark) RATING_ON_DARK else RATING_ON_LIGHT,
     onArt = Color.White,
     onArtMuted = Color.White.copy(alpha = SegueAlpha.ON_ART_MUTED),
     play = if (isDark) Color.White else Color.Black,

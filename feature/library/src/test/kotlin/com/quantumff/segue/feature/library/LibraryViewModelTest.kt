@@ -752,10 +752,14 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun aGenresShuffleAlbumsNamesTheGenre() = runTest {
-        viewModel.shuffleGenreAlbums("Jazz")
+    fun playInASongsMenuDoesWhatATapOnItsRowDoes() = runTest {
+        val song = TestData.song("s1")
 
-        assertThat(play.albumPlays.single().source).isEqualTo(QueueSource.Genre("Jazz"))
+        viewModel.playSong(song)
+        viewModel.onSongAction(song, MediaAction.Play, MediaActionHost())
+
+        assertThat(play.plays).hasSize(2)
+        assertThat(play.plays[1]).isEqualTo(play.plays[0])
     }
 
     @Test

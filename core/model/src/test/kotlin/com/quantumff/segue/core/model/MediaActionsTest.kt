@@ -8,6 +8,7 @@ class MediaActionsTest {
     @Test
     fun `a song's menu ends in Info, before what takes it out of a playlist`() {
         val inOrder = arrayOf(
+            MediaAction.Play,
             MediaAction.PlayNext,
             MediaAction.AddToQueue,
             MediaAction.InstantMix,
@@ -22,6 +23,8 @@ class MediaActionsTest {
         assertThat(MediaActions.song(isStarred = false)).containsExactly(*inOrder).inOrder()
         assertThat(MediaActions.song(isStarred = false, inPlaylist = true))
             .containsExactly(*inOrder, MediaAction.RemoveFromPlaylist).inOrder()
+        assertThat(MediaActions.song(isStarred = false, isPlaying = true))
+            .containsExactly(*inOrder.drop(1).toTypedArray()).inOrder()
     }
 
     @Test
@@ -30,6 +33,8 @@ class MediaActionsTest {
             MediaAction.Play,
             MediaAction.Shuffle,
             MediaAction.ShuffleAlbums,
+            MediaAction.PlayNext,
+            MediaAction.AddToQueue,
             MediaAction.Favorite,
             MediaAction.Download,
         ).inOrder()

@@ -91,7 +91,7 @@ private fun quickItem(action: MediaAction, label: String) = ContextMenuItem(
     icon = when (action) {
         MediaAction.PlayNext -> SegueIcons.PlayNext
         MediaAction.AddToQueue -> SegueIcons.AddToQueue
-        else -> SegueIcons.Play
+        else -> SegueIcons.PlayFilled
     },
     quick = true,
 )
@@ -101,7 +101,7 @@ private fun quickItem(action: MediaAction, label: String) = ContextMenuItem(
 @Composable
 internal fun PlayAlbumsSheet(artist: Artist, onPlay: (QueuePlacement) -> Unit, onDismissRequest: () -> Unit) {
     val items = persistentListOf(
-        ContextMenuItem(QueuePlacement.Replace.name, stringResource(DesignR.string.ds_play), SegueIcons.Play),
+        ContextMenuItem(QueuePlacement.Replace.name, stringResource(DesignR.string.ds_play), SegueIcons.PlayFilled),
         ContextMenuItem(
             QueuePlacement.Next.name,
             stringResource(DesignR.string.ds_action_play_next),

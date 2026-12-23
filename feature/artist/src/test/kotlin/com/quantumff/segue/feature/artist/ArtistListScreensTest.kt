@@ -2,6 +2,9 @@ package com.quantumff.segue.feature.artist
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -57,12 +60,22 @@ class ArtistListScreensTest {
     }
 
     @Test
-    fun `offline with no songs says they come from the server`() {
+    fun `Play in a song's menu plays from it, as a tap does`() {
+        showSongs()
+
+        compose.onAllNodesWithContentDescription("More options")[2].performClick()
+        compose.onAllNodesWithText("Play").onLast().performClick()
+
+        assertThat(played).containsExactly(2)
+    }
+
+    @Test
+    fun `offline with no songs says only downloaded ones show`() {
         showSongs(
             ArtistSongsUiState(artist = artist, isLoading = false, offlineStatus = OfflineStatus.ShowingDownloads),
         )
 
-        compose.onNodeWithText("Top songs come from the server. Connect to see them.").assertExists()
+        compose.onNodeWithText("Only downloaded songs show offline.", substring = true).assertExists()
         compose.onNodeWithContentDescription("Play").assertDoesNotExist()
     }
 

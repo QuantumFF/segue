@@ -40,6 +40,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueSpacing
  * from the extra icon, is one button that opens the full list. [extraIcon] adds one more action at the end (the Explore refresh). While
  * [extraIconLoading] the icon turns into the inline spinner (DESIGN.md §5.8) in the same 48 slot, so
  * the header does not shift; [extraIconEnabled] false greys it out and ignores taps (as while Offline).
+ * [trailing] is an action in words at the end instead, such as a text button.
  */
 @Composable
 fun SectionHeader(
@@ -52,6 +53,7 @@ fun SectionHeader(
     extraIconLoading: Boolean = false,
     extraIconEnabled: Boolean = true,
     horizontalPadding: Dp = SegueSpacing.screenMarginCompact,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -125,6 +127,7 @@ fun SectionHeader(
                 )
             }
         }
+        trailing?.invoke()
     }
 }
 

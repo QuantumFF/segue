@@ -77,8 +77,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             search,
             preferences,
-            library,
-            offlineLibraryView(offline, downloads),
+            offlineLibraryView(offline, downloads, library = library),
             play,
             mediaActionHandler(play, downloads, starRating),
             player,
@@ -423,6 +422,33 @@ class SearchViewModelTest {
 
         assertThat(play.plays.single().target).isEqualTo(PlayTarget.Songs(listOf(song), 0))
         assertThat(downloads.pins.value.keys).containsExactly(PinKind.Song to "s1")
+    }
+
+    @Test
+    fun playInASongsMenuDoesWhatATapOnItsRowDoes() = runTest(mainDispatcherRule.testDispatcher) {
+        val second = TestData.song("s2")
+        search.script["rad"] = listOf(server.copy(songs = persistentListOf(song, second)))
+        val viewModel = viewModel()
+        viewModel.onQueryChange("rad")
+        advanceUntilIdle()
+
+        viewModel.onSongClick(1)
+        viewModel.onSongAction(second, MediaAction.Play, MediaActionHost())
+        advanceUntilIdle()
+
+        assertThat(play.plays.map { it.target })
+            .containsExactly(PlayTarget.Songs(listOf(song, second), 1), PlayTarget.Songs(listOf(song, second), 1))
+    }
+
+    @Test
+    fun offlineGenresAreThoseOfDownloadedMusic() = runTest(mainDispatcherRule.testDispatcher) {
+        library.genresState.value = listOf(TestData.genre("Jazz"), TestData.genre("Rock"))
+        library.downloadedGenresState.value = listOf(TestData.genre("Rock"))
+        offline.isOffline.value = true
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.genres.map { it.name }).containsExactly("Rock")
     }
 
     @Test

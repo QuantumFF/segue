@@ -75,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -115,6 +116,7 @@ import com.quantumff.segue.feature.nowplaying.lyrics.LyricsPanel
 import com.quantumff.segue.feature.nowplaying.related.RelatedActions
 import com.quantumff.segue.feature.nowplaying.related.RelatedPanel
 import com.quantumff.segue.feature.nowplaying.sheet.ClearQueueDialog
+import com.quantumff.segue.feature.nowplaying.sheet.LoadQueueDialog
 import com.quantumff.segue.feature.nowplaying.sheet.NowPlayingMenu
 import com.quantumff.segue.feature.nowplaying.sheet.NowPlayingMenuAction
 import com.quantumff.segue.feature.nowplaying.sheet.SaveQueueAsPlaylistDialog
@@ -194,6 +196,10 @@ fun NowPlayingScreen(
             onInfo = viewModel::showInfo,
             onQueue = viewModel::queue,
             onSaveQueueAsPlaylist = viewModel::saveQueueAsPlaylist,
+            onSaveQueueToServer = viewModel::saveQueueToServer,
+            onLoadQueueFromServer = viewModel::loadQueueFromServer,
+            onConfirmQueueLoad = viewModel::confirmQueueLoad,
+            onCancelQueueLoad = viewModel::cancelQueueLoad,
             onClearQueue = viewModel::clearQueue,
         )
     }
@@ -315,6 +321,7 @@ internal fun NowPlayingScreen(
                 NowPlayingMenu(
                     track = current,
                     speed = state.speed,
+                    sleepTimer = state.sleepTimer,
                     onAction = { action ->
                         when (action) {
                             NowPlayingMenuAction.SleepTimer -> sheet = NowPlayingSheet.SleepTimer
@@ -326,6 +333,10 @@ internal fun NowPlayingScreen(
                             NowPlayingMenuAction.AddToPlaylist -> actions.onAddToPlaylist(listOf(current.songId))
 
                             NowPlayingMenuAction.SaveQueueAsPlaylist -> sheet = NowPlayingSheet.SaveQueue
+
+                            NowPlayingMenuAction.SaveQueueToServer -> actions.onSaveQueueToServer()
+
+                            NowPlayingMenuAction.LoadQueueFromServer -> actions.onLoadQueueFromServer()
 
                             NowPlayingMenuAction.GoToAlbum -> current.albumId?.let(actions.onAlbumClick)
 
@@ -360,6 +371,7 @@ internal fun NowPlayingScreen(
                     song = song,
                     // The player's own heart, which is ahead of the library's while a favorite saves.
                     isStarred = current?.isStarred == true,
+                    isCurrent = true,
                     onAction = { actions.onSongAction(song, it) },
                     onDismissRequest = { sheet = null },
                 )
@@ -383,6 +395,9 @@ internal fun NowPlayingScreen(
             )
 
             null -> Unit
+        }
+        state.queueLoadOffer?.let { offer ->
+            LoadQueueDialog(offer, onConfirm = actions.onConfirmQueueLoad, onDismiss = actions.onCancelQueueLoad)
         }
     }
 }
@@ -595,15 +610,19 @@ private fun PhoneLayout(parts: NowPlayingParts, panelDrag: PanelDrag) {
     ) {
         val content = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val compact = content < COMPACT_MAX_HEIGHT
-        val art = min(maxWidth - SegueSpacing.xl * 2, SegueSizes.nowPlayingArtMax) + SegueSpacing.xl
-        val spare = content - SegueSizes.topBar - art - controlsHeight(compact)
+        // The height the art shares with the gaps.
+        val room = content - SegueSizes.topBar - controlsHeight(compact)
+        val art = portraitArt(maxWidth, room)
+        val spare = room - art - SegueSpacing.xl
         val gaps = playerGaps(spare, compact, over = parts.openPanel != null).animated()
-        PhoneColumn(parts, panelDrag, gaps, compact)
+        PhoneColumn(parts, panelDrag, gaps, compact, art)
     }
 }
 
 @Composable
-private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: PlayerGaps, compact: Boolean) {
+private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: PlayerGaps, compact: Boolean, art: Dp) {
+    // The controls stay as wide as the art, with its 24 margins.
+    val contentWidth = max(art + SegueSpacing.xl * 2, CONTENT_WIDTH)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         parts.TopBar()
         parts.ArtOrPanel(
@@ -620,12 +639,13 @@ private fun PhoneColumn(parts: NowPlayingParts, panelDrag: PanelDrag, gaps: Play
                     Modifier
                         .weight(1f)
                         .fillMaxWidth(),
+                    maxSide = max(art, SegueSizes.nowPlayingArtMax),
                 )
-                parts.Metadata(CONTENT_WIDTH)
+                parts.Metadata(contentWidth)
             }
         }
-        parts.Controls(gaps, compact, CONTENT_WIDTH)
-        parts.BottomRow(CONTENT_WIDTH)
+        parts.Controls(gaps, compact, contentWidth)
+        parts.BottomRow(contentWidth)
     }
 }
 
@@ -952,7 +972,7 @@ private fun ArtPane(parts: NowPlayingParts, modifier: Modifier = Modifier) {
 
 /** The art pager: swipe to skip, tap to play or pause, double-tap to favorite, long-press for the song's context sheet. */
 @Composable
-private fun NowPlayingParts.Art(modifier: Modifier = Modifier) {
+private fun NowPlayingParts.Art(modifier: Modifier = Modifier, maxSide: Dp = SegueSizes.nowPlayingArtMax) {
     ArtPager(
         track = track,
         previous = state.previous,
@@ -965,6 +985,7 @@ private fun NowPlayingParts.Art(modifier: Modifier = Modifier) {
         onLongClick = onSongMenu,
         onFavorite = actions.onFavorite,
         modifier = modifier,
+        maxSide = maxSide,
     )
 }
 
@@ -1032,6 +1053,8 @@ private fun NowPlayingParts.Controls(gaps: PlayerGaps, compact: Boolean, maxWidt
             onPlayPauseClick = actions.onPlayPause,
             onNextClick = actions.onNext,
             onRepeatClick = actions.onCycleRepeat,
+            sleepTimer = state.sleepTimer,
+            onSleepTimerClick = onSleepTimerClick,
             compact = compact,
             modifier = Modifier.padding(horizontal = SegueSpacing.md),
         )

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.art.ArtNoise
 import com.quantumff.segue.core.designsystem.art.BlurredArt
 import com.quantumff.segue.core.designsystem.art.CoverArt
+import com.quantumff.segue.core.designsystem.component.LARGE_FONT_SCALE
 import com.quantumff.segue.core.designsystem.component.isShortWindow
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -63,8 +64,8 @@ import kotlinx.collections.immutable.persistentListOf
 
 /** How a feature card is laid out: by the width it gets, and whether the window is short. */
 internal enum class FeaturedStyle(val art: Dp) {
-    /** A phone's card: the text beside the art, with room under it for the play button. */
-    Phone(art = 120.dp),
+    /** A phone's card: the text beside art as tall as the card, its last lines ending before the play button. */
+    Phone(art = 128.dp),
 
     /** A card with width to spare: larger art, as tall as the card, a larger title and the genre. */
     Roomy(art = 168.dp),
@@ -93,8 +94,9 @@ internal fun featuredCards(width: Dp, margin: Dp, short: Boolean): FeaturedCards
 }
 
 /**
- * Feishin feature carousel (DESIGN.md §4.1): a pager of random albums on pre-blurred art, at least
- * 200 tall, page spacing 12, the next card peeking. No auto-advance. One card fills a phone, over pager
+ * Feishin feature carousel (DESIGN.md §4.1): a pager of random albums on pre-blurred art, about
+ * 160 tall on a phone and 200 on a wide screen, page spacing 12, the next card peeking. No
+ * auto-advance. One card fills a phone, over pager
  * dots; a wide window shows two or more whole cards, and like the rows below it needs no dots.
  */
 @Composable
@@ -154,6 +156,7 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
     val onArt = SegueTheme.colors.onArt
     val onArtMuted = SegueTheme.colors.onArtMuted
     val short = style == FeaturedStyle.Strip
+    val besidePlay = style.playsBesideText()
     val artShadow = SegueTheme.colors.shadow.copy(alpha = SegueShadows.FEATURE_CAROUSEL_ART_ALPHA)
     Box(
         modifier = Modifier
@@ -180,9 +183,10 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
         ArtNoise(Modifier.matchParentSize())
         Row(
             modifier = Modifier
-                .align(Alignment.CenterStart)
+                .align(if (short) Alignment.CenterStart else Alignment.TopStart)
                 .padding(horizontal = SegueSpacing.lg, vertical = if (short) SegueSpacing.md else SegueSpacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
+            // The text starts at the art's top edge, however long the title or large the font.
+            verticalAlignment = if (short) Alignment.CenterVertically else Alignment.Top,
         ) {
             CoverArt(
                 coverArtId = album.coverArtId,
@@ -200,17 +204,17 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
             )
             Spacer(Modifier.width(SegueSpacing.lg))
             Column(
-                // Room under the text for the play button in the bottom-end corner, so the text keeps its
-                // full width yet never runs under the button.
                 Modifier
                     .weight(1f)
-                    // The large art fills the card's height: the text starts at its top edge.
-                    .align(if (style == FeaturedStyle.Roomy) Alignment.Top else Alignment.CenterVertically)
                     .then(
-                        if (short) {
-                            Modifier.padding(end = SegueSizes.touchTarget + SegueSpacing.md)
-                        } else {
-                            Modifier.padding(bottom = PLAY_BUTTON_CLEARANCE)
+                        when {
+                            short -> Modifier.padding(end = SegueSizes.touchTarget + SegueSpacing.md)
+
+                            besidePlay -> Modifier
+
+                            // Room under the text for the play button in the bottom-end corner, so the text
+                            // keeps its full width yet never runs under the button.
+                            else -> Modifier.padding(bottom = PLAY_BUTTON_ROOM)
                         },
                     ),
                 verticalArrangement = Arrangement.spacedBy(SegueSpacing.xxs),
@@ -230,8 +234,10 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
                     },
                     maxLines = if (short) 1 else 2,
                 )
+                val besideButton = Modifier.padding(end = if (besidePlay) PLAY_BUTTON_ROOM else SegueSpacing.none)
                 album.artist?.let {
                     Text(
+                        modifier = besideButton,
                         text = it,
                         style = MaterialTheme.typography.bodyMedium,
                         color = onArtMuted,
@@ -239,16 +245,14 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = listOfNotNull(
+                FeaturedFacts(
+                    facts = listOfNotNull(
                         album.year?.toString(),
                         pluralStringResource(R.plurals.feature_home_track_count, album.songCount, album.songCount),
                         album.genre.takeIf { style == FeaturedStyle.Roomy },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = onArtMuted,
-                    maxLines = if (style == FeaturedStyle.Roomy) 1 else Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis,
+                    ),
+                    stacks = style != FeaturedStyle.Roomy,
+                    modifier = besideButton,
                 )
             }
         }
@@ -260,12 +264,34 @@ private fun FeaturedCard(album: Album, style: FeaturedStyle, onClick: () -> Unit
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = onArt, contentColor = Color.Black),
             modifier = Modifier
                 .align(if (short) Alignment.CenterEnd else Alignment.BottomEnd)
-                .padding(SegueSpacing.md)
+                // Its lower edge meets the art's.
+                .padding(if (short) SegueSpacing.md else SegueSpacing.lg)
                 .size(SegueSizes.touchTarget)
                 .semantics { contentDescription = playLabel },
         ) {
             Icon(SegueIcons.PlayFilled, contentDescription = null, modifier = Modifier.size(SegueSizes.icon))
         }
+    }
+}
+
+/** [facts] on one line, or with [stacks] a line each where they don't fit on one, so no fact is split. */
+@Composable
+private fun FeaturedFacts(facts: List<String>, stacks: Boolean, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall.tabularNumbers()
+    BoxWithConstraints(modifier) {
+        val line = facts.joinToString(" · ")
+        val width = constraints.maxWidth
+        val fits = remember(line, style, width, measurer) {
+            measurer.measure(line, style, softWrap = false).size.width <= width
+        }
+        Text(
+            text = if (fits || !stacks) line else facts.joinToString("\n"),
+            style = style,
+            color = SegueTheme.colors.onArtMuted,
+            maxLines = if (stacks) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -294,6 +320,14 @@ private fun FeaturedTitle(name: String, large: TextStyle, small: TextStyle, maxL
 private fun FeaturedStyle.titleStyle(): TextStyle =
     if (this == FeaturedStyle.Roomy) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
 
+/**
+ * Whether the play button sits beside the text's last lines, which end before it. The title always ends
+ * above the button. Large text needs its full width, so there the button goes under it.
+ */
+@Composable
+private fun FeaturedStyle.playsBesideText(): Boolean =
+    this == FeaturedStyle.Phone && LocalDensity.current.fontScale < LARGE_FONT_SCALE
+
 @Composable
 private fun PagerDots(count: Int, current: () -> Int, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.feature_home_featured_page, current() + 1, count)
@@ -317,9 +351,8 @@ private fun PagerDots(count: Int, current: () -> Int, modifier: Modifier = Modif
 internal fun featuredPadding(margin: Dp) = PaddingValues(start = margin, end = margin + SegueSpacing.gutter)
 
 /**
- * [CARD_HEIGHT], or what a two-line title needs at a larger font size; for a [FeaturedStyle.Strip], what its
- * smaller art or one title line needs. Every card takes it whatever its own title needs, so
- * neighboring cards are the same height.
+ * What [style]'s art needs, or a two-line title (one in a [FeaturedStyle.Strip]) at a larger font size.
+ * Every card takes it whatever its own title needs, so neighboring cards are the same height.
  */
 @Composable
 internal fun cardHeight(style: FeaturedStyle): Dp {
@@ -329,18 +362,15 @@ internal fun cardHeight(style: FeaturedStyle): Dp {
         type.labelSmall.lineHeight.toDp() + style.titleStyle().lineHeight.toDp() * (if (short) 1 else 2) +
             type.bodyMedium.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
     } + SegueSpacing.xxs * 3
-    return if (short) {
-        maxOf(style.art, text) + SegueSpacing.md * 2
-    } else {
-        maxOf(CARD_HEIGHT, text + PLAY_BUTTON_CLEARANCE + SegueSpacing.lg * 2)
+    return when {
+        short -> maxOf(style.art, text) + SegueSpacing.md * 2
+        style.playsBesideText() -> maxOf(style.art, text) + SegueSpacing.lg * 2
+        else -> maxOf(style.art, text + PLAY_BUTTON_ROOM) + SegueSpacing.lg * 2
     }
 }
 
-/** The feature card's minimum height. It grows with the font size. */
-internal val CARD_HEIGHT = 200.dp
-
-/** The play button's inset, its size and a gap, less the text row's own padding. */
-private val PLAY_BUTTON_CLEARANCE = SegueSpacing.md + SegueSizes.touchTarget + SegueSpacing.xs - SegueSpacing.lg
+/** What the text keeps free for the play button, beside or under it: the button and a gap. */
+private val PLAY_BUTTON_ROOM = SegueSizes.touchTarget + SegueSpacing.xs
 private val ROOMY_MIN_WIDTH = 440.dp
 private val STRIP_MIN_WIDTH = 320.dp
 private val DOT_SIZE = 6.dp

@@ -350,7 +350,7 @@ class QueueSyncEngine @Inject constructor(
     }
 
     /**
-     * "Upload queue": saves [state] to the server now, after an upload in flight, whatever the
+     * "Save queue to server": saves [state] to the server now, after an upload in flight, whatever the
      * queue sync setting. The server then holds this device's queue, so an offered queue counts
      * as declined. Call from the player's thread. Throws RemoteException.
      */
@@ -360,7 +360,7 @@ class QueueSyncEngine @Inject constructor(
     }
 
     /**
-     * "Download queue": the queue saved on the server, whoever saved it and whatever the queue
+     * "Load queue from server": the queue saved on the server, whoever saved it and whatever the queue
      * sync setting; null when nothing is saved. Once adopted, report it to [markDownloaded].
      * Throws RemoteException.
      */

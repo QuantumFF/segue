@@ -26,7 +26,23 @@
     <string name="feature_nowplaying_panel_lyrics">Lyrics</string>
     <string name="feature_nowplaying_panel_queue">Queue</string>
     <string name="feature_nowplaying_menu_save_queue">Save queue as playlist</string>
+    <string name="feature_nowplaying_menu_save_queue_to_server">Save queue to server</string>
+    <string name="feature_nowplaying_menu_load_queue_from_server">Load queue from server</string>
     <string name="feature_nowplaying_menu_clear_queue">Clear queue</string>
+    <string name="feature_nowplaying_queue_saved_to_server">Saved the queue to the server</string>
+    <string name="feature_nowplaying_queue_save_to_server_failed">Could not save the queue to the server</string>
+    <plurals name="feature_nowplaying_queue_loaded">
+        <item quantity="one">Loaded %d song from the server</item>
+        <item quantity="other">Loaded %d songs from the server</item>
+    </plurals>
+    <string name="feature_nowplaying_queue_none_on_server">No queue is saved on the server</string>
+    <string name="feature_nowplaying_queue_load_failed">Could not load the queue from the server</string>
+    <string name="feature_nowplaying_load_queue_title">Replace the queue?</string>
+    <plurals name="feature_nowplaying_load_queue_message">
+        <item quantity="one">%1$d song saved by %2$s will replace the queue on this device.</item>
+        <item quantity="other">%1$d songs saved by %2$s will replace the queue on this device.</item>
+    </plurals>
+    <string name="feature_nowplaying_load_queue_confirm">Replace</string>
     <string name="feature_nowplaying_queue_saved">Saved the queue as %s</string>
     <string name="feature_nowplaying_queue_save_failed">Could not save the playlist</string>
     <string name="feature_nowplaying_save_queue_title">Save queue as playlist</string>
@@ -62,8 +78,6 @@
 
     <string name="feature_nowplaying_menu_sleep_timer">Sleep timer</string>
     <string name="feature_nowplaying_menu_speed">Speed</string>
-    <!-- The Speed row while the speed isn't 1×, "Speed · 1.5×". -->
-    <string name="feature_nowplaying_menu_speed_value">Speed · %1$s</string>
     <string name="feature_nowplaying_speed_title">Playback speed</string>
     <!-- A playback speed as a multiplier: "1.5×". The number is already formatted for the locale. -->
     <string name="feature_nowplaying_speed_value">%1$s×</string>

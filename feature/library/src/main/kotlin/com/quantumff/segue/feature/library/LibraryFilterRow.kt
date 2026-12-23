@@ -89,46 +89,35 @@ internal fun FilterRow(
         if (hasChips && maxWidth >= SegueBreakpoints.medium) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilterChips(state, onEvent, onPickerClick, margin, Modifier.weight(1f))
-                if (count !=
-                    null
-                ) {
-                    ItemCount(count, Modifier.padding(end = if (play == null) margin else SegueSpacing.sm))
-                }
-                if (play != null) Box(Modifier.padding(end = margin - ICON_BUTTON_INSET)) { play() }
+                // Nothing keeps the buttons' place while selecting: the count moves to the margin instead.
+                val showsPlay = play != null && state.selection == null
+                if (count != null) ItemCount(count, Modifier.padding(end = if (showsPlay) SegueSpacing.sm else margin))
+                if (showsPlay) Box(Modifier.padding(end = margin - ICON_BUTTON_INSET)) { play() }
             }
         } else {
             Column {
                 if (hasChips) FilterChips(state, onEvent, onPickerClick, margin, Modifier.fillMaxWidth())
-                if (count != null) CountLine(count, margin, isFirst = !hasChips, play = play)
+                if (count != null) CountLine(count, margin, play)
             }
         }
     }
 }
 
 /**
- * The [count] line above a list, ending in the list's [play] buttons when it has them. [isFirst] is the
- * line right under the tabs, which needs the room above it that chips would bring.
+ * The [count] line above a list, ending in the list's [play] buttons when it has them. As tall with or
+ * without them, so the lists of all tabs start at the same height.
  */
 @Composable
-internal fun CountLine(count: String, margin: Dp, isFirst: Boolean = false, play: (@Composable () -> Unit)? = null) {
-    if (play == null) {
-        ItemCount(
-            count = count,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = margin)
-                .padding(top = if (isFirst) SegueSpacing.md else SegueSpacing.none, bottom = SegueSpacing.xs),
-        )
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = margin, end = margin - ICON_BUTTON_INSET),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ItemCount(count, Modifier.weight(1f))
-            play()
-        }
+internal fun CountLine(count: String, margin: Dp, play: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SegueSizes.touchTarget)
+            .padding(start = margin, end = if (play == null) margin else margin - ICON_BUTTON_INSET),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ItemCount(count, Modifier.weight(1f))
+        play?.invoke()
     }
 }
 
@@ -276,6 +265,7 @@ private fun ActionChip(
         },
         shape = SegueShapes.full,
         colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
             leadingIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),

@@ -418,7 +418,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     private val browse = combine(
-        libraryRepository.genres,
+        offlineView.genres,
         albumRepository.albumYears,
         offlineView.playlists,
     ) { genres, years, playlists -> Browse(genres, years, playlists) }
@@ -654,12 +654,6 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { playIntents.playAlbums(AlbumPlayRequest(view, order, placement), source) }
     }
 
-    /** A genre's "Shuffle albums". */
-    fun shuffleGenreAlbums(genre: String) {
-        val request = AlbumPlayRequest(AlbumSource.Genre(genre), AlbumOrder.Shuffled)
-        viewModelScope.launch { playIntents.playAlbums(request, QueueSource.Genre(genre)) }
-    }
-
     /** A tap on a song row plays that song alone. */
     fun playSong(song: Song) {
         viewModelScope.launch { playIntents.play(PlayTarget.Songs(listOf(song))) }
@@ -671,8 +665,10 @@ class LibraryViewModel @Inject constructor(
     fun onArtistAction(artist: Artist, action: MediaAction, host: MediaActionHost) =
         menuAction { mediaActions.artist(artist, action, host) }
 
-    fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) =
-        menuAction { mediaActions.song(song, action, host) }
+    /** A song's menu. Its Play is a tap on the song's row. */
+    fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
+        if (action == MediaAction.Play) playSong(song) else menuAction { mediaActions.song(song, action, host) }
+    }
 
     /** A track row's swipe: Play next or Add to queue ([placement]), confirming nothing (DESIGN.md §5.2). */
     fun onSongSwipe(song: Song, placement: QueuePlacement) {

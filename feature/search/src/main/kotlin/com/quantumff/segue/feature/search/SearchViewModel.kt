@@ -8,7 +8,6 @@ import com.quantumff.segue.core.data.play.MediaActionHandler
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.play.PlayIntents
 import com.quantumff.segue.core.data.play.PlayerStateSource
-import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.SearchRepository
 import com.quantumff.segue.core.data.repository.UserPreferencesRepository
 import com.quantumff.segue.core.model.Album
@@ -124,7 +123,6 @@ data class SearchUiState(
 class SearchViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     private val preferences: UserPreferencesRepository,
-    libraryRepository: LibraryRepository,
     private val offlineView: OfflineLibraryView,
     private val playIntents: PlayIntents,
     private val mediaActions: MediaActionHandler,
@@ -166,7 +164,7 @@ class SearchViewModel @Inject constructor(
         filter,
         combine(results, starOverrides, ::applyOverrides),
         preferences.recentSearches,
-        libraryRepository.genres,
+        offlineView.genres,
         combine(message, currentSong, pinned, ::Triple),
     ) { filter, results, recents, genres, (message, currentSong, pinned) ->
         SearchUiState(
@@ -213,10 +211,11 @@ class SearchViewModel @Inject constructor(
     }
 
     /**
-     * A song's ⋮ menu ([MediaActionHandler]). Favorite shows at once, since the results are a
+     * A song's ⋮ menu ([MediaActionHandler]). Play is a tap on the song's row. Favorite shows at once, since the results are a
      * snapshot, and is undone if the server refuses it.
      */
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
+        if (action == MediaAction.Play) return onSongClick(uiState.value.songs.indexOfFirst { it.id == song.id })
         val starring = action == MediaAction.Favorite || action == MediaAction.Unfavorite
         if (starring) starOverrides.update { it + (song.id to (action == MediaAction.Favorite)) }
         viewModelScope.launch {

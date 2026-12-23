@@ -72,7 +72,10 @@ internal fun SongInfoContent(
         SheetHeader(
             ContextMenuHeader(title = title ?: info, subtitle = info.takeIf { title != null }, coverArtId = coverArtId),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = SegueSpacing.lg),
+        )
         Column(
             Modifier
                 .weight(1f, fill = false)

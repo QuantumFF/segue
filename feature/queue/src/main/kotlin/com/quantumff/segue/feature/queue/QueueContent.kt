@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -82,8 +83,9 @@ internal fun QueueViewModel.actions(host: QueueMenuHost = QueueMenuHost()) = Que
     onContinueFromDevice = ::continueFromOtherDevice,
     onDismissDevice = ::dismissOtherDevice,
     onMenuAction = { track, action ->
-        // Play next and Remove are the swipes' own paths, so Remove shows the same Undo.
+        // Play is the tap's own path, and Play next and Remove the swipes', so Remove shows the same Undo.
         when (action) {
+            QueueMenuAction.Play -> playItem(track)
             QueueMenuAction.PlayNext -> playNext(track)
             QueueMenuAction.Remove -> remove(track)
             QueueMenuAction.AddToPlaylist -> host.onAddToPlaylist(listOf(track.song.id))
@@ -96,8 +98,8 @@ internal fun QueueViewModel.actions(host: QueueMenuHost = QueueMenuHost()) = Que
 )
 
 /**
- * The queue (DESIGN.md §4.8), ready to embed in Now Playing's Queue panel: the header (jump to
- * current, upload, download), the "Continue from <device>" banner, and the reorderable list. Its
+ * The queue (DESIGN.md §4.8), ready to embed in Now Playing's Queue panel: the header (place, times,
+ * jump to current), the "Continue from <device>" banner, and the reorderable list. Its
  * snackbars, such as Undo for a removal, show in the app's host, so they outlive the panel.
  *
  * @param menuHost where a row's ⋮ menu leads outside the queue.
@@ -111,7 +113,6 @@ fun QueueContent(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val actions = remember(viewModel, menuHost) { viewModel.actions(menuHost) }
-    val headerActions = remember(viewModel) { viewModel.headerActions() }
     val endsAtMillis by viewModel.endsAtMillis.collectAsStateWithLifecycle()
     // Read only where the current row draws its progress line, so a tick redraws just that.
     val progress = viewModel.progress.collectAsStateWithLifecycle()
@@ -119,7 +120,6 @@ fun QueueContent(
         state = state,
         actions = actions,
         modifier = modifier,
-        headerActions = headerActions,
         contentPadding = contentPadding,
         endsAtMillis = endsAtMillis,
         progress = { progress.value },
@@ -137,7 +137,6 @@ fun QueueContent(
     state: QueueUiState,
     actions: QueueActions,
     modifier: Modifier = Modifier,
-    headerActions: QueueHeaderActions = QueueHeaderActions(),
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(),
     endsAtMillis: Long? = null,
@@ -148,7 +147,6 @@ fun QueueContent(
     Column(modifier.fillMaxSize()) {
         QueueHeader(
             state = state,
-            actions = headerActions,
             endsAtMillis = endsAtMillis,
             showJumpToCurrent = !currentVisible,
             onJumpToCurrent = {
@@ -239,7 +237,7 @@ private fun ReorderableQueueList(
     if (menuKey != null && menuTrack == null) SideEffect { menuKey = null }
 
     BoxWithConstraints {
-        val narrow = maxWidth < NARROW_WIDTH
+        val narrow = maxWidth < NARROW_WIDTH || LocalDensity.current.fontScale >= LARGE_FONT_SCALE
         LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
             state.remoteOffer?.let { offer ->
                 item(key = BANNER_KEY, contentType = BANNER_KEY) {
@@ -363,11 +361,11 @@ private fun RemoteQueueOffer.toBannerState(): ContinueFromDeviceState {
 
 private const val BANNER_KEY = "banner"
 
-/**
- * Narrower than this, beside the art of a phone held sideways, the rows' durations go under their titles.
- * Not with large text: there the duration takes less from the artist in its own column.
- */
+/** Narrower than this, beside the art of a phone held sideways, the rows' durations go under their titles. */
 private val NARROW_WIDTH = 320.dp
+
+/** From this text size they do at any width: beside them a title keeps only a few words. */
+private const val LARGE_FONT_SCALE = 1.5f
 private const val MILLIS_PER_SECOND = 1_000L
 
 internal val PreviewQueue = QueueUiState(

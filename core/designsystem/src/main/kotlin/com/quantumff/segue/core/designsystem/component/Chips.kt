@@ -56,8 +56,8 @@ fun ChipLabel(label: String, modifier: Modifier = Modifier, color: Color = Color
 }
 
 /**
- * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is transparent
- * with an `outlineVariant` border; selected is filled with `primary` (Feishin) with a leading check, or
+ * Filter chip (DESIGN.md §5.6): 32 tall, radius `full`, `labelMedium`. Unselected is
+ * `surfaceContainerHigh` with an `outlineVariant` border; selected is filled with `primary` (Feishin) with a leading check, or
  * a leading ✕ when [excluded] (it hides what it names).
  *
  * [lockedOffline] holds the chip on while Offline (the Downloaded chip, as only downloaded music
@@ -100,7 +100,7 @@ fun SegueFilterChip(
         },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = if (lockedOffline) {
                 MaterialTheme.colorScheme.surfaceContainerHighest
@@ -145,7 +145,7 @@ fun SegueChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modif
         label = { ChipLabel(label) },
         shape = SegueShapes.full,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -176,6 +176,7 @@ fun SegueSortChip(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .minimumInteractiveComponentSize()
             .heightIn(min = SegueSizes.chip)
             .clip(SegueShapes.full)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(SegueSizes.hairline, MaterialTheme.colorScheme.outlineVariant, SegueShapes.full)
             .clickable(
                 role = Role.DropdownList,

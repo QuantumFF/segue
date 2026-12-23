@@ -112,7 +112,7 @@ fun ContinueFromDeviceBar(
             .fillMaxWidth()
             .heightIn(min = SegueSizes.miniPlayer)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(start = SegueSpacing.lg, end = SegueSpacing.sm)
+            .padding(horizontal = SegueSpacing.lg)
             .padding(vertical = if (largeText) SegueSpacing.sm else SegueSpacing.none),
         verticalArrangement = Arrangement.Center,
     ) {

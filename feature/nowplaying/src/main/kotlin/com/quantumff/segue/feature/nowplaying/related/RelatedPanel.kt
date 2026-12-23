@@ -119,7 +119,15 @@ private fun RelatedSongs(state: RelatedUiState.Loaded, actions: RelatedActions, 
             SongMenu(
                 song = song,
                 isStarred = song.isStarred,
-                onAction = { actions.onSongAction(song, it) },
+                isCurrent = false,
+                onAction = { action ->
+                    // The row's own tap, which plays on from it; the song alone would play without the rest.
+                    if (action == MediaAction.Play) {
+                        actions.onPlay(songs.indexOf(song))
+                    } else {
+                        actions.onSongAction(song, action)
+                    }
+                },
                 onDismissRequest = { menuFor = null },
             )
         }

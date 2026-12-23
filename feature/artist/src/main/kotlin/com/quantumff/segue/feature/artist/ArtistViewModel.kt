@@ -51,18 +51,24 @@ import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
  * Artist detail (DESIGN.md §4.4). The artist and its albums come from Room; top songs and
- * `getArtistInfo2` are fetched on entry and are optional: their sections hide when they fail.
+ * `getArtistInfo2` are fetched on entry and are optional: without top songs the library's most played stand
+ * in for them, and the other sections hide.
  */
 @HiltViewModel
 class ArtistViewModel @Inject constructor(
@@ -88,9 +94,18 @@ class ArtistViewModel @Inject constructor(
     /** The current song, and whether this artist is the queue source and plays. */
     private val player = playerState.pagePlayback(SourcePage.Artist(artistId))
 
+    /** The artist's songs in the library, most played first; only read while they stand in for the top songs. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val librarySongs: Flow<ImmutableList<Song>> =
+        combine(remote, offlineView.songAvailability) { remote, availability ->
+            showsTopSongs(remote.topSongs, availability)
+        }
+            .distinctUntilChanged()
+            .flatMapLatest { if (it) flowOf(persistentListOf()) else artistRepository.artistSongs(artistId) }
+
     val uiState: StateFlow<ArtistUiState> = combine(
         artistRepository.artist(artistId),
-        artistRepository.artistAlbums(artistId),
+        combine(artistRepository.artistAlbums(artistId), librarySongs, ::Pair),
         combine(remote, refresh, ::Pair),
         combine(message, busy, player, ::Triple),
         combine(
@@ -99,17 +114,24 @@ class ArtistViewModel @Inject constructor(
             offlineView.offlineStatus,
             ::Triple,
         ),
-    ) { artist, albums, (remote, refresh), (message, busy, player), (download, availability, offlineStatus) ->
+    ) { artist, (albums, library), (remote, refresh), (message, busy, player), offline ->
+        val (download, availability, offlineStatus) = offline
         when {
             artist != null -> {
                 val grouped = ArtistAlbums.of(artistId, albums)
+                val showsTopSongs = showsTopSongs(remote.topSongs, availability)
                 ArtistUiState.Success(
                     artist = artist,
                     albums = grouped.albums.toImmutableList(),
                     epsAndSingles = grouped.epsAndSingles.toImmutableList(),
                     compilations = grouped.compilations.toImmutableList(),
                     appearsOn = grouped.appearsOn.toImmutableList(),
-                    topSongs = remote.topSongs,
+                    topSongs = if (showsTopSongs) {
+                        remote.topSongs ?: persistentListOf()
+                    } else {
+                        artistSongs(top = emptyList(), library, availability)
+                    },
+                    areTopSongsFromLibrary = !showsTopSongs,
                     similarArtists = remote.info?.similarArtists ?: persistentListOf(),
                     biography = remote.info?.biography,
                     trackCount = albums.sumOf { it.songCount },
@@ -176,9 +198,9 @@ class ArtistViewModel @Inject constructor(
         transport.heroPlay(success.heroPlayback) { play(shuffle = false) }
     }
 
-    /** Plays the top song at [index] and the rest of the top songs after it. */
+    /** Plays the song at [index] of [ArtistUiState.Success.topSongs] and the rest of them after it. */
     fun playTopSong(index: Int) {
-        val songs = remote.value.topSongs
+        val songs = (uiState.value as? ArtistUiState.Success)?.topSongs ?: return
         if (index !in songs.indices) return
         viewModelScope.launch {
             playIntents.play(PlayTarget.Songs(songs, index), source = artistRepository.queueSource(artistId))
@@ -232,7 +254,7 @@ class ArtistViewModel @Inject constructor(
 
     private fun finish(failure: MediaActionFailure?, action: MediaAction, songs: List<Song>) {
         if (failure == null) {
-            remote.update { it.copy(topSongs = it.topSongs.afterAction(action, songs)) }
+            remote.update { it.copy(topSongs = it.topSongs?.afterAction(action, songs)) }
         } else {
             message.value = failure
         }
@@ -300,7 +322,8 @@ class ArtistViewModel @Inject constructor(
     }
 
     private data class RemoteSections(
-        val topSongs: ImmutableList<Song> = persistentListOf(),
+        /** Null until the first fetch is over, however it went. */
+        val topSongs: ImmutableList<Song>? = null,
         val info: ArtistInfo? = null,
     )
 
@@ -327,6 +350,7 @@ sealed interface ArtistUiState {
         val albums: ImmutableList<Album>,
         /** Albums by others that credit this artist (OpenSubsonic `artists`), newest first. */
         val appearsOn: ImmutableList<Album>,
+        /** The server's top songs, or the library's in their place ([areTopSongsFromLibrary]). */
         val topSongs: ImmutableList<Song>,
         val similarArtists: ImmutableList<Artist>,
         val biography: String?,
@@ -352,6 +376,11 @@ sealed interface ArtistUiState {
         val epsAndSingles: ImmutableList<Album> = persistentListOf(),
         /** This artist's own compilations, newest first. */
         val compilations: ImmutableList<Album> = persistentListOf(),
+        /**
+         * The server has no top songs, or none that can play offline: [topSongs] are the artist's songs in the
+         * library, most played first, and offline only the downloaded ones.
+         */
+        val areTopSongsFromLibrary: Boolean = false,
     ) : ArtistUiState {
         /** A pill, Shuffle or Instant mix is fetching songs: they are disabled until it is done. */
         val isPreparingPlayback: Boolean get() = preparing != PreparingPlayback.None

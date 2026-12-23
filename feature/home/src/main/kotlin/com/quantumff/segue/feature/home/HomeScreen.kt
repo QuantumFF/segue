@@ -64,6 +64,7 @@ import com.quantumff.segue.core.designsystem.component.screenReaderFocus
 import com.quantumff.segue.core.designsystem.component.scrollToTop
 import com.quantumff.segue.core.designsystem.component.text
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
+import com.quantumff.segue.core.designsystem.model.toBadgeState
 import com.quantumff.segue.core.designsystem.model.toCardState
 import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -74,6 +75,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
@@ -82,6 +84,7 @@ import com.quantumff.segue.core.model.ScreenState
 import com.quantumff.segue.core.model.SyncPhase
 import com.quantumff.segue.core.model.SyncProgress
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
@@ -165,6 +168,7 @@ fun HomeScreen(
         }
     }
     val sections = AlbumSectionCallbacks(
+        downloads = uiState.albumDownloads,
         onAlbumClick = { onAlbumClick(it.id) },
         onAlbumLongClick = { menuAlbum = it },
         onSeeAllClick = onSeeAllClick,
@@ -256,15 +260,20 @@ fun HomeScreen(
     menuAlbum?.let { album ->
         MediaContextMenu(
             header = album.toMenuHeader(),
-            actions = MediaActions.album(isStarred = album.isStarred, hasArtist = album.artistId != null),
+            actions = MediaActions.album(
+                isStarred = album.isStarred,
+                hasArtist = album.artistId != null,
+                isDownloaded = album.id in uiState.albumDownloads,
+            ),
             onAction = { onAlbumAction(album, it) },
             onDismissRequest = { menuAlbum = null },
         )
     }
 }
 
-/** Click handling shared by the sections: an album, and each section's "See all". */
+/** What the sections share: the cards' download badges, and clicks on an album and on each section's "See all". */
 private class AlbumSectionCallbacks(
+    val downloads: ImmutableMap<String, DownloadStatus>,
     val onAlbumClick: (Album) -> Unit,
     val onAlbumLongClick: (Album) -> Unit,
     val onSeeAllClick: (AlbumListType) -> Unit,
@@ -333,7 +342,13 @@ private fun LazyListScope.homeSections(
     )
     if (uiState.playlists.isNotEmpty()) {
         item(key = "playlists", contentType = "playlistSection") {
-            PlaylistSection(uiState.playlists, margin, onPlaylistClick, callbacks.onPlaylistsSeeAllClick)
+            PlaylistSection(
+                uiState.playlists,
+                uiState.playlistDownloads,
+                margin,
+                onPlaylistClick,
+                callbacks.onPlaylistsSeeAllClick,
+            )
         }
     }
     if (uiState.genres.isNotEmpty()) {
@@ -383,8 +398,9 @@ private fun AlbumRow(albums: ImmutableList<Album>, type: AlbumListType, margin: 
         contentType = "albumCard",
         horizontalPadding = margin,
     ) { album ->
+        val download = callbacks.downloads[album.id]
         AlbumCard(
-            state = remember(album) { album.toCardState() },
+            state = remember(album, download) { album.toCardState(download = download?.toBadgeState()) },
             onClick = { callbacks.onAlbumClick(album) },
             onLongClick = { callbacks.onAlbumLongClick(album) },
             artDisplaySize = cardWidth,
@@ -406,6 +422,7 @@ private val ImmutableList<*>.isCutShort: Boolean get() = size >= HOME_SECTION_SI
 @Composable
 private fun PlaylistSection(
     playlists: ImmutableList<Playlist>,
+    downloads: ImmutableMap<String, DownloadStatus>,
     margin: Dp,
     onPlaylistClick: (String) -> Unit,
     onSeeAllClick: () -> Unit,
@@ -428,7 +445,7 @@ private fun PlaylistSection(
             val subtitle =
                 pluralStringResource(R.plurals.feature_home_track_count, playlist.songCount, playlist.songCount)
             AlbumCard(
-                state = playlist.toCardState(subtitle),
+                state = playlist.toCardState(subtitle).copy(download = downloads[playlist.id]?.toBadgeState()),
                 onClick = { onPlaylistClick(playlist.id) },
                 artDisplaySize = cardWidth,
                 modifier = Modifier.width(cardWidth),

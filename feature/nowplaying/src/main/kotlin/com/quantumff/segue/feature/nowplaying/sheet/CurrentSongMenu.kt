@@ -37,6 +37,7 @@ fun CurrentSongMenu(
     SongMenu(
         song = song,
         isStarred = state.track?.isStarred == true,
+        isCurrent = true,
         onAction = { viewModel.onSongAction(song, it, host) },
         onDismissRequest = onDismissRequest,
     )

@@ -47,6 +47,7 @@ import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
+import com.quantumff.segue.core.designsystem.theme.tabularNumbers
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -135,6 +136,8 @@ data class ContextMenuItem(
     val group: Int = 0,
     /** Shown as a button in the row across the top of the sheet instead of a row (DESIGN.md §5.7). */
     val quick: Boolean = false,
+    /** What the row is set to, such as "Off" or "1.5×", muted at its end. */
+    val value: String? = null,
 )
 
 /**
@@ -187,8 +190,8 @@ fun ContextMenuContent(
         if (quick.isNotEmpty()) QuickActions(quick, onItemClick)
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
-            // Under the buttons it lines up with them, as the dividers between groups do.
-            modifier = if (quick.isEmpty()) Modifier else Modifier.padding(horizontal = SegueSpacing.lg),
+            // In line with the buttons and the dividers between groups.
+            modifier = Modifier.padding(horizontal = SegueSpacing.lg),
         )
         // Only the rows scroll, so the header stays put when the sheet is taller than the window.
         Column(
@@ -273,7 +276,20 @@ private fun ContextMenuRow(item: ContextMenuItem, onClick: () -> Unit) {
             modifier = Modifier.size(SegueSizes.iconSmall),
         )
         Spacer(Modifier.width(SegueSpacing.lg))
-        Text(text = item.label, style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = color,
+            modifier = Modifier.weight(1f),
+        )
+        item.value?.let {
+            Spacer(Modifier.width(SegueSpacing.lg))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -286,6 +302,7 @@ private fun ContextMenuContentPreview() {
             items = persistentListOf(
                 ContextMenuItem(id = "next", label = "Play next", icon = SegueIcons.PlayNext, quick = true),
                 ContextMenuItem(id = "queue", label = "Add to queue", icon = SegueIcons.AddToQueue, quick = true),
+                ContextMenuItem(id = "speed", label = "Speed", icon = SegueIcons.Speed, value = "1×"),
                 ContextMenuItem(id = "mix", label = "Instant mix", icon = SegueIcons.Related),
                 ContextMenuItem(id = "playlist", label = "Add to playlist", icon = SegueIcons.AddToPlaylist, group = 1),
                 ContextMenuItem(id = "remove", label = "Remove download", icon = SegueIcons.Remove, destructive = true),

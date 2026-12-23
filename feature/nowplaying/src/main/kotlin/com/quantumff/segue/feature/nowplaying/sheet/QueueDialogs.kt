@@ -18,6 +18,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
+import com.quantumff.segue.feature.nowplaying.QueueLoadOffer
 import com.quantumff.segue.feature.nowplaying.R
 
 /** The ⋮ menu's "Clear queue": confirms, since it also clears the queue saved on the server. */
@@ -37,6 +38,32 @@ internal fun ClearQueueDialog(trackCount: Int, onConfirm: () -> Unit, onDismiss:
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_nowplaying_cancel)) }
+        },
+    )
+}
+
+/** The ⋮ menu's "Load queue from server" over a queue with songs: replace it with the one saved by another device? */
+@Composable
+internal fun LoadQueueDialog(offer: QueueLoadOffer, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = SegueShapes.xl,
+        title = { Text(stringResource(R.string.feature_nowplaying_load_queue_title)) },
+        text = {
+            Text(
+                pluralStringResource(
+                    R.plurals.feature_nowplaying_load_queue_message,
+                    offer.songCount,
+                    offer.songCount,
+                    offer.deviceName,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.feature_nowplaying_load_queue_confirm)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_nowplaying_cancel)) }

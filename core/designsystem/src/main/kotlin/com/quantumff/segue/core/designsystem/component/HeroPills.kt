@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
@@ -140,23 +144,77 @@ private fun HeroPill(icon: ImageVector, label: String, onClick: () -> Unit, enab
  */
 @Composable
 fun RowScope.HeroButtonsUnderPills(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val fromStart = (this as? HeroActionsScope)?.alignment == Alignment.Start
-    Layout(content, modifier) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val button = SegueSizes.touchTarget.roundToPx()
-        val pill = SegueSizes.heroPillWidth.roundToPx()
-        val stride = pill + SegueSpacing.sm.roundToPx()
-        val firstPill = button + HeroActionGap.roundToPx() + pill / 2
-        val centers = listOf(button / 2, firstPill, firstPill + stride, firstPill + stride * 2)
-        val width = firstPill * 2 + stride * 2
-        val skipped = if (fromStart) 0 else 1
-        layout(width.coerceAtMost(constraints.maxWidth), placeables.maxOfOrNull { it.height } ?: 0) {
-            placeables.forEachIndexed { index, placeable ->
-                placeable.placeRelative(centers[index + skipped] - placeable.width / 2, 0)
-            }
+    val skipped = if (startsAtText) 0 else 1
+    UnderPills(centerOf = { index -> buttonCenter(index + skipped) }, modifier = modifier, content = content)
+}
+
+/**
+ * The second action row of a page with a rating: the [RatingBar] on the centre line of the first two
+ * [HeroPills], which are as wide as its stars, and the favorite button on the third's, so both rows end at the
+ * same edges. Beside wide art the row starts at the text's edge instead, by the first star.
+ */
+@Composable
+fun RowScope.HeroRatingUnderPills(
+    rating: Int,
+    onRatingChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    favorite: @Composable () -> Unit,
+) {
+    val latestFavorite by rememberUpdatedState(favorite)
+    // Keeps its state when the row changes place.
+    val favoriteButton = remember { movableContentOf { latestFavorite() } }
+    if (startsAtText) {
+        RatingBar(rating, onRatingChange, modifier.padding(start = StarInset))
+        favoriteButton()
+    } else {
+        UnderPills(
+            centerOf = { index -> if (index == 0) (buttonCenter(1) + buttonCenter(2)) / 2 else buttonCenter(3) },
+            modifier = modifier,
+        ) {
+            RatingBar(rating, onRatingChange)
+            favoriteButton()
         }
     }
 }
+
+/** Whether the hero's action rows start at its text's edge, beside wide art, rather than under centered text. */
+private val RowScope.startsAtText: Boolean get() = (this as? HeroActionsScope)?.alignment == Alignment.Start
+
+/** Places each of [content] by its center, in a row as wide as the first one: a button, the pills, a button. */
+@Composable
+private fun UnderPills(
+    centerOf: Density.(index: Int) -> Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) = Layout(content, modifier) { measurables, constraints ->
+    val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+    val width = buttonCenter(0) + buttonCenter(LAST_BUTTON)
+    layout(width.coerceAtMost(constraints.maxWidth), placeables.maxOfOrNull { it.height } ?: 0) {
+        placeables.forEachIndexed { index, placeable ->
+            placeable.placeRelative(centerOf(index) - placeable.width / 2, 0)
+        }
+    }
+}
+
+/** The center of button [index] of the hero's first action row: a button (0), the three pills, a button. */
+private fun Density.buttonCenter(index: Int): Int {
+    val button = SegueSizes.touchTarget.roundToPx()
+    val pill = SegueSizes.heroPillWidth.roundToPx()
+    val firstPill = button + HeroActionGap.roundToPx() + pill / 2
+    val stride = pill + SegueSpacing.sm.roundToPx()
+    return when (index) {
+        0 -> button / 2
+        LAST_BUTTON -> firstPill * 2 + stride * 2 - button / 2
+        else -> firstPill + stride * (index - 1)
+    }
+}
+
+/** The last button of the hero's first action row, after its three pills. */
+private const val LAST_BUTTON = 4
+
+/** How much further in its button a 24 icon is drawn than a 20 star is in its slot. */
+private val StarInset =
+    (SegueSizes.touchTarget - SegueSizes.icon) / 2 - (SegueSizes.ratingStar - SegueSizes.iconSmall) / 2
 
 private const val PRESS_SCALE = 0.95f
 

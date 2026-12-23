@@ -94,7 +94,7 @@ fun ArtistSongsScreen(
 }
 
 /**
- * All of an artist's top songs, which the artist page's Top songs header opens: the count with Shuffle,
+ * All of an artist's songs, which the artist page's Top songs header opens: the count with Shuffle,
  * Play, Play next and Add to queue, over the page's own rows. A tap plays the song and the ones after it
  * ([onPlayFrom]), and a long-press starts multi-select.
  */
@@ -133,7 +133,7 @@ fun ArtistSongsScreen(
         val margin = screenMargin(maxWidth)
         Column(Modifier.fillMaxSize()) {
             SubScreenTopBar(
-                title = stringResource(R.string.feature_artist_top_songs),
+                title = stringResource(R.string.feature_artist_songs),
                 onBackClick = onBackClick,
                 modifier = Modifier.padding(horizontal = extraScreenMargin(margin)),
                 subtitle = state.artist?.name,
@@ -173,14 +173,14 @@ fun ArtistSongsScreen(
 
                     ScreenState.Loading -> SongsSkeleton()
 
-                    is ScreenState.Error -> SongsError(screen.cause, onRefresh)
-
-                    ScreenState.Empty -> EmptyState(
-                        icon = SegueIcons.Music,
-                        title = stringResource(R.string.feature_artist_top_songs_empty_title),
-                        message = stringResource(R.string.feature_artist_top_songs_empty_message),
+                    is ScreenState.Error -> ErrorState(
+                        title = stringResource(R.string.feature_artist_songs_error_title),
+                        message = stringResource(R.string.feature_artist_songs_error_message),
+                        onRetryClick = onRefresh,
                         modifier = Modifier.fillMaxSize(),
                     )
+
+                    ScreenState.Empty -> NoSongs(offline = state.offlineStatus.isShowingDownloads)
                 }
             }
         }
@@ -194,10 +194,12 @@ fun ArtistSongsScreen(
         SegueSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
     }
 
-    state.songs.firstOrNull { it.id == menuSongId }?.let { song ->
+    val menuIndex = if (menuSongId == null) -1 else state.songs.indexOfFirst { it.id == menuSongId }
+    state.songs.getOrNull(menuIndex)?.let { song ->
         TopSongMenu(
             song = song,
             artistId = state.artist?.id,
+            onPlay = { onPlayFrom(menuIndex) },
             onAction = { onSongAction(song, it) },
             onDismissRequest = { menuSongId = null },
         )
@@ -275,18 +277,23 @@ private fun TopSongList(
 }
 
 @Composable
-private fun SongsError(cause: ScreenState.Cause, onRetry: () -> Unit) {
-    val (title, message) = when (cause) {
-        ScreenState.Cause.Offline ->
-            R.string.feature_artist_top_songs_offline_title to R.string.feature_artist_top_songs_offline_message
-
-        ScreenState.Cause.Server ->
-            R.string.feature_artist_top_songs_error_title to R.string.feature_artist_top_songs_error_message
-    }
-    ErrorState(
-        title = stringResource(title),
-        message = stringResource(message),
-        onRetryClick = onRetry,
+private fun NoSongs(offline: Boolean) {
+    EmptyState(
+        icon = if (offline) SegueIcons.Offline else SegueIcons.Music,
+        title = stringResource(
+            if (offline) {
+                R.string.feature_artist_songs_offline_empty_title
+            } else {
+                R.string.feature_artist_songs_empty_title
+            },
+        ),
+        message = stringResource(
+            if (offline) {
+                R.string.feature_artist_songs_offline_empty_message
+            } else {
+                R.string.feature_artist_songs_empty_message
+            },
+        ),
         modifier = Modifier.fillMaxSize(),
     )
 }

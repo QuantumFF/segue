@@ -189,7 +189,8 @@ fun PlaylistsTab(
 
 /**
  * The playlists under a top bar: the list or its state (skeletons while loading, an error with
- * [onRetry], empty, or offline-empty), the row menu, the dialogs and the snackbar. Shared by the Playlists screen and the Library's Playlists tab. The caller holds
+ * [onRetry], empty, or offline-empty), the row menu, the dialogs and the snackbar. Shared by the Playlists screen
+ * and the Library's Playlists tab. The caller holds
  * [creating], whether the create dialog is open, so its top bar's "+" can open it. Rename and
  * Delete menu actions open dialogs here; the rest go to [onMenuAction]. Each of [reselections]
  * scrolls the list to the top; without a list it does nothing.

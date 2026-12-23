@@ -10,15 +10,26 @@ import com.quantumff.segue.core.model.Song
 
 /** A song's context sheet (DESIGN.md §5.7), the same as in the library: the current song's or a related one's. */
 @Composable
-internal fun SongMenu(song: Song, isStarred: Boolean, onAction: (MediaAction) -> Unit, onDismissRequest: () -> Unit) {
+internal fun SongMenu(
+    song: Song,
+    isStarred: Boolean,
+    isCurrent: Boolean,
+    onAction: (MediaAction) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
     MediaContextMenu(
         header = ContextMenuHeader(
             title = song.title,
             subtitle = listOfNotNull(song.artist, song.album).joinToString(" · ").ifEmpty { null },
             coverArtId = song.coverArtId,
         ),
-        actions = remember(isStarred, song.albumId, song.artistId) {
-            MediaActions.song(isStarred, hasAlbum = song.albumId != null, hasArtist = song.artistId != null)
+        actions = remember(isStarred, isCurrent, song.albumId, song.artistId) {
+            MediaActions.song(
+                isStarred = isStarred,
+                hasAlbum = song.albumId != null,
+                hasArtist = song.artistId != null,
+                isPlaying = isCurrent,
+            )
         },
         onAction = onAction,
         onDismissRequest = onDismissRequest,

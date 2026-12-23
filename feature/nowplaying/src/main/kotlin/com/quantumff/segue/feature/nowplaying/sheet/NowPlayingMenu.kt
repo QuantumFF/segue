@@ -9,8 +9,10 @@ import com.quantumff.segue.core.designsystem.component.ContextMenuHeader
 import com.quantumff.segue.core.designsystem.component.ContextMenuItem
 import com.quantumff.segue.core.designsystem.component.ContextMenuSheet
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
+import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.feature.nowplaying.NowPlayingTrack
 import com.quantumff.segue.feature.nowplaying.R
+import com.quantumff.segue.feature.nowplaying.component.sleepTimerLabel
 import kotlinx.collections.immutable.toImmutableList
 
 /** Rows of the Now Playing ⋮ menu. */
@@ -20,6 +22,8 @@ internal enum class NowPlayingMenuAction {
     InstantMix,
     AddToPlaylist,
     SaveQueueAsPlaylist,
+    SaveQueueToServer,
+    LoadQueueFromServer,
     GoToAlbum,
     GoToArtist,
     Info,
@@ -35,19 +39,16 @@ internal enum class NowPlayingMenuAction {
 internal fun NowPlayingMenu(
     track: NowPlayingTrack,
     speed: Float,
+    sleepTimer: SleepTimer?,
     onAction: (NowPlayingMenuAction) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val speedValue = if (speed == 1f) null else speedLabel(speed)
-    val labels = NowPlayingMenuAction.entries.associateWith { action ->
-        // The Speed row says the speed while it isn't 1×: "Speed · 1.5×".
-        if (action == NowPlayingMenuAction.Speed && speedValue != null) {
-            stringResource(R.string.feature_nowplaying_menu_speed_value, speedValue)
-        } else {
-            stringResource(action.label)
-        }
-    }
-    val items = remember(track.albumId, track.artists, labels) {
+    val labels = NowPlayingMenuAction.entries.associateWith { stringResource(it.label) }
+    val values = mapOf(
+        NowPlayingMenuAction.SleepTimer to sleepTimerLabel(sleepTimer),
+        NowPlayingMenuAction.Speed to speedLabel(speed),
+    )
+    val items = remember(track.albumId, track.artists, labels, values) {
         NowPlayingMenuAction.entries
             .filter { action ->
                 when (action) {
@@ -63,6 +64,7 @@ internal fun NowPlayingMenu(
                     icon = it.icon,
                     destructive = it == NowPlayingMenuAction.ClearQueue,
                     group = it.group,
+                    value = values[it],
                 )
             }
             .toImmutableList()
@@ -86,8 +88,15 @@ internal fun NowPlayingMenu(
 private val NowPlayingMenuAction.group: Int
     get() = when (this) {
         NowPlayingMenuAction.SleepTimer, NowPlayingMenuAction.Speed, NowPlayingMenuAction.InstantMix -> 0
-        NowPlayingMenuAction.AddToPlaylist, NowPlayingMenuAction.SaveQueueAsPlaylist -> 1
+
+        NowPlayingMenuAction.AddToPlaylist,
+        NowPlayingMenuAction.SaveQueueAsPlaylist,
+        NowPlayingMenuAction.SaveQueueToServer,
+        NowPlayingMenuAction.LoadQueueFromServer,
+        -> 1
+
         NowPlayingMenuAction.GoToAlbum, NowPlayingMenuAction.GoToArtist, NowPlayingMenuAction.Info -> 2
+
         NowPlayingMenuAction.ClearQueue -> 3
     }
 
@@ -98,6 +107,8 @@ private val NowPlayingMenuAction.label: Int
         NowPlayingMenuAction.InstantMix -> com.quantumff.segue.core.designsystem.R.string.ds_action_instant_mix
         NowPlayingMenuAction.AddToPlaylist -> com.quantumff.segue.core.designsystem.R.string.ds_action_add_to_playlist
         NowPlayingMenuAction.SaveQueueAsPlaylist -> R.string.feature_nowplaying_menu_save_queue
+        NowPlayingMenuAction.SaveQueueToServer -> R.string.feature_nowplaying_menu_save_queue_to_server
+        NowPlayingMenuAction.LoadQueueFromServer -> R.string.feature_nowplaying_menu_load_queue_from_server
         NowPlayingMenuAction.GoToAlbum -> com.quantumff.segue.core.designsystem.R.string.ds_action_go_to_album
         NowPlayingMenuAction.GoToArtist -> com.quantumff.segue.core.designsystem.R.string.ds_action_go_to_artist
         NowPlayingMenuAction.Info -> com.quantumff.segue.core.designsystem.R.string.ds_action_info
@@ -111,6 +122,8 @@ private val NowPlayingMenuAction.icon
         NowPlayingMenuAction.InstantMix -> SegueIcons.Related
         NowPlayingMenuAction.AddToPlaylist -> SegueIcons.AddToPlaylist
         NowPlayingMenuAction.SaveQueueAsPlaylist -> SegueIcons.UpNext
+        NowPlayingMenuAction.SaveQueueToServer -> SegueIcons.UploadQueue
+        NowPlayingMenuAction.LoadQueueFromServer -> SegueIcons.DownloadQueue
         NowPlayingMenuAction.GoToAlbum -> SegueIcons.Disc3
         NowPlayingMenuAction.GoToArtist -> SegueIcons.Artist
         NowPlayingMenuAction.Info -> SegueIcons.Info

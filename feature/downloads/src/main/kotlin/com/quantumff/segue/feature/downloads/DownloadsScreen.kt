@@ -174,7 +174,7 @@ fun DownloadsScreen(
 
 /**
  * The storage bar and offline switch, then Downloading, Failed and Downloaded sections. With
- * [showRemoveAll] a "Remove all" row ends the list (the Library tab has no top bar for it). Each of
+ * [showRemoveAll] the Downloaded header ends in "Remove all" (the Library tab has no top bar for it). Each of
  * [reselections] scrolls the list to the top; without downloads it does nothing.
  */
 @Composable
@@ -226,13 +226,35 @@ fun DownloadsContent(
             }
 
             else -> {
-                pinSection("active", R.string.feature_downloads_section_active, state.active) { pin ->
+                val removeAll: (@Composable () -> Unit)? = if (showRemoveAll) {
+                    { RemoveAllButton(onClick = { confirmRemoveAll = true }) }
+                } else {
+                    null
+                }
+                // On one header: Downloaded's, or without one the last section's.
+                val hasDownloaded = state.downloaded.isNotEmpty()
+                pinSection(
+                    "active",
+                    R.string.feature_downloads_section_active,
+                    state.active,
+                    removeAll.takeIf { !hasDownloaded && state.failed.isEmpty() },
+                ) { pin ->
                     ActiveRow(pin, actions)
                 }
-                pinSection("failed", R.string.feature_downloads_section_failed, state.failed) { pin ->
+                pinSection(
+                    "failed",
+                    R.string.feature_downloads_section_failed,
+                    state.failed,
+                    removeAll.takeIf { !hasDownloaded },
+                ) { pin ->
                     FailedRow(pin, actions)
                 }
-                pinSection("downloaded", R.string.feature_downloads_section_downloaded, state.downloaded) { pin ->
+                pinSection(
+                    "downloaded",
+                    R.string.feature_downloads_section_downloaded,
+                    state.downloaded,
+                    removeAll,
+                ) { pin ->
                     MediaRow(
                         title = pin.name,
                         subtitle = pinSummary(pin),
@@ -244,20 +266,6 @@ fun DownloadsContent(
                         placeholderIcon = pin.kind.icon,
                         download = pin.status.toBadgeState(),
                     )
-                }
-                if (showRemoveAll) {
-                    item(key = "removeAll", contentType = "button") {
-                        TextButton(
-                            onClick = { confirmRemoveAll = true },
-                            // The label, not the button's edge, sits on the screen margin.
-                            modifier = Modifier.padding(horizontal = SegueSpacing.xs, vertical = SegueSpacing.md),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.feature_downloads_remove_all),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -284,13 +292,29 @@ private fun LazyListScope.pinSection(
     key: String,
     title: Int,
     pins: ImmutableList<PinnedDownload>,
+    action: (@Composable () -> Unit)?,
     row: @Composable (PinnedDownload) -> Unit,
 ) {
     if (pins.isEmpty()) return
     item(key = "$key-header", contentType = "sectionHeader") {
-        SectionHeader(title = stringResource(title))
+        SectionHeader(title = stringResource(title), trailing = action)
     }
     items(pins, key = { "$key-${it.kind}-${it.id}" }, contentType = { "$key-row" }) { row(it) }
+}
+
+/** "Remove all" at the end of a section's header. */
+@Composable
+private fun RemoveAllButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        // The label, not the button's edge, sits on the screen margin.
+        modifier = Modifier.padding(end = SegueSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.feature_downloads_remove_all),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 }
 
 /**

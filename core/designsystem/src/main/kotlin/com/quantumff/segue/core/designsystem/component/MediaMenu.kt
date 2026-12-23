@@ -118,7 +118,7 @@ val MediaActionFailure.text: Int
 
 private val MediaAction.icon: ImageVector
     get() = when (this) {
-        MediaAction.Play -> SegueIcons.Play
+        MediaAction.Play -> SegueIcons.PlayFilled
         MediaAction.Shuffle -> SegueIcons.Shuffle
         MediaAction.ShuffleAlbums, MediaAction.ShuffleArtistAlbums -> SegueIcons.ShuffleAlbums
         MediaAction.PlayNext -> SegueIcons.PlayNext

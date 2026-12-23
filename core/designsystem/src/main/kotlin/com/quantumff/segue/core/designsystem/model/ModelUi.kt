@@ -53,6 +53,7 @@ fun Song.toTrackRowState(
     trackNumber = track,
     coverArtId = coverArtId,
     explicit = explicitStatus == ExplicitStatus.Explicit,
+    isFavorite = isStarred,
     download = download,
     isAvailable = isAvailable,
     isCurrent = current?.isOf(this) == true,

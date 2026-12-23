@@ -1,6 +1,8 @@
 package com.quantumff.segue.feature.artist
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -35,6 +37,7 @@ import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.QueuePlacement
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -185,6 +188,28 @@ class ArtistPageBehaviorTest {
     }
 
     @Test
+    fun `songs from the library are headed Songs, five of them, and none leave no section`() {
+        val opened = mutableListOf<String>()
+        val songs = List(6) { PreviewArtistState.topSongs.first().copy(id = "l$it", title = "Library $it") }
+        val state = mutableStateOf(
+            PreviewArtistState.copy(topSongs = songs.toImmutableList(), areTopSongsFromLibrary = true),
+        )
+        show(state, onTopSongsClick = { opened += it })
+        val list = compose.onAllNodes(hasScrollToKeyAction()).onFirst()
+
+        list.performScrollToNode(hasText("Songs"))
+        compose.onNode(hasText("Songs") and hasClickAction()).performClick()
+        assertThat(opened).containsExactly("ar-1")
+        compose.onNodeWithText("Top songs").assertDoesNotExist()
+        list.performScrollToNode(hasText("Library 4"))
+        list.performScrollToNode(hasText("Albums"))
+        compose.onNodeWithText("Library 5").assertDoesNotExist()
+
+        state.value = state.value.copy(topSongs = persistentListOf())
+        compose.onNodeWithText("Songs").assertDoesNotExist()
+    }
+
+    @Test
     fun `a top song names its album, and its artist only when it is another one or to a screen reader`() {
         val own = PreviewArtistState.topSongs.first()
         val guest = own.copy(id = "guest", title = "Guest spot", artist = "Massive Attack")
@@ -220,12 +245,19 @@ class ArtistPageBehaviorTest {
         shellLift: ShellSnackbarLift = ShellSnackbarLift(),
         onTopSongsClick: (String) -> Unit = {},
         onAlbumsClick: (ArtistAlbumGroup) -> Unit = {},
+    ) = show(mutableStateOf(state), shellLift, onTopSongsClick, onAlbumsClick)
+
+    private fun show(
+        state: State<ArtistUiState.Success>,
+        shellLift: ShellSnackbarLift = ShellSnackbarLift(),
+        onTopSongsClick: (String) -> Unit = {},
+        onAlbumsClick: (ArtistAlbumGroup) -> Unit = {},
     ) {
         compose.setContent {
             SegueTheme(systemDark = true) {
                 CompositionLocalProvider(LocalShellSnackbarLift provides shellLift) {
                     ArtistScreen(
-                        state = state,
+                        state = state.value,
                         onBackClick = {},
                         onAlbumClick = {},
                         onArtistClick = {},

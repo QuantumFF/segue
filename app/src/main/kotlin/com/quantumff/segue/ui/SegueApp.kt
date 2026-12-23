@@ -94,6 +94,7 @@ import com.quantumff.segue.feature.nowplaying.NowPlayingPanel
 import com.quantumff.segue.feature.nowplaying.NowPlayingPull
 import com.quantumff.segue.feature.nowplaying.NowPlayingStart
 import com.quantumff.segue.feature.nowplaying.rememberNowPlayingPull
+import com.quantumff.segue.feature.nowplaying.sheet.CurrentSleepTimerSheet
 import com.quantumff.segue.feature.nowplaying.sheet.CurrentSongMenu
 import com.quantumff.segue.feature.playlist.AddToPlaylistSheet
 import com.quantumff.segue.feature.playlist.AddToPlaylistViewModel
@@ -204,6 +205,7 @@ fun SegueApp(
         }
     }
     var currentSongMenu by remember { mutableStateOf(false) }
+    var sleepTimerSheet by remember { mutableStateOf(false) }
 
     SegueApp(
         appState = appState,
@@ -217,6 +219,7 @@ fun SegueApp(
         onSidebarPlaylistClick = onSidebarPlaylistClick,
         volume = playerViewModel.volume,
         onSongMenu = { currentSongMenu = true },
+        onSleepTimer = { sleepTimerSheet = true },
         nowPlaying = { pull ->
             NowPlayingOverlay(
                 visible = appState.isNowPlayingOpen,
@@ -269,6 +272,7 @@ fun SegueApp(
             onDismissRequest = { currentSongMenu = false },
         )
     }
+    if (sleepTimerSheet) CurrentSleepTimerSheet(onDismissRequest = { sleepTimerSheet = false })
     addToPlaylist?.let { songIds ->
         AddToPlaylistSheet(
             songIds = remember(songIds) { songIds.toImmutableList() },
@@ -311,6 +315,7 @@ fun SegueApp(
     onSidebarPlaylistClick: (String) -> Unit = {},
     nowPlaying: @Composable (NowPlayingPull) -> Unit = {},
     onSongMenu: () -> Unit = {},
+    onSleepTimer: () -> Unit = {},
     volume: ShellVolume = ShellVolume.Fixed,
     navHost: @Composable (Modifier) -> Unit,
 ) {
@@ -374,8 +379,18 @@ fun SegueApp(
         onOpen = appState::finishOpeningNowPlaying,
     )
     val latestOnSongMenu by rememberUpdatedState(onSongMenu)
+    val latestOnSleepTimer by rememberUpdatedState(onSleepTimer)
     val shellPlayer = remember(player, positionMillis, playerActions, onOpenNowPlaying, volume, pull) {
-        ShellPlayer(player, positionMillis, playerActions, onOpenNowPlaying, volume, pull) { latestOnSongMenu() }
+        ShellPlayer(
+            state = player,
+            positionMillis = positionMillis,
+            actions = playerActions,
+            onOpenNowPlaying = onOpenNowPlaying,
+            volume = volume,
+            pull = pull,
+            onSongMenu = { latestOnSongMenu() },
+            onSleepTimer = { latestOnSleepTimer() },
+        )
     }
 
     Box(
@@ -486,6 +501,8 @@ private class ShellPlayer(
     val pull: MiniPlayerPull,
     /** Opens the current song's context sheet. */
     val onSongMenu: () -> Unit,
+    /** Opens the sleep timer sheet, from the player bar. */
+    val onSleepTimer: () -> Unit,
 )
 
 @Composable
@@ -684,10 +701,11 @@ private fun ShellPlayerBar(player: ShellPlayer, modifier: Modifier = Modifier) {
         repeatMode = state.repeatMode,
         volume = volume.fraction,
         volumeSteps = volume.steps,
+        sleepTimerOn = state.sleepTimerOn,
     )
     val actions = player.actions
     val position = player.positionMillis.collectAsStateWithLifecycle()
-    val barActions = remember(actions, player.onOpenNowPlaying, player.volume) {
+    val barActions = remember(actions, player.onOpenNowPlaying, player.volume, player.onSleepTimer) {
         val open = player.onOpenNowPlaying
         PlayerBarActions(
             onClick = { open(NowPlayingStart.Default) },
@@ -701,6 +719,7 @@ private fun ShellPlayerBar(player: ShellPlayer, modifier: Modifier = Modifier) {
             onMoreClick = { open(NowPlayingStart(openMenu = true)) },
             onVolumeChange = player.volume.onChange,
             onSeek = actions.onSeek,
+            onSleepTimerClick = player.onSleepTimer,
         )
     }
     PlayerBar(

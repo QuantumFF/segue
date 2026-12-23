@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -91,7 +91,7 @@ internal fun PinchResizableGrid(
     val reduceMotion = LocalReduceMotion.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    WithMaxWidth(modifier.fillMaxSize()) { maxWidth ->
         val width = maxWidth - horizontalPadding * 2
         val cell = albumGridCell(width, density.fontScale)
         val usual = usualColumns(width, cell, SegueSpacing.gutter)
@@ -131,6 +131,27 @@ internal fun PinchResizableGrid(
         ) {
             content(layout)
         }
+    }
+}
+
+/**
+ * `BoxWithConstraints` for the width alone. The grid gets a new height with every frame that the
+ * Library's header moves, and recomposing it each time would be for nothing.
+ */
+@Composable
+private fun WithMaxWidth(modifier: Modifier = Modifier, content: @Composable (maxWidth: Dp) -> Unit) {
+    val atWidth = remember(content) {
+        var last: Pair<Dp, @Composable () -> Unit>? = null
+        fun(width: Dp): @Composable () -> Unit {
+            val (_, composed) = last?.takeIf { it.first == width }
+                ?: Pair<Dp, @Composable () -> Unit>(width) { content(width) }.also { last = it }
+            return composed
+        }
+    }
+    SubcomposeLayout(modifier) { constraints ->
+        // The same lambda for the same width, which subcomposes nothing anew.
+        val placeables = subcompose(Unit, atWidth(constraints.maxWidth.toDp())).map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) { placeables.forEach { it.place(0, 0) } }
     }
 }
 

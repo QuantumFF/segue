@@ -13,20 +13,25 @@ import com.quantumff.segue.core.data.repository.AlbumRepository
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.Album
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.OfflineLibrary
 import com.quantumff.segue.core.model.OfflineStatus
+import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.ScreenState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,6 +39,8 @@ import kotlinx.coroutines.launch
 data class AlbumListUiState(
     val type: AlbumListType,
     val albums: ImmutableList<Album> = persistentListOf(),
+    /** Pin status by album ID, for the cards' download badges. */
+    val albumDownloads: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
     val isRefreshing: Boolean = false,
     /**
      * Why the grid shows less than the server has, for the chip: offline only downloaded albums
@@ -90,10 +97,12 @@ class AlbumListViewModel @Inject constructor(
         albumRepository.albumList(type),
         offlineView.downloadedWhileOffline,
         offlineView.offlineStatus,
-    ) { status, albums, downloaded, offlineStatus ->
+        offlineView.pinStatuses.map { it[PinKind.Album] },
+    ) { status, albums, downloaded, offlineStatus, albumDownloads ->
         AlbumListUiState(
             type = type,
             albums = OfflineLibrary.albums(albums, downloaded).toImmutableList(),
+            albumDownloads = albumDownloads,
             isRefreshing = status.isRefreshing,
             offlineStatus = offlineStatus.withServerUnreachable(status.serverUnreachable),
             refreshFailed = status.refreshFailed,

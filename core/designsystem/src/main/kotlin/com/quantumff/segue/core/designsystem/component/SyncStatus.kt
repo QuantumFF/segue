@@ -37,7 +37,9 @@ fun SyncStatusBar(progress: SyncProgress, onRetryClick: () -> Unit, modifier: Mo
         SyncProgress.Pending, is SyncProgress.Running -> Column(
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                .padding(horizontal = SegueSpacing.lg)
+                // More room under the text than over the line, so it doesn't read as part of what follows.
+                .padding(top = SegueSpacing.xs, bottom = SegueSpacing.sm),
         ) {
             val running = progress as? SyncProgress.Running
             if (running != null && running.total > 0) {

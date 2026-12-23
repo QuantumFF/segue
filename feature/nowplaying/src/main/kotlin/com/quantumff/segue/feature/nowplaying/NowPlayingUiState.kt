@@ -94,9 +94,11 @@ data class NowPlayingUiState(
     val source: SourceLabel = SourceLabel(R.string.feature_nowplaying_source_queue),
     /** The playback speed; 1 at normal speed. */
     val speed: Float = 1f,
+    /** The server's queue, fetched and waiting for the user to let it replace this one. */
+    val queueLoadOffer: QueueLoadOffer? = null,
 ) {
-    /** The dot badge on ⋮: something in its menu is set, a sleep timer or a speed other than 1×. */
-    val moreBadge: Boolean get() = sleepTimer != null || speed != 1f
+    /** The dot badge on ⋮: the speed isn't 1×. The sleep timer has its own button and chip. */
+    val moreBadge: Boolean get() = speed != 1f
 }
 
 /**

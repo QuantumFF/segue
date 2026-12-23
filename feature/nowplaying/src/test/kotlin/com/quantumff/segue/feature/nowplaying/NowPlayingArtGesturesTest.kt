@@ -313,7 +313,8 @@ class NowPlayingArtGesturesTest {
                 songActions +=
                     action
             }, onInfo = {}, onQueue = { _, _ -> },
-            onSaveQueueAsPlaylist = {}, onClearQueue = {},
+            onSaveQueueAsPlaylist = {}, onSaveQueueToServer = {}, onLoadQueueFromServer = {}, onConfirmQueueLoad = {},
+            onCancelQueueLoad = {}, onClearQueue = {},
         )
         val haptic = object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {

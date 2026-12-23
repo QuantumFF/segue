@@ -48,10 +48,7 @@ internal fun SleepTimerChip(
     modifier: Modifier = Modifier,
     clock: () -> Long = System::currentTimeMillis,
 ) {
-    // Only a timer at a time counts down; the others need no clock.
-    val endsAt = (timer as? SleepTimer.AtTime)?.endsAtMillis
-    val now by rememberMinuteClock(ticking = endsAt != null, alignedTo = endsAt ?: 0L, clock = clock)
-    val label = timer.chipText(now).resolve(LocalResources.current)
+    val label = sleepTimerLabel(timer, clock)
     val description = stringResource(R.string.feature_nowplaying_sleep_chip_description, label)
     val onArt = SegueTheme.colors.onArt
     Box(
@@ -79,6 +76,16 @@ internal fun SleepTimerChip(
             Text(label, style = MaterialTheme.typography.labelMedium, color = onArt, maxLines = 1)
         }
     }
+}
+
+/** What [timer] is set to, ticking each minute as the chip does: "23 min", "End of song", or "Off" without one. */
+@Composable
+internal fun sleepTimerLabel(timer: SleepTimer?, clock: () -> Long = System::currentTimeMillis): String {
+    // Only a timer at a time counts down; the others need no clock.
+    val endsAt = (timer as? SleepTimer.AtTime)?.endsAtMillis
+    val now by rememberMinuteClock(ticking = endsAt != null, alignedTo = endsAt ?: 0L, clock = clock)
+    val text = timer?.chipText(now) ?: SnackbarText.of(R.string.feature_nowplaying_sleep_off)
+    return text.resolve(LocalResources.current)
 }
 
 /**

@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -42,10 +45,11 @@ class QueueMenuTest {
         artistId: String? = "ar",
         isStarred: Boolean = false,
         canPlayNext: Boolean = true,
+        isCurrent: Boolean = false,
     ) = QueueListItem.Track(
         key = "s#1",
         position = 4,
-        row = TrackRowState("s#1", "Reckoner", "Radiohead", "In Rainbows", 290),
+        row = TrackRowState("s#1", "Reckoner", "Radiohead", "In Rainbows", 290, isCurrent = isCurrent),
         song = QueueSong("s", albumId, artistId, isStarred),
         canPlayNext = canPlayNext,
     )
@@ -59,6 +63,7 @@ class QueueMenuTest {
         val items = menu(track())
 
         assertThat(items.map { it.label }).containsExactly(
+            "Play",
             "Play next",
             "Add to playlist",
             "Favorite",
@@ -68,7 +73,16 @@ class QueueMenuTest {
             "Remove from queue",
         ).inOrder()
         assertThat(items.filter { it.destructive }.map { it.label }).containsExactly("Remove from queue")
-        assertThat(items.filter { it.quick }.map { it.label }).containsExactly("Play next", "Add to playlist")
+        assertThat(items.filter { it.quick }.map { it.label })
+            .containsExactly("Play", "Play next", "Add to playlist").inOrder()
+    }
+
+    @Test
+    fun `the current song's menu has no Play and no buttons, only rows`() {
+        val items = menu(track(isCurrent = true, canPlayNext = false))
+
+        assertThat(items.first().label).isEqualTo("Add to playlist")
+        assertThat(items.filter { it.quick }).isEmpty()
     }
 
     @Test
@@ -82,7 +96,7 @@ class QueueMenuTest {
     fun `rows with nowhere to go are left out`() {
         val labels = menu(track(albumId = null, artistId = null, canPlayNext = false)).map { it.label }
 
-        assertThat(labels).containsExactly("Add to playlist", "Favorite", "Info", "Remove from queue").inOrder()
+        assertThat(labels).containsExactly("Play", "Add to playlist", "Favorite", "Info", "Remove from queue").inOrder()
     }
 
     @Test
@@ -117,6 +131,21 @@ class QueueMenuTest {
         }
 
         compose.onAllNodesWithText("4:15").assertCountEquals(1)
+        compose.onAllNodesWithText("4:15 · Radiohead").assertCountEquals(1)
+    }
+
+    @Test
+    fun `large text puts the durations under the titles at any width`() {
+        compose.setContent {
+            SegueTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.5f)) {
+                    QueueContent(PreviewQueue, QueueActions())
+                }
+            }
+        }
+
+        compose.onAllNodesWithText("4:15").assertCountEquals(0)
         compose.onAllNodesWithText("4:15 · Radiohead").assertCountEquals(1)
     }
 

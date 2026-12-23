@@ -24,11 +24,12 @@ import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
+import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import kotlin.math.roundToInt
 
 /**
- * Five-star rating. Tapping the current rating clears it (Subsonic rating 0). Filled stars use
- * `primary`, the accent's "selected state" role; empty ones are muted.
+ * Five-star rating. Tapping the current rating clears it (Subsonic rating 0). Filled stars are
+ * amber (Feishin); empty ones are muted.
  *
  * TalkBack reads it as one adjustable control, "Rating, 3 of 5 stars", which a swipe up or down
  * changes (0 clears it). The stars sit close together (Feishin): each takes touches over 28 by 48.
@@ -70,7 +71,7 @@ private fun Star(filled: Boolean, onClick: () -> Unit, modifier: Modifier = Modi
         Icon(
             imageVector = if (filled) SegueIcons.StarFilled else SegueIcons.Star,
             contentDescription = null,
-            tint = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (filled) SegueTheme.colors.rating else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(SegueSizes.iconSmall),
         )
     }

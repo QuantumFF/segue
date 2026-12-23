@@ -1,6 +1,7 @@
 package com.quantumff.segue.feature.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -321,7 +322,10 @@ fun PlaylistScreenContent(
                 hasArtist = song.artistId != null,
                 inPlaylist = uiState.isEditable,
             ),
-            onAction = { action -> onTrackAction(index, song, action) },
+            // Play is a tap on the row: the playlist from this song, not the song alone.
+            onAction = { action ->
+                if (action == MediaAction.Play) onTrackClick(index) else onTrackAction(index, song, action)
+            },
             onDismissRequest = { trackMenu = null },
         )
     }
@@ -419,6 +423,9 @@ private fun PlaylistDetail(
         onBackClick = onBackClick,
         onPlayClick = if (canPlayOrPause && !uiState.isEditing) onPlayClick else null,
         isPlaying = isSourcePlaying,
+        isSelecting = selection.isActive,
+        // The list to edit starts right under the title bar.
+        showHero = !uiState.isEditing,
         topBarActions = {
             if (uiState.isEditing) {
                 SaveButton(uiState, onSaveClick)
@@ -440,23 +447,21 @@ private fun PlaylistDetail(
             }
         },
         heroActions = {
-            if (!uiState.isEditing) {
-                SegueIconButton(
-                    icon = SegueIcons.Shuffle,
-                    contentDescription = stringResource(R.string.feature_playlist_shuffle),
-                    onClick = onShuffleClick,
-                    enabled = uiState.canPlay,
-                )
-                HeroPills(
-                    onPlay = onPlayClick,
-                    onPlayNext = { onQueueClick(QueuePlacement.Next) },
-                    onAddToQueue = { onQueueClick(QueuePlacement.End) },
-                    isPlaying = isSourcePlaying,
-                    enabled = uiState.canPlay,
-                    playEnabled = canPlayOrPause,
-                )
-                DownloadButton(status = uiState.download, onClick = onDownloadClick)
-            }
+            SegueIconButton(
+                icon = SegueIcons.Shuffle,
+                contentDescription = stringResource(R.string.feature_playlist_shuffle),
+                onClick = onShuffleClick,
+                enabled = uiState.canPlay,
+            )
+            HeroPills(
+                onPlay = onPlayClick,
+                onPlayNext = { onQueueClick(QueuePlacement.Next) },
+                onAddToQueue = { onQueueClick(QueuePlacement.End) },
+                isPlaying = isSourcePlaying,
+                enabled = uiState.canPlay,
+                playEnabled = canPlayOrPause,
+            )
+            DownloadButton(status = uiState.download, onClick = onDownloadClick)
         },
     ) {
         if (uiState.offlineStatus != OfflineStatus.Online) {
@@ -592,10 +597,13 @@ private fun TrackRowsSkeleton() {
 
 /**
  * Edit mode's Save, in the top bar so it stays in reach (DESIGN.md §4.5). The bar's back arrow is the one
- * way to leave without saving, and asks first when there are changes to lose.
+ * way to leave without saving, and asks first when there are changes to lose. With nothing to save yet it is an
+ * outline, whose label still reads on the bar's tint.
  */
 @Composable
 private fun SaveButton(uiState: PlaylistUiState, onClick: () -> Unit) {
+    val filled = uiState.canSave || uiState.isSaving
+    val unavailable = MaterialTheme.colorScheme.onSurface.copy(alpha = SAVE_UNAVAILABLE_ALPHA)
     Button(
         onClick = onClick,
         enabled = uiState.canSave && !uiState.isSaving,
@@ -603,14 +611,18 @@ private fun SaveButton(uiState: PlaylistUiState, onClick: () -> Unit) {
         colors = ButtonDefaults.buttonColors(
             containerColor = SegueTheme.colors.play,
             contentColor = SegueTheme.colors.onPlay,
+            // While it saves, the pill stays as it was, around the spinner.
+            disabledContainerColor = if (uiState.isSaving) SegueTheme.colors.play else Color.Transparent,
+            disabledContentColor = unavailable,
         ),
+        border = if (filled) null else BorderStroke(SegueSizes.hairline, unavailable),
         contentPadding = PaddingValues(horizontal = SegueSpacing.lg),
         modifier = Modifier
             .padding(end = SegueSpacing.sm)
             .heightIn(min = SegueSizes.detailTopBarPlay),
     ) {
         if (uiState.isSaving) {
-            InlineSpinner()
+            InlineSpinner(color = SegueTheme.colors.onPlay)
         } else {
             Text(stringResource(R.string.feature_playlist_save), style = MaterialTheme.typography.labelLarge)
         }
@@ -758,6 +770,9 @@ private const val SKELETON_ROWS = 4
 private const val COMMENT_MAX_LINES = 2
 private const val COLUMNS_KEY = "columns"
 private const val TRACK_TYPE = "track"
+
+/** Save's outline and label while there is nothing to save: dimmed, but still readable on the hero's tint. */
+private const val SAVE_UNAVAILABLE_ALPHA = 0.60f
 
 private val PreviewPlaylist =
     Playlist("1", "Road trip", "Songs for the long drive", "demo", true, 3, 720, null, null, null, readonly = false)

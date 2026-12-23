@@ -35,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,7 +68,8 @@ import kotlinx.coroutines.flow.collectLatest
  * the follow until the "Sync" chip is tapped or 5s pass. Tapping a line ("Seek here") seeks to it. With reduce
  * motion on, lines only fade, all at full size, and the list jumps to the active line.
  *
- * Lines fade out over the top and bottom [EDGE_FADE] of the panel, synced and unsynced alike.
+ * Lines fade out over the top and bottom [EDGE_FADE] of the panel, synced and unsynced alike. Unsynced
+ * ones start right under what stands over the panel, and fade at the top only once scrolled.
  *
  * Pinching the lyrics changes their text size in steps ([LyricsZoom]).
  *
@@ -245,13 +247,15 @@ private fun SyncedLyrics(
 @Composable
 private fun UnsyncedLyrics(content: LyricsContent.Unsynced, zoom: LyricsZoom, modifier: Modifier = Modifier) {
     val lines = remember(content) { content.lines.asStanzas() }
+    val listState = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize().pinchLyrics(zoom)) {
         LazyColumn(
-            // At rest at either end, the first and last lines sit clear of the fade.
-            contentPadding = PaddingValues(vertical = maxHeight * EDGE_FADE),
+            state = listState,
+            // At rest at its end, the last line sits clear of the fade. At the start nothing fades.
+            contentPadding = PaddingValues(top = SegueSpacing.sm, bottom = maxHeight * EDGE_FADE),
             modifier = Modifier
                 .fillMaxSize()
-                .fadeEdges()
+                .fadeEdges(top = listState::firstItemPassed)
                 .followFingers(zoom),
         ) {
             items(lines) { line ->
@@ -273,6 +277,13 @@ private fun UnsyncedLyrics(content: LyricsContent.Unsynced, zoom: LyricsZoom, mo
     }
 }
 
+/** How much of the first item has scrolled out at the top, from 0 to 1. */
+private fun LazyListState.firstItemPassed(): Float {
+    val first = layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0f
+    if (firstVisibleItemIndex > 0 || first.size == 0) return 1f
+    return (firstVisibleItemScrollOffset.toFloat() / first.size).coerceIn(0f, 1f)
+}
+
 /** These lines with each run of blank ones as a single empty line, and none at either end. */
 internal fun List<String>.asStanzas(): List<String> = map { it.trim() }
     .filterIndexed { index, line -> line.isNotEmpty() || getOrNull(index - 1)?.isNotBlank() == true }
@@ -285,20 +296,27 @@ private fun lyricStyle(size: TextUnit): TextStyle = MaterialTheme.typography.hea
     lineHeight = LINE_HEIGHT,
 )
 
-/** Fades the lines out over the top and bottom [EDGE_FADE] of the panel, whatever is behind them. */
-private fun Modifier.fadeEdges(): Modifier = this
-    // Its own layer, so the mask below cuts only the lines.
+/**
+ * Fades the lines out over the top and bottom [EDGE_FADE] of the panel, whatever is behind them.
+ *
+ * @param top how much of the top's fade shows, from 0 to 1; read while drawing.
+ */
+private fun Modifier.fadeEdges(top: () -> Float = { 1f }): Modifier = this
+    // Its own layer, so the masks below cut only the lines.
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
-        val mask = Brush.verticalGradient(
+        val fade = size.height * EDGE_FADE
+        val topMask = Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, endY = fade)
+        val bottomMask = Brush.verticalGradient(
             0f to Color.Transparent,
-            EDGE_FADE to Color.Black,
-            1f - EDGE_FADE to Color.Black,
-            1f to Color.Transparent,
+            1f to Color.Black,
+            startY = size.height - fade,
+            endY = size.height,
         )
         onDrawWithContent {
             drawContent()
-            drawRect(mask, blendMode = BlendMode.DstIn)
+            drawRect(topMask, alpha = top(), size = Size(size.width, fade), blendMode = BlendMode.DstOut)
+            drawRect(bottomMask, blendMode = BlendMode.DstOut)
         }
     }
 

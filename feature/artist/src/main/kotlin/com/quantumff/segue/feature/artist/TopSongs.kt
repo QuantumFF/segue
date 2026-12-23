@@ -32,6 +32,33 @@ import com.quantumff.segue.core.model.SongAvailability
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 
+/** How many songs the artist page shows; the header opens all of them. */
+internal const val TOP_SONGS_PREVIEW = 5
+
+/**
+ * Whether the artist page shows the server's [top] songs. It shows the library's most played instead when there
+ * are none, or when offline none of the rows it would show can play. Null [top] is still being fetched: online
+ * the page waits for it, so the section doesn't change under a finger.
+ */
+internal fun showsTopSongs(top: List<Song>?, availability: SongAvailability): Boolean = when {
+    top == null -> !availability.isOffline
+    availability.isOffline -> top.take(TOP_SONGS_PREVIEW).any(availability::isAvailable)
+    else -> top.isNotEmpty()
+}
+
+/**
+ * All of an artist's songs: the server's [top] songs in its order, then the rest of the [library]'s, which come
+ * most played first. Offline only the downloaded ones. A top song the library has is shown as the library
+ * has it, so its heart follows a change made anywhere.
+ */
+internal fun artistSongs(top: List<Song>, library: List<Song>, availability: SongAvailability): ImmutableList<Song> {
+    val inLibrary = library.associateBy { it.id }
+    return (top.map { inLibrary[it.id] ?: it } + library)
+        .distinctBy { it.id }
+        .filter(availability::isAvailable)
+        .toImmutableList()
+}
+
 /** What the rows of [artistName]'s top songs show besides the songs. */
 internal data class TopSongRows(
     val artistName: String?,
@@ -66,8 +93,8 @@ internal fun TopSongRows.selectable(songs: List<Song>): ImmutableList<Selectable
 private fun topSongKey(index: Int, song: Song) = "top-$index-${song.id}"
 
 /**
- * An artist's top songs, on their page and in the full list: track rows with art on the side [margin], or
- * with [asTable] a table (DESIGN.md §5.2). They swipe, and a long-press starts multi-select.
+ * An artist's songs, the top ones on their page and all of them in the full list: track rows with art
+ * on the side [margin], or with [asTable] a table (DESIGN.md §5.2). They swipe, and a long-press starts multi-select.
  */
 @Suppress("LongParameterList")
 internal fun LazyListScope.topSongItems(
@@ -136,11 +163,15 @@ internal fun LazyListScope.topSongItems(
     }
 }
 
-/** A top song's ⋮. It has no Go to artist for the artist whose page this is. */
+/**
+ * A song's ⋮ on its artist's pages. [onPlay] does what a tap on its row does. It has no Go to artist for the
+ * artist whose page this is.
+ */
 @Composable
 internal fun TopSongMenu(
     song: Song,
     artistId: String?,
+    onPlay: () -> Unit,
     onAction: (MediaAction) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -151,7 +182,7 @@ internal fun TopSongMenu(
             hasAlbum = song.albumId != null,
             hasArtist = song.artistId != null && song.artistId != artistId,
         ),
-        onAction = onAction,
+        onAction = { if (it == MediaAction.Play) onPlay() else onAction(it) },
         onDismissRequest = onDismissRequest,
     )
 }

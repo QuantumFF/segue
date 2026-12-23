@@ -57,11 +57,11 @@ import com.quantumff.segue.core.designsystem.component.FloatingSelectionToolbarI
 import com.quantumff.segue.core.designsystem.component.HeroDetailLayout
 import com.quantumff.segue.core.designsystem.component.HeroHeaderState
 import com.quantumff.segue.core.designsystem.component.HeroPills
+import com.quantumff.segue.core.designsystem.component.HeroRatingUnderPills
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.Pill
 import com.quantumff.segue.core.designsystem.component.PinnedTrackTableHeader
-import com.quantumff.segue.core.designsystem.component.RatingBar
 import com.quantumff.segue.core.designsystem.component.SegueIconButton
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SelectableTrack
@@ -109,6 +109,7 @@ fun AlbumDetailRoute(
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
+    onArtistAlbumsClick: (artistId: String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onOfflineModeSettingClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -132,6 +133,7 @@ fun AlbumDetailRoute(
         onRetry = viewModel::retry,
         onMessageDismiss = viewModel::onMessageDismiss,
         modifier = modifier,
+        onArtistAlbumsClick = onArtistAlbumsClick,
         onOfflineModeSettingClick = onOfflineModeSettingClick,
         onDownload = viewModel::download,
         onPinAction = viewModel::onPinAction,
@@ -144,7 +146,8 @@ fun AlbumDetailRoute(
 
 /**
  * Album detail (DESIGN.md §4.3): tint hero with the actions and rating, genres, disc-grouped tracks,
- * "More by". A long-press on a track starts multi-select, whose actions are [onSelectionAction].
+ * "More by", whose header opens all of the artist's albums ([onArtistAlbumsClick]). A long-press on a track starts
+ * multi-select, whose actions are [onSelectionAction].
  * The offline chip retries through [onRetry], or in Offline mode opens the setting through
  * [onOfflineModeSettingClick].
  */
@@ -164,6 +167,7 @@ fun AlbumScreen(
     onRetry: () -> Unit,
     onMessageDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onArtistAlbumsClick: (artistId: String) -> Unit = {},
     onDownload: () -> Unit = {},
     onPinAction: (PinAction) -> Unit = {},
     onAlbumAction: (MediaAction) -> Unit = {},
@@ -203,6 +207,7 @@ fun AlbumScreen(
                 onBackClick = onBackClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
+                onArtistAlbumsClick = onArtistAlbumsClick,
                 onGenreClick = onGenreClick,
                 onPlay = onPlay,
                 onHeroPlay = onHeroPlay,
@@ -254,6 +259,7 @@ private fun AlbumContent(
     onBackClick: () -> Unit,
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
+    onArtistAlbumsClick: (artistId: String) -> Unit,
     onGenreClick: (String) -> Unit,
     onPlay: (startIndex: Int, shuffle: Boolean) -> Unit,
     onHeroPlay: () -> Unit,
@@ -307,6 +313,7 @@ private fun AlbumContent(
         onPlayClick = onHeroPlay,
         isPlaying = state.heroPlayback == HeroPlayback.Playing,
         onMoreClick = { albumMenuOpen = true },
+        isSelecting = selection.isActive,
         onSubtitleClick = album.artistId?.let { id -> { onArtistClick(id) } },
         heroActions = {
             ShuffleButton(
@@ -326,21 +333,20 @@ private fun AlbumContent(
             )
         },
         heroSecondaryActions = {
-            RatingBar(
-                rating = album.userRating ?: 0,
-                onRatingChange = onRatingChange,
-                // The stars keep less room at their sides than the heart does, so this lines up the first with
-                // the button above it beside wide art, and centers the row under the pills elsewhere.
-                modifier = Modifier.padding(start = STAR_INSET),
-            )
-            SegueIconButton(
-                icon = if (album.isStarred) SegueIcons.HeartFilled else SegueIcons.Heart,
-                contentDescription = stringResource(
-                    if (album.isStarred) R.string.feature_album_unfavorite else R.string.feature_album_favorite,
-                ),
-                onClick = onToggleStar,
-                tint = if (album.isStarred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
+            HeroRatingUnderPills(rating = album.userRating ?: 0, onRatingChange = onRatingChange) {
+                SegueIconButton(
+                    icon = if (album.isStarred) SegueIcons.HeartFilled else SegueIcons.Heart,
+                    contentDescription = stringResource(
+                        if (album.isStarred) R.string.feature_album_unfavorite else R.string.feature_album_favorite,
+                    ),
+                    onClick = onToggleStar,
+                    tint = if (album.isStarred) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
         },
     ) {
         if (album.genres.isNotEmpty() || state.offlineStatus != OfflineStatus.Online) {
@@ -378,6 +384,7 @@ private fun AlbumContent(
                     albums = cards,
                     onAlbumClick = { onAlbumClick(it.id) },
                     modifier = Modifier.padding(top = SegueSpacing.sectionGap, bottom = SegueSpacing.lg),
+                    onSeeAllClick = album.artistId?.let { id -> { onArtistAlbumsClick(id) } },
                     horizontalPadding = margin,
                 )
             }
@@ -414,7 +421,8 @@ private fun AlbumContent(
             onDismissRequest = { shuffleSheetOpen = false },
         )
     }
-    state.songs.firstOrNull { it.id == menuSongId }?.let { song ->
+    val menuIndex = if (menuSongId == null) -1 else state.songs.indexOfFirst { it.id == menuSongId }
+    state.songs.getOrNull(menuIndex)?.let { song ->
         MediaContextMenu(
             header = song.toMenuHeader(),
             actions = MediaActions.song(
@@ -422,7 +430,8 @@ private fun AlbumContent(
                 hasAlbum = false,
                 hasArtist = song.artistId != null,
             ),
-            onAction = { onSongAction(song, it) },
+            // Play is a tap on the row: the album from this song, not the song alone.
+            onAction = { if (it == MediaAction.Play) onPlay(menuIndex, false) else onSongAction(song, it) },
             onDismissRequest = { menuSongId = null },
         )
     }
@@ -640,10 +649,6 @@ private const val SECONDS_PER_MINUTE = 60L
 private const val MINUTES_PER_HOUR = 60
 private const val COLUMNS_KEY = "columns"
 private const val TRACK_TYPE = "track"
-
-/** How much further in its button a 24 icon is drawn than a 20 star is in its slot. */
-private val STAR_INSET =
-    (SegueSizes.touchTarget - SegueSizes.icon) / 2 - (SegueSizes.ratingStar - SegueSizes.iconSmall) / 2
 private val DISC_HEADER_HEIGHT = SegueSizes.touchTarget - SegueSpacing.sm
 
 internal val PreviewAlbumState = run {

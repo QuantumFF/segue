@@ -27,10 +27,12 @@ import com.quantumff.segue.core.model.SongSortOrder
 import com.quantumff.segue.core.model.SyncProgress
 import com.quantumff.segue.core.model.sectionIndex
 import com.quantumff.segue.core.model.sortKey
+import kotlin.time.Duration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -122,7 +124,13 @@ private fun AlbumFilter.matches(album: Album): Boolean = (starred == null || alb
 class FakeArtistRepository : ArtistRepository {
     val artistsState = MutableStateFlow<List<Artist>>(emptyList())
     val albumsByArtist = MutableStateFlow<Map<String, List<Album>>>(emptyMap())
+
+    /** What [artistSongs] lists, most played first. */
+    val songsByArtist = MutableStateFlow<Map<String, List<Song>>>(emptyMap())
     var topSongs: List<Song> = emptyList()
+
+    /** How long the server takes to name the [topSongs]. */
+    var topSongsDelay: Duration = Duration.ZERO
     var similarSongs: List<Song> = emptyList()
     var info = ArtistInfo(biography = null, similarArtists = persistentListOf())
     var error: RemoteException? = null
@@ -164,6 +172,9 @@ class FakeArtistRepository : ArtistRepository {
     override fun artistAlbums(id: String): Flow<ImmutableList<Album>> =
         albumsByArtist.map { it[id].orEmpty().toImmutableList() }
 
+    override fun artistSongs(id: String): Flow<ImmutableList<Song>> =
+        songsByArtist.map { it[id].orEmpty().toImmutableList() }
+
     override val starredArtists: Flow<ImmutableList<Artist>> =
         artistsState.map { all -> all.filter { it.isStarred }.toImmutableList() }
 
@@ -173,6 +184,7 @@ class FakeArtistRepository : ArtistRepository {
     }
 
     override suspend fun topSongs(artistId: String, count: Int): ImmutableList<Song> {
+        delay(topSongsDelay)
         error?.let { throw it }
         return topSongs.take(count).toImmutableList()
     }
@@ -193,6 +205,10 @@ class FakeLibraryRepository : LibraryRepository {
     val songsState = MutableStateFlow<List<Song>>(emptyList())
 
     override val genres: Flow<ImmutableList<Genre>> = genresState.map { it.toImmutableList() }
+
+    val downloadedGenresState = MutableStateFlow<List<Genre>>(emptyList())
+
+    override val downloadedGenres: Flow<ImmutableList<Genre>> = downloadedGenresState.map { it.toImmutableList() }
 
     /**
      * The downloaded songs: what [songs] lists for [SongFilter.downloaded] true (they need not be

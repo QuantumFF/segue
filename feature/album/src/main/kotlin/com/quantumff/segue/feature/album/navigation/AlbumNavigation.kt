@@ -20,6 +20,7 @@ fun NavGraphBuilder.albumScreen(
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
     onGenreClick: (String) -> Unit,
+    onArtistAlbumsClick: (artistId: String) -> Unit,
     onAddToPlaylist: (List<String>) -> Unit,
     onOfflineModeSettingClick: () -> Unit,
 ) {
@@ -30,6 +31,7 @@ fun NavGraphBuilder.albumScreen(
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
                 onGenreClick = onGenreClick,
+                onArtistAlbumsClick = onArtistAlbumsClick,
                 onAddToPlaylist = onAddToPlaylist,
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
             )

@@ -25,7 +25,7 @@ data class ArtistAlbumsRoute(val artistId: String, val group: String)
 fun NavController.navigateToArtistAlbums(artistId: String, group: ArtistAlbumGroup, navOptions: NavOptions? = null) =
     navigate(ArtistAlbumsRoute(artistId, group.name), navOptions)
 
-/** All of an artist's top songs. */
+/** All of an artist's songs, the server's top songs first. */
 @Serializable
 data class ArtistSongsRoute(val artistId: String)
 

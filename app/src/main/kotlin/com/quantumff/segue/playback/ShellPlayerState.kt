@@ -24,6 +24,7 @@ data class ShellPlayerState(
     val next: AdjacentTrack? = null,
     val durationMillis: Long = 0,
     val repeatMode: RepeatMode = RepeatMode.Off,
+    val sleepTimerOn: Boolean = false,
     /** A newer queue from another device: the "Continue from <device>" bar. Independent of [current]. */
     val remoteOffer: RemoteQueueOffer? = null,
     /** The current song failed to play: the "Couldn't play <title>" snackbar. */
@@ -70,6 +71,7 @@ internal fun PlayerUiState.toShellPlayerState(): ShellPlayerState {
         next = neighbor(+1),
         durationMillis = durationMillis,
         repeatMode = repeatMode,
+        sleepTimerOn = sleepTimer != null,
         remoteOffer = remoteQueue,
         playbackError = playbackError,
     )

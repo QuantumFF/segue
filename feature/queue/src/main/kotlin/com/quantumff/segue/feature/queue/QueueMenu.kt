@@ -17,6 +17,8 @@ import kotlinx.collections.immutable.toImmutableList
 
 /** Rows of a queue track's ⋮ menu, in menu order (DESIGN.md §4.8). */
 enum class QueueMenuAction {
+    /** Plays the row's song, as a tap on the row does. */
+    Play,
     PlayNext,
     AddToPlaylist,
 
@@ -29,32 +31,36 @@ enum class QueueMenuAction {
 }
 
 /**
- * The items of [track]'s menu, labelled by [label] from a string resource: Play next and Add to playlist
- * are the buttons across its top, as in every other song's sheet, and the rest rows. Play next is left out
- * where it would not move the track, and Go to album or artist when the song has none. Remove
- * from queue is destructive, so it comes last, in `error`. Related rows form groups (DESIGN.md §5.7).
+ * The items of [track]'s menu, labelled by [label] from a string resource: Play, Play next and Add to
+ * playlist are the buttons across its top (Symfonium), and the rest rows. Play is left out for the
+ * current track, Play next where it would not move the track, and Go to album or artist when the song
+ * has none. Remove from queue is destructive, so it comes last, in `error`. Related rows form groups
+ * (DESIGN.md §5.7).
  */
-internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String): ImmutableList<ContextMenuItem> =
-    QueueMenuAction.entries
+internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String): ImmutableList<ContextMenuItem> {
+    val shown = QueueMenuAction.entries
         .filter { action ->
             when (action) {
+                QueueMenuAction.Play -> !track.row.isCurrent
                 QueueMenuAction.PlayNext -> track.canPlayNext
                 QueueMenuAction.GoToAlbum -> track.song.albumId != null
                 QueueMenuAction.GoToArtist -> track.song.artistId != null
                 else -> true
             }
         }
-        .map { action ->
-            ContextMenuItem(
-                id = action.name,
-                label = label(action.label(track.song.isStarred)),
-                icon = action.icon(track.song.isStarred),
-                destructive = action == QueueMenuAction.Remove,
-                group = action.group,
-                quick = action in QUICK_ACTIONS,
-            )
-        }
-        .toImmutableList()
+    // The current track has only Add to playlist left of them: a row like the others, not one wide button.
+    val quick = shown.filter { it in QUICK_ACTIONS }.takeIf { it.size > 1 }.orEmpty()
+    return shown.map { action ->
+        ContextMenuItem(
+            id = action.name,
+            label = label(action.label(track.song.isStarred)),
+            icon = action.icon(track.song.isStarred),
+            destructive = action == QueueMenuAction.Remove,
+            group = action.group,
+            quick = action in quick,
+        )
+    }.toImmutableList()
+}
 
 /**
  * A queue track's ⋮ menu: the shared context sheet. It is raised from Now Playing's Queue panel,
@@ -88,12 +94,12 @@ internal fun QueueTrackMenu(
 }
 
 /** The buttons across the top of the sheet (DESIGN.md §5.7). */
-private val QUICK_ACTIONS = setOf(QueueMenuAction.PlayNext, QueueMenuAction.AddToPlaylist)
+private val QUICK_ACTIONS = setOf(QueueMenuAction.Play, QueueMenuAction.PlayNext, QueueMenuAction.AddToPlaylist)
 
 /** Playing, the library, going somewhere, then what takes something away. */
 private val QueueMenuAction.group: Int
     get() = when (this) {
-        QueueMenuAction.PlayNext -> 0
+        QueueMenuAction.Play, QueueMenuAction.PlayNext -> 0
         QueueMenuAction.AddToPlaylist, QueueMenuAction.Favorite -> 1
         QueueMenuAction.GoToAlbum, QueueMenuAction.GoToArtist, QueueMenuAction.Info -> 2
         QueueMenuAction.Remove -> 3
@@ -101,6 +107,7 @@ private val QueueMenuAction.group: Int
 
 @StringRes
 private fun QueueMenuAction.label(starred: Boolean): Int = when (this) {
+    QueueMenuAction.Play -> DesignR.string.ds_play
     QueueMenuAction.PlayNext -> DesignR.string.ds_action_play_next
     QueueMenuAction.Remove -> R.string.feature_queue_menu_remove
     QueueMenuAction.AddToPlaylist -> DesignR.string.ds_action_add_to_playlist
@@ -111,6 +118,7 @@ private fun QueueMenuAction.label(starred: Boolean): Int = when (this) {
 }
 
 private fun QueueMenuAction.icon(starred: Boolean): ImageVector = when (this) {
+    QueueMenuAction.Play -> SegueIcons.PlayFilled
     QueueMenuAction.PlayNext -> SegueIcons.PlayNext
     QueueMenuAction.Remove -> SegueIcons.Remove
     QueueMenuAction.AddToPlaylist -> SegueIcons.AddToPlaylist

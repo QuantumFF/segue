@@ -386,7 +386,7 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * "Upload queue": saves the queue to the server now. False if the queue is empty or the player
+     * "Save queue to server": saves the queue to the server now. False if the queue is empty or the player
      * could not be reached. Throws RemoteException.
      */
     override suspend fun uploadQueue(): Boolean = withContext(mainDispatcher) {
@@ -409,7 +409,7 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * "Download queue": the queue saved on the server, for [adoptDownloadedQueue]; null if none.
+     * "Load queue from server": the queue saved on the server, for [adoptDownloadedQueue]; null if none.
      * Throws RemoteException.
      */
     override suspend fun fetchRemoteQueue(): RemotePlayQueue? = queueSync.fetchNow()

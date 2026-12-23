@@ -54,6 +54,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -113,7 +114,7 @@ internal fun NowPlayingBackground(coverArtId: String?, modifier: Modifier = Modi
 }
 
 /**
- * The square art, as large as fits (at most [SegueSizes.nowPlayingArtMax]), radius `lg` with the
+ * The square art, as large as fits (at most [maxSide]), radius `lg` with the
  * Now Playing shadow. Swiping it pages to the previous or next track like the mini player; tap
  * plays or pauses once no second tap has followed, long-press opens the track menu. A double-tap
  * favorites the current track and pops a heart over its art; so does the art's "Favorite"
@@ -135,9 +136,10 @@ internal fun ArtPager(
     onLongClick: () -> Unit,
     onFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    maxSide: Dp = SegueSizes.nowPlayingArtMax,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side = min(min(maxWidth - SegueSpacing.xl * 2, maxHeight - SegueSpacing.xl), SegueSizes.nowPlayingArtMax)
+        val side = min(min(maxWidth - SegueSpacing.xl * 2, maxHeight - SegueSpacing.xl), maxSide)
         val current = AdjacentArt(track.coverArtId, track.timelineIndex)
         // Per track, so a heart still fading does not stay over the next track's art.
         var heartPops by remember(current) { mutableIntStateOf(0) }
@@ -167,7 +169,7 @@ internal fun ArtPager(
                 val shadowColor = SegueTheme.colors.shadow.copy(alpha = SegueShadows.NOW_PLAYING_ART_ALPHA)
                 CoverArt(
                     coverArtId = art.coverArtId,
-                    displaySize = SegueSizes.nowPlayingArtMax,
+                    displaySize = maxSide,
                     shape = SegueShapes.lg,
                     crossfade = false,
                     modifier = Modifier

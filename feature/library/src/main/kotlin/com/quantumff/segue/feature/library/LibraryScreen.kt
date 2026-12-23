@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -185,8 +184,6 @@ internal sealed interface LibraryEvent {
 
     data class PlayAlbums(val order: AlbumOrder, val placement: QueuePlacement) : LibraryEvent
 
-    data class ShuffleGenreAlbums(val genre: String) : LibraryEvent
-
     data object OpenAccount : LibraryEvent
 
     data object OpenDownloads : LibraryEvent
@@ -294,7 +291,6 @@ fun LibraryScreen(
                 LibraryEvent.Refresh -> viewModel.refresh()
                 LibraryEvent.ShuffleAll -> viewModel.shuffleAll()
                 is LibraryEvent.PlayAlbums -> viewModel.playAlbums(event.order, event.placement)
-                is LibraryEvent.ShuffleGenreAlbums -> viewModel.shuffleGenreAlbums(event.genre)
                 LibraryEvent.OpenAccount -> onAccountClick()
                 LibraryEvent.OpenDownloads -> onDownloadsClick()
                 is LibraryEvent.OpenAlbum -> onAlbumClick(event.id)
@@ -360,68 +356,80 @@ internal fun LibraryContent(
     PinTabsToTop(state, albums, artists, songs, scroll)
     val libraryPager = rememberLibraryPager(state.tab)
     SyncLibraryPager(libraryPager, state.tab, onSettle = { onEvent(LibraryEvent.SelectTab(it)) })
+    val header = rememberLibraryHeader(isSelecting = selection != null)
+    // A tab opens with its header, and one with nothing to scroll never lacks it.
+    LaunchedEffect(header, state.tab, state.screenState(state.tab)) { header.show() }
+    TabReselectEffect(reselections) { header.show() }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val margin = screenMargin(maxWidth)
         val sidePadding = Modifier.padding(horizontal = extraScreenMargin(margin))
-        Column(Modifier.fillMaxSize()) {
-            LibraryTopBar(
-                modifier = sidePadding,
-                state = state,
-                onEvent = onEvent,
-                onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } },
-            )
-            LibraryTabRow(libraryPager.pager, margin, onSelect = libraryPager::show)
-            // Says why the lists are shorter offline (DESIGN.md §5.8).
-            OfflineStatusChip(
-                status = state.offlineStatus,
-                modifier = Modifier.padding(start = margin, top = SegueSpacing.sm, end = margin),
-            )
-            // Offline, a sync that waits for the network has nothing to add to the offline chip.
-            if (!(state.offlineStatus.isShowingDownloads && state.syncProgress == SyncProgress.Pending)) {
-                SyncStatusBar(
-                    progress = state.syncProgress,
-                    onRetryClick = { onEvent(LibraryEvent.Refresh) },
+        LibraryHeaderLayout(
+            header = header,
+            modifier = Modifier.fillMaxSize(),
+            title = {
+                LibraryTopBar(
                     modifier = sidePadding,
-                )
-            }
-            if (state.tab != LibraryTab.Downloads) {
-                FilterRow(
                     state = state,
                     onEvent = onEvent,
-                    onPickerClick = { picker = it },
-                    // Swipes on the row, and the chips' scroll past their end, go to the pager.
-                    modifier = Modifier.swipesPages(libraryPager.pager),
+                    onCreatePlaylistClick = playlistsTab?.let { { creatingPlaylist = true } },
                 )
-            }
-            LibraryPages(
-                libraryPager = libraryPager,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag(LIBRARY_PAGER_TAG)
-                    // The tab row is how TalkBack changes tabs; the pager isn't a control of its own.
-                    .semantics { hideFromAccessibility() },
-            ) { tab, pageModifier ->
-                val tabReselections =
-                    remember(reselections, libraryPager) { libraryPager.whileShown(tab, reselections) }
-                LibraryTabPage(
-                    tab = tab,
-                    state = state,
-                    albums = albums,
-                    artists = artists,
-                    songs = songs,
-                    scroll = scroll,
-                    onEvent = onEvent,
-                    modifier = pageModifier.fillMaxSize().then(sidePadding),
-                    onMenu = { menu = it },
-                    downloadsTab = downloadsTab?.let { slot -> { slot(tabReselections) } },
-                    playlistsTab = playlistsTab?.let { slot ->
-                        { slot(creatingPlaylist, { creatingPlaylist = it }, tabReselections) }
-                    },
-                    reselections = tabReselections,
+            },
+            tabs = { LibraryTabRow(libraryPager.pager, margin, onSelect = libraryPager::show) },
+            below = {
+                // Says why the lists are shorter offline (DESIGN.md §5.8).
+                OfflineStatusChip(
+                    status = state.offlineStatus,
+                    modifier = Modifier.padding(start = margin, top = SegueSpacing.sm, end = margin),
                 )
-            }
-        }
+                // Offline, a sync that waits for the network has nothing to add to the offline chip.
+                if (!(state.offlineStatus.isShowingDownloads && state.syncProgress == SyncProgress.Pending)) {
+                    SyncStatusBar(
+                        progress = state.syncProgress,
+                        onRetryClick = { onEvent(LibraryEvent.Refresh) },
+                        // Clear of the tab row's own line.
+                        modifier = sidePadding.padding(top = SegueSpacing.xs),
+                    )
+                }
+                if (state.tab != LibraryTab.Downloads) {
+                    FilterRow(
+                        state = state,
+                        onEvent = onEvent,
+                        onPickerClick = { picker = it },
+                        // Swipes on the row, and the chips' scroll past their end, go to the pager.
+                        modifier = Modifier.swipesPages(libraryPager.pager),
+                    )
+                }
+            },
+            pages = {
+                LibraryPages(
+                    libraryPager = libraryPager,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(LIBRARY_PAGER_TAG)
+                        // The tab row is how TalkBack changes tabs; the pager isn't a control of its own.
+                        .semantics { hideFromAccessibility() },
+                ) { tab, pageModifier ->
+                    val tabReselections =
+                        remember(reselections, libraryPager) { libraryPager.whileShown(tab, reselections) }
+                    LibraryTabPage(
+                        tab = tab,
+                        state = state,
+                        albums = albums,
+                        artists = artists,
+                        songs = songs,
+                        scroll = scroll,
+                        onEvent = onEvent,
+                        modifier = pageModifier.fillMaxSize().then(sidePadding),
+                        onMenu = { menu = it },
+                        downloadsTab = downloadsTab?.let { slot -> { slot(tabReselections) } },
+                        playlistsTab = playlistsTab?.let { slot ->
+                            { slot(creatingPlaylist, { creatingPlaylist = it }, tabReselections) }
+                        },
+                        reselections = tabReselections,
+                    )
+                }
+            },
+        )
         FloatingSelectionToolbar(
             state = selection?.let { SelectionToolbarState(count = it.ids.size, allFavorites = it.allFavorites) },
             onClose = { onEvent(LibraryEvent.ClearSelection) },
@@ -903,7 +911,7 @@ private fun TabContent(
 
         LibraryTab.Genres -> when {
             screen != ScreenState.Content -> TabWithoutContent(screen, TabSkeleton.Tiles, gridPadding, sync) {
-                TabEmpty(LibraryTab.Genres, listPadding, sync)
+                if (state.isOffline) OfflineGenresEmpty(listPadding) else TabEmpty(LibraryTab.Genres, listPadding, sync)
             }
 
             else -> GenreGrid(state.genres, gridPadding, scroll.grid(LibraryTab.Genres), firstItemFocus, onEvent)
@@ -1120,7 +1128,7 @@ private fun SongList(
     val selected = picker.selected
     val asTable = showsTrackTable()
     Column {
-        // The filter row above is pinned too, so the columns stay named as the songs scroll.
+        // Above the list like the tabs, so the columns stay named as the songs scroll.
         if (asTable) TrackTableHeader(leading = TrackRowLeading.Art, showAlbum = true)
         LazyColumn(
             state = listState,
@@ -1215,25 +1223,11 @@ private fun GenreGrid(
                     genre.albumCount,
                     NumberFormat.getIntegerInstance().format(genre.albumCount),
                 ),
-                trailing = {
-                    // Small and muted: the same icon on every tile must not outweigh the names.
-                    IconButton(onClick = { onEvent(LibraryEvent.ShuffleGenreAlbums(genre.name)) }) {
-                        Icon(
-                            imageVector = SegueIcons.ShuffleAlbums,
-                            contentDescription =
-                                stringResource(R.string.feature_library_shuffle_genre_albums, genre.name),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = GENRE_SHUFFLE_ALPHA),
-                            modifier = Modifier.size(SegueSizes.iconSmall),
-                        )
-                    }
-                },
                 modifier = Modifier.focusIfFirst(index, firstItemFocus),
             )
         }
     }
 }
-
-private const val GENRE_SHUFFLE_ALPHA = 0.7f
 
 /** Offline with nothing downloaded in this tab. */
 @Composable
@@ -1243,6 +1237,18 @@ private fun OfflineEmpty(contentPadding: PaddingValues) {
             icon = SegueIcons.Offline,
             title = stringResource(R.string.feature_library_offline_empty_title),
             message = stringResource(R.string.feature_library_offline_empty_message),
+        )
+    }
+}
+
+/** Offline with no genre among the downloads, whether or not there are any. */
+@Composable
+private fun OfflineGenresEmpty(contentPadding: PaddingValues) {
+    ScrollableEmpty(contentPadding) {
+        EmptyState(
+            icon = SegueIcons.Offline,
+            title = stringResource(R.string.feature_library_offline_empty_title),
+            message = stringResource(R.string.feature_library_offline_genres_empty_message),
         )
     }
 }

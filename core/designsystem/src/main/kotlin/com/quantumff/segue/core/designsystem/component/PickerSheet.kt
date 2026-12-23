@@ -111,7 +111,10 @@ fun PickerHeading(title: String, modifier: Modifier = Modifier) {
                 .padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.md)
                 .semantics { heading() },
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = SegueSpacing.lg),
+        )
         Spacer(Modifier.height(SegueSpacing.xs))
     }
 }

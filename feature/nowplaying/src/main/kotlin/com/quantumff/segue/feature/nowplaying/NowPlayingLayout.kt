@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 
 /**
@@ -79,6 +80,23 @@ internal fun nowPlayingLayout(window: WindowShape): NowPlayingLayout {
         else -> NowPlayingLayout.Portrait
     }
 }
+
+/**
+ * The portrait art's side in a window [width] wide, with [room] for it and the gaps between the controls.
+ * On a phone it is as wide as the screen less its margins. A foldable's inner screen or a tablet is wider
+ * than its height allows, so there the art takes what height the gaps can spare, up to [WIDE_ART_MAX].
+ */
+internal fun portraitArt(width: Dp, room: Dp): Dp {
+    val fromWidth = width - SegueSpacing.xl * 2
+    val fromHeight = (room - SegueSpacing.xl - WIDE_GAPS).coerceIn(SegueSizes.nowPlayingArtMax, WIDE_ART_MAX)
+    return min(fromWidth, fromHeight)
+}
+
+/** What a wide window keeps for the gaps around the seekbar and transport, and above and below the art. */
+private val WIDE_GAPS = 64.dp
+
+/** Past this the art would need more than the largest cover the server sends. */
+private val WIDE_ART_MAX = 560.dp
 
 /** The spaces around the seekbar and transport: over the seekbar, under its times, and under the transport. */
 internal data class PlayerGaps(val aboveSeekbar: Dp, val belowTimes: Dp, val belowTransport: Dp)

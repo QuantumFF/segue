@@ -89,6 +89,7 @@ class BufferingRingScreenshotTest {
         onMoreClick = {},
         onVolumeChange = {},
         onSeek = {},
+        onSleepTimerClick = {},
     )
 
     private companion object {

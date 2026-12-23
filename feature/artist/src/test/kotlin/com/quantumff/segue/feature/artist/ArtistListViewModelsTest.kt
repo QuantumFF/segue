@@ -9,12 +9,15 @@ import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.AlbumOrder
 import com.quantumff.segue.core.model.AlbumPlayRequest
 import com.quantumff.segue.core.model.AlbumSource
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.ScreenState
+import com.quantumff.segue.core.model.SongAvailability
+import com.quantumff.segue.core.model.SongDownload
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.play.FakePlayerStateSource
@@ -26,11 +29,14 @@ import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakeStarRatingRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-/** The full lists the artist page's headers open: all albums, and all top songs. */
+/** The full lists the artist page's headers open: all albums, and all songs. */
 class ArtistListViewModelsTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -66,6 +72,13 @@ class ArtistListViewModelsTest {
         actions,
         snackbars,
     )
+
+    /** Songs of the artist in the library, most played first. */
+    private fun listInLibrary(vararg ids: String) {
+        artists.songsByArtist.value = mapOf("artist-1" to ids.map { TestData.song(it) })
+    }
+
+    private fun completed(id: String) = SongDownload(id, DownloadState.Completed, progress = 1f)
 
     private fun seedAlbums() {
         artists.albumsByArtist.value = mapOf(
@@ -147,25 +160,85 @@ class ArtistListViewModelsTest {
     }
 
     @Test
-    fun `offline there are no top songs until the device is back online`() = runTest {
-        artists.topSongs = listOf(TestData.song("t1"))
-        offline.isOffline.value = true
+    fun `the top songs lead, then the artist's others by plays, each once`() = runTest {
+        artists.topSongs = listOf(TestData.song("hit"), TestData.song("classic"))
+        listInLibrary("played", "classic", "hit", "unplayed")
 
         songsViewModel().uiState.test {
-            assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Error(ScreenState.Cause.Offline))
-            offline.isOffline.value = false
-            assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Content)
+            assertThat(expectMostRecentItem().songs.map { it.id })
+                .containsExactly("hit", "classic", "played", "unplayed").inOrder()
         }
     }
 
     @Test
-    fun `an artist with no top songs is empty, and a failed load is an error`() = runTest {
+    fun `the list waits for the top songs, but not for a slow server`() = runTest {
+        artists.topSongs = listOf(TestData.song("hit"))
+        listInLibrary("played", "hit")
+        artists.topSongsDelay = 2.seconds
+        songsViewModel().uiState.test {
+            assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Loading)
+            assertThat(awaitItem().songs.map { it.id }).containsExactly("hit", "played").inOrder()
+        }
+
+        artists.topSongsDelay = 1.minutes
+        songsViewModel().uiState.test {
+            assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Loading)
+            assertThat(awaitItem().songs.map { it.id }).containsExactly("played", "hit").inOrder()
+        }
+    }
+
+    @Test
+    fun `offline only downloaded songs are listed and played, and the server is not asked`() = runTest {
+        artists.topSongs = listOf(TestData.song("hit"))
+        listInLibrary("played", "hit", "unplayed")
+        offline.isOffline.value = true
+        downloads.songDownloads.value = persistentMapOf("hit" to completed("hit"), "unplayed" to completed("unplayed"))
+        val viewModel = songsViewModel()
+
+        viewModel.uiState.test {
+            assertThat(expectMostRecentItem().songs.map { it.id }).containsExactly("hit", "unplayed").inOrder()
+            viewModel.play(QueuePlacement.Next)
+            assertThat((play.plays.single().target as PlayTarget.Songs).songs.map { it.id })
+                .containsExactly("hit", "unplayed").inOrder()
+
+            // Back online the top songs come after all, and go first.
+            offline.isOffline.value = false
+            assertThat(expectMostRecentItem().songs.map { it.id })
+                .containsExactly("hit", "played", "unplayed").inOrder()
+        }
+    }
+
+    @Test
+    fun `nothing downloaded offline is empty, not an error`() = runTest {
+        listInLibrary("played")
+        offline.isOffline.value = true
+
+        songsViewModel().uiState.test {
+            val state = expectMostRecentItem()
+            assertThat(state.screen).isEqualTo(ScreenState.Empty)
+            assertThat(state.offlineStatus.isShowingDownloads).isTrue()
+        }
+    }
+
+    @Test
+    fun `the library's songs show when the server fails, which is an error only without any`() = runTest {
         songsViewModel().uiState.test { assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Empty) }
 
         artists.error = RemoteException.Unreachable(IOException())
         songsViewModel().uiState.test {
             assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Error(ScreenState.Cause.Server))
+            listInLibrary("played")
+            assertThat(expectMostRecentItem().screen).isEqualTo(ScreenState.Content)
         }
+    }
+
+    @Test
+    fun `a top song the library has shows as it is there`() {
+        val starred = TestData.song("hit", starredAt = 1L)
+
+        val songs = artistSongs(listOf(TestData.song("hit")), listOf(starred), SongAvailability())
+
+        assertThat(songs).containsExactly(starred)
     }
 
     @Test

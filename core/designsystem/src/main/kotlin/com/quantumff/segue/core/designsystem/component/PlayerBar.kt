@@ -44,6 +44,7 @@ import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.preview.PreviewData
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
+import com.quantumff.segue.core.designsystem.theme.SegueAlpha
 import com.quantumff.segue.core.designsystem.theme.SegueShapes
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueSpacing
@@ -62,6 +63,8 @@ data class PlayerBarState(
     val volume: Float,
     /** Stops between the volume slider's ends, so the thumb lands on the device's volume steps. */
     val volumeSteps: Int = 0,
+    /** A sleep timer is running. */
+    val sleepTimerOn: Boolean = false,
 )
 
 /** Callbacks for [PlayerBar], grouped so the bar takes one stable parameter. */
@@ -78,6 +81,8 @@ data class PlayerBarActions(
     val onVolumeChange: (Float) -> Unit,
     /** Seeks the current song, in milliseconds: the seek line. */
     val onSeek: (Long) -> Unit,
+    /** Opens the sleep timer sheet. */
+    val onSleepTimerClick: () -> Unit,
 )
 
 /**
@@ -189,6 +194,9 @@ private fun TransportAndSeek(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val repeatState = stringResource(state.repeatMode.stateLabel)
+    val sleepTimerState = stringResource(
+        if (state.sleepTimerOn) R.string.ds_sleep_timer_on else R.string.ds_sleep_timer_off,
+    )
     Column(modifier) {
         Row(
             // Above the seek row, so these buttons keep the touches where the seek line's 48 overlaps them.
@@ -198,8 +206,14 @@ private fun TransportAndSeek(
             horizontalArrangement = Arrangement.spacedBy(SegueSpacing.sm, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // As wide as the repeat button, so play sits in the middle of the seek line.
-            Spacer(Modifier.width(SegueSizes.touchTarget))
+            // Across from repeat, so play sits in the middle of the seek line.
+            SegueIconButton(
+                icon = SegueIcons.Timer,
+                contentDescription = stringResource(R.string.ds_sleep_timer),
+                onClick = actions.onSleepTimerClick,
+                tint = if (state.sleepTimerOn) MaterialTheme.colorScheme.primary else muted,
+                modifier = Modifier.semantics { stateDescription = sleepTimerState },
+            )
             SegueIconButton(
                 icon = SegueIcons.SkipPrevious,
                 contentDescription = stringResource(R.string.ds_previous),
@@ -240,7 +254,7 @@ private fun TransportAndSeek(
                 onSeek = actions.onSeek,
                 style = SeekLineStyle.playerBar(
                     active = MaterialTheme.colorScheme.onSurface,
-                    inactive = MaterialTheme.colorScheme.outline,
+                    inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = SegueAlpha.SEEK_TRACK),
                 ),
                 modifier = Modifier.weight(1f),
             )
@@ -274,7 +288,7 @@ private fun VolumeSlider(volume: Float, steps: Int, onVolumeChange: (Float) -> U
                 sliderState = sliderState,
                 colors = SliderDefaults.colors(
                     activeTrackColor = MaterialTheme.colorScheme.onSurface,
-                    inactiveTrackColor = MaterialTheme.colorScheme.outline,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = SegueAlpha.SEEK_TRACK),
                     activeTickColor = Color.Transparent,
                     inactiveTickColor = Color.Transparent,
                 ),
@@ -328,6 +342,7 @@ private fun PlayerBarPreview() {
                 onMoreClick = {},
                 onVolumeChange = {},
                 onSeek = {},
+                onSleepTimerClick = {},
             ),
             modifier = Modifier.width(PREVIEW_WIDTH),
         )

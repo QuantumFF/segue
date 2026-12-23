@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,8 @@ data class TrackRowState(
     val trackNumber: Int? = null,
     val coverArtId: String? = null,
     val explicit: Boolean = false,
+    /** A small heart on the art, or before the duration in a numbered row or while selecting (DESIGN.md §5.2). */
+    val isFavorite: Boolean = false,
     val download: DownloadBadgeState? = null,
     /** The queue's current track: title and number in `primary`. */
     val isCurrent: Boolean = false,
@@ -111,6 +114,8 @@ fun TrackRow(
         subtitle.ifEmpty { null },
     ).joinToString(" · ")
     val oneLine = secondLine.isEmpty()
+    // The selection mark fills the art, and a heart over its corner would cut into it.
+    val isHeartOnArt = leading == TrackRowLeading.Art && selection == SelectionState.Off
     // An explicit state replaces Compose's own "Selected", so a selected playing row says both.
     val playingState = stringResource(if (isSelected) R.string.ds_selected_now_playing else R.string.ds_now_playing)
     Row(
@@ -150,6 +155,9 @@ fun TrackRow(
                     )
                     EqualizerBars(animating = state.isPlaying, color = SegueTheme.colors.onArt)
                 }
+                if (state.isFavorite && isHeartOnArt) {
+                    FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(SegueSpacing.xxs), small = true)
+                }
             }
 
             TrackRowLeading.Number -> Box(
@@ -184,7 +192,8 @@ fun TrackRow(
                     modifier = Modifier.spokenTitle(state),
                     style = MaterialTheme.typography.titleSmall,
                     color = titleColor,
-                    maxLines = 1,
+                    // Beside the duration and ⋮, one line of large text holds only a word or two.
+                    maxLines = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -203,6 +212,15 @@ fun TrackRow(
                     )
                 }
             }
+        }
+        if (state.isFavorite && !isHeartOnArt) {
+            Spacer(Modifier.width(SegueSpacing.sm))
+            Icon(
+                imageVector = SegueIcons.HeartFilled,
+                contentDescription = stringResource(R.string.ds_is_favorite),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(SegueSizes.favoriteBadgeIcon),
+            )
         }
         state.download?.let {
             Spacer(Modifier.width(SegueSpacing.sm))

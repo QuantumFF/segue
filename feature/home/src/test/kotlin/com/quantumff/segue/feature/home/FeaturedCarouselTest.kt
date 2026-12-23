@@ -2,6 +2,9 @@ package com.quantumff.segue.feature.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -39,11 +42,14 @@ class FeaturedCarouselTest {
     )
     private val texts = listOf("FEATURED", album.name, album.artist!!, "2007 · 10 songs")
 
+    /** The same on a narrow phone, where the facts take a line each instead of breaking inside one. */
+    private val narrowTexts = texts.dropLast(1) + "2007\n10 songs"
+
     @Test
     fun textNeverRunsUnderThePlayButton() {
         setCarousel(fontScale = 1f)
         val button = compose.onNodeWithContentDescription("Play ${album.name}").getUnclippedBoundsInRoot()
-        texts.forEach { text ->
+        narrowTexts.forEach { text ->
             val bounds = textBounds(text)
             val overlaps = bounds.left < button.right && button.left < bounds.right &&
                 bounds.top < button.bottom && button.top < bounds.bottom
@@ -68,14 +74,33 @@ class FeaturedCarouselTest {
     fun cardGrowsToFitItsTextAtFontScaleTwo() {
         setCarousel(fontScale = 2f)
         val card = compose.onNode(hasClickAction() and hasText(album.name)).getUnclippedBoundsInRoot()
-        assertTrue("card is ${card.height} tall", card.height > CARD_HEIGHT)
-        texts.forEach { text ->
+        assertTrue("card is ${card.height} tall", card.height > 200.dp)
+        narrowTexts.forEach { text ->
             val bounds = textBounds(text)
             assertTrue(
                 "\"$text\" spans ${bounds.top}..${bounds.bottom}, outside the card ${card.top}..${card.bottom}",
                 bounds.top >= card.top && bounds.bottom <= card.bottom,
             )
         }
+    }
+
+    @Test
+    fun theOverlineStaysPutHoweverManyLinesTheTitleTakes() {
+        var shown by mutableStateOf(album)
+        compose.setContent {
+            Scaled(1f) { FeaturedCarousel(persistentListOf(shown), onAlbumClick = {}, onPlayClick = {}) }
+        }
+        val overTwoLines = textBounds("FEATURED")
+        val tall = compose.onNode(hasClickAction() and hasText(shown.name)).getUnclippedBoundsInRoot()
+
+        shown = album.copy(name = "Short")
+        compose.waitForIdle()
+
+        assertEquals(overTwoLines.top, textBounds("FEATURED").top)
+        assertEquals(
+            tall.height,
+            compose.onNode(hasClickAction() and hasText("Short")).getUnclippedBoundsInRoot().height,
+        )
     }
 
     @Test

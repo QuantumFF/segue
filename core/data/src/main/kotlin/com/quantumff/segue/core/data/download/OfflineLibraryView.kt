@@ -10,6 +10,7 @@ import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
+import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.Playlist
@@ -83,6 +84,11 @@ class OfflineLibraryView @Inject constructor(
         },
     ) { playlists, pinned ->
         if (pinned == null) playlists else playlists.filter { it.id in pinned }.toImmutableList()
+    }
+
+    /** The genres to list: offline only those of downloaded music, counting what is downloaded. */
+    val genres: Flow<ImmutableList<Genre>> = isOffline.flatMapLatest { offline ->
+        if (offline) libraryRepository.downloadedGenres else libraryRepository.genres
     }
 
     /** The Artists tab in [sort] order, narrowed by [filter]: offline only artists of downloaded music. */

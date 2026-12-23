@@ -26,7 +26,6 @@
     <string name="feature_library_filter_genre">Genre</string>
     <string name="feature_library_filter_any">Any</string>
     <string name="feature_library_shuffle_all">Shuffle all</string>
-    <string name="feature_library_shuffle_genre_albums">Shuffle %1$s albums</string>
 
     <plurals name="feature_library_album_count">
         <item quantity="one">%1$s album</item>
@@ -74,6 +73,7 @@
     <string name="feature_library_filter_downloaded">Downloaded</string>
     <string name="feature_library_offline_empty_title">You\'re offline</string>
     <string name="feature_library_offline_empty_message">Downloaded music shows here. Pin albums or playlists to listen offline.</string>
+    <string name="feature_library_offline_genres_empty_message">The genres of your downloaded music show here.</string>
     <string name="feature_library_genre_empty_title">No albums in this genre</string>
     <string name="feature_library_genre_empty_message">Albums of this genre appear here once the library has synced</string>
     <string name="feature_library_genre_offline_empty_title">Nothing downloaded in this genre</string>

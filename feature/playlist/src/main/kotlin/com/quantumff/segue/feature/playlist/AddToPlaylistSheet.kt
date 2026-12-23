@@ -134,7 +134,11 @@ fun AddToPlaylistSheetContent(
                 modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            // As in the context sheets.
+            modifier = Modifier.padding(horizontal = SegueSpacing.lg),
+        )
         LazyColumn(Modifier.heightIn(max = SHEET_LIST_MAX_HEIGHT)) {
             item(key = "new", contentType = "new") {
                 NewPlaylistRow(enabled = enabled, onClick = onNewPlaylistClick)

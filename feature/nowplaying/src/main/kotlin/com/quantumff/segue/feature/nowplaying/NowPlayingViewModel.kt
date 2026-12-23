@@ -34,6 +34,7 @@ import com.quantumff.segue.core.model.SongFileInfo
 import com.quantumff.segue.core.model.currentSong
 import com.quantumff.segue.core.playback.FavoriteControls
 import com.quantumff.segue.core.playback.PlaybackController
+import com.quantumff.segue.core.playback.QueueControls
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricSync
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import com.quantumff.segue.feature.nowplaying.lyrics.PlaybackSample
@@ -68,6 +69,7 @@ import kotlinx.coroutines.launch
 class NowPlayingViewModel @Inject constructor(
     private val player: PlayerStateSource,
     private val playback: PlaybackController,
+    queueControls: QueueControls,
     private val favorites: FavoriteControls,
     private val library: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
@@ -101,13 +103,25 @@ class NowPlayingViewModel @Inject constructor(
     private val chosenSpeed = MutableStateFlow<Float?>(null)
     private var chosenSpeedJob: Job? = null
 
-    val uiState: StateFlow<NowPlayingUiState> =
-        combine(player.state, currentSong, currentFileInfo, chosenSpeed) { state, song, file, chosen ->
-            val ui = state.toNowPlayingUiState(song, file)
-            if (chosen == null) ui else ui.copy(speed = chosen)
-        }
-            .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), NowPlayingUiState())
+    private val queueTransfers = QueueTransfers(
+        controls = queueControls,
+        snackbars = snackbars,
+        scope = viewModelScope,
+        hasQueue = { player.state.value.queue.isNotEmpty() },
+    )
+
+    val uiState: StateFlow<NowPlayingUiState> = combine(
+        player.state,
+        currentSong,
+        currentFileInfo,
+        chosenSpeed,
+        queueTransfers.offer,
+    ) { state, song, file, chosen, offer ->
+        val ui = state.toNowPlayingUiState(song, file)
+        ui.copy(speed = chosen ?: ui.speed, queueLoadOffer = offer)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), NowPlayingUiState())
 
     /**
      * Position in milliseconds. Collect it only where it is drawn, while visible: collecting it is
@@ -261,6 +275,8 @@ class NowPlayingViewModel @Inject constructor(
     /** Plays the related songs from [index]. */
     fun playRelated(index: Int) {
         val songs = (related.value as? RelatedUiState.Loaded)?.songs ?: return
+        // Gone while its menu was open.
+        if (index !in songs.indices) return
         viewModelScope.launch { playIntents.play(PlayTarget.Songs(songs, index)) }
     }
 
@@ -302,6 +318,16 @@ class NowPlayingViewModel @Inject constructor(
             snackbars.post(message)
         }
     }
+
+    /** Saves the queue to the server now, whatever the queue sync setting. */
+    fun saveQueueToServer() = queueTransfers.save()
+
+    /** Fetches the saved queue, which asks before it replaces this one ([NowPlayingUiState.queueLoadOffer]). */
+    fun loadQueueFromServer() = queueTransfers.load()
+
+    fun confirmQueueLoad() = queueTransfers.confirmLoad()
+
+    fun cancelQueueLoad() = queueTransfers.cancelLoad()
 
     fun clearQueue() = playback.clearQueue()
 
