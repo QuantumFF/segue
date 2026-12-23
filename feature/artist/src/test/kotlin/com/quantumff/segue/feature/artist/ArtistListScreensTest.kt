@@ -1,9 +1,13 @@
 package com.quantumff.segue.feature.artist
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,13 +16,17 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.QueuePlacement
+import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +89,32 @@ class ArtistListScreensTest {
 
         assertThat(played).containsExactly(1)
         compose.onNodeWithContentDescription("1 selected").assertExists()
+    }
+
+    @Test
+    fun `a drag that selects scrolls only near the list's own edges, below the top bar`() {
+        val songs = List(60) { TestData.song("s$it", title = "Song $it") }.toImmutableList()
+        showSongs(ArtistSongsUiState(artist = artist, songs = songs, isLoading = false))
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(20)
+        // At an edge the list scrolls for as long as the finger stays, so the screen is never idle.
+        compose.mainClock.autoAdvance = false
+
+        list.performTouchInput {
+            down(Offset(centerX, 100.dp.toPx()))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, -4.dp.toPx()))
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("1 selected").assertExists()
+        compose.onNodeWithText("Song 19").assertIsNotDisplayed()
+
+        list.performTouchInput { moveTo(Offset(centerX, 4.dp.toPx())) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Song 19").assertIsDisplayed()
+        list.performTouchInput { up() }
     }
 
     @Test

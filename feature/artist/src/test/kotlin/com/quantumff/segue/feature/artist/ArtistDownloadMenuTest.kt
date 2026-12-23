@@ -28,6 +28,7 @@ class ArtistDownloadMenuTest {
     val compose = createComposeRule()
 
     private var downloads = 0
+    private var instantMixes = 0
     private val pinActions = mutableListOf<PinAction>()
     private val artistActions = mutableListOf<MediaAction>()
 
@@ -71,6 +72,16 @@ class ArtistDownloadMenuTest {
         assertThat(artistActions).isEmpty()
     }
 
+    @Test
+    fun `the menu repeats the hero's Instant mix`() {
+        show(download = null)
+
+        openMenu()
+        compose.onNodeWithText("Instant mix").performClick()
+
+        assertThat(instantMixes).isEqualTo(1)
+    }
+
     /** The top bar's ⋮, which comes after the rows' own. */
     private fun openMenu() = compose.onAllNodesWithContentDescription("More options").onLast().performClick()
 
@@ -86,7 +97,7 @@ class ArtistDownloadMenuTest {
                     onHeroPlay = {},
                     onPlayTopSong = {},
                     onShuffleAlbums = {},
-                    onInstantMix = {},
+                    onInstantMix = { instantMixes++ },
                     onToggleStar = {},
                     onRetry = {},
                     onMessageDismiss = {},

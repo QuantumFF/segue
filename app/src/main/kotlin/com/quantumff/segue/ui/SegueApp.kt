@@ -248,6 +248,8 @@ fun SegueApp(
                                 onInfo = songInfoViewModel::open,
                             )
                         },
+                        // Under the last row, where the panel fades.
+                        contentPadding = PaddingValues(bottom = SegueSpacing.xl),
                     )
                 },
             )

@@ -25,7 +25,7 @@ fun CurrentSongMenu(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val latestOnNoSong by rememberUpdatedState(onNoSong)
-    val song = state.song
+    val song = rememberOpenedSong(state.song)
     if (song == null) {
         // The library answers after the player does, so give it a moment.
         LaunchedEffect(Unit) {
@@ -36,7 +36,7 @@ fun CurrentSongMenu(
     }
     SongMenu(
         song = song,
-        isStarred = state.track?.isStarred == true,
+        isStarred = isStarred(song, state.track),
         isCurrent = true,
         onAction = { viewModel.onSongAction(song, it, host) },
         onDismissRequest = onDismissRequest,

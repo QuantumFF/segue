@@ -16,9 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.Dp
 import com.quantumff.segue.core.designsystem.R
 import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
+import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
 import com.quantumff.segue.core.model.MediaKind
@@ -82,13 +84,17 @@ fun rememberTrackSelectionState(): TrackSelectionState =
 
 /**
  * Lets a drag that follows a long-press ([TrackSelectionState.longPress]) pick the [tracks] it passes.
- * Apply it to a detail page's list. Rows that aren't available are skipped.
+ * Apply it to a page's list. Rows that aren't available are skipped.
+ *
+ * @param topInset how much of the list's top is covered: [collapsedHeroBarHeight] on a page whose bar
+ * collapses over its list, nothing on one whose list starts below its bar.
  */
 @Composable
 fun Modifier.dragToSelectTracks(
     selection: TrackSelectionState,
     list: LazyListState,
     tracks: ImmutableList<SelectableTrack>,
+    topInset: Dp = SegueSpacing.none,
 ): Modifier {
     val indexByKey = remember(tracks) { tracks.withIndex().associate { (index, track) -> track.key to index } }
     return dragToSelect(
@@ -97,10 +103,13 @@ fun Modifier.dragToSelectTracks(
         indexAt = { point -> list.indexAt(point)?.let { list.keyAt(it) }?.let(indexByKey::get) },
         itemAt = { index -> tracks.getOrNull(index)?.takeIf { it.isAvailable } },
         onPick = { track, picked -> selection.set(track.key, picked) },
-        // By the time rows reach the top, the page's bar has collapsed over it.
-        topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SegueSizes.topBar,
+        topInset = topInset,
     )
 }
+
+/** The top bar of a page with a hero, once it has collapsed over the page's list. */
+@Composable
+fun collapsedHeroBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SegueSizes.topBar
 
 private fun LazyListState.keyAt(index: Int): Any? = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
 
@@ -144,7 +153,8 @@ fun BoxScope.TrackSelectionOverlay(
             }
         },
     )
-    if (menuOpen && picked.isNotEmpty()) {
+    if (picked.isEmpty()) menuOpen = false
+    if (menuOpen) {
         val actions = remember(picked, canRemove) {
             val base = MediaActions.selection(
                 kind = MediaKind.Song,

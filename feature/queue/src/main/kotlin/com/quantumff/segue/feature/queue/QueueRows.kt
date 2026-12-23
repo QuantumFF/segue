@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -155,12 +156,15 @@ internal fun HistoryRow(history: QueueListItem.History, onClick: () -> Unit, mod
 /**
  * Symfonium's queue swipes (DESIGN.md §4.8): right = play next (`list-start`, `primary`), left =
  * remove (`trash`, `error`), which slides the row out. Both trigger at 40% of the width, with a
- * haptic tick at the threshold.
+ * haptic tick at the threshold. Accessibility services reorder with Move up and Move down; null leaves
+ * that one out, at the queue's ends.
  */
 @Composable
 internal fun QueueSwipeBox(
     onPlayNext: () -> Unit,
     onRemove: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
@@ -169,6 +173,8 @@ internal fun QueueSwipeBox(
     val error = MaterialTheme.colorScheme.error
     val playNextLabel = stringResource(R.string.feature_queue_play_next)
     val removeLabel = stringResource(R.string.feature_queue_remove)
+    val moveUpLabel = stringResource(R.string.feature_queue_move_up)
+    val moveDownLabel = stringResource(R.string.feature_queue_move_down)
     SwipeActionBox(
         start = remember(primary, playNextLabel) { SwipeAction(SegueIcons.PlayNext, primary, playNextLabel) },
         onStart = onPlayNext,
@@ -176,6 +182,10 @@ internal fun QueueSwipeBox(
         onEnd = onRemove,
         modifier = modifier,
         enabled = enabled,
+        moreActions = listOfNotNull(
+            onMoveUp?.let { CustomAccessibilityAction(moveUpLabel) { it().let { true } } },
+            onMoveDown?.let { CustomAccessibilityAction(moveDownLabel) { it().let { true } } },
+        ),
         content = content,
     )
 }

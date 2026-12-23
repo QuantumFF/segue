@@ -18,7 +18,6 @@ import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.ArtistFilter
 import com.quantumff.segue.core.model.ArtistSortOrder
 import com.quantumff.segue.core.model.CurrentSong
-import com.quantumff.segue.core.model.DownloadOverview
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.GridSize
 import com.quantumff.segue.core.model.LibraryTab
@@ -27,7 +26,6 @@ import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
-import com.quantumff.segue.core.model.PinnedDownload
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.PlayerUiState
 import com.quantumff.segue.core.model.QueuePlacement

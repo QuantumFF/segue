@@ -124,7 +124,7 @@ private fun RelatedSongs(state: RelatedUiState.Loaded, actions: RelatedActions, 
     val songs = state.songs
     val rows = remember(state) { state.trackRows() }
     var menuFor by remember { mutableStateOf<Song?>(null) }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = SegueSpacing.lg)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = SegueSpacing.xl)) {
         item(key = "header", contentType = "header") {
             RelatedHeader(
                 onPlay = { actions.onPlay(0) },

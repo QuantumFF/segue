@@ -8,11 +8,12 @@ import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.playback.QueueControls
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine.Companion.deviceName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** "Load queue from server" over a queue with songs: replace it with [songCount] songs saved by [deviceName]? */
 @Immutable
@@ -20,7 +21,7 @@ data class QueueLoadOffer(val songCount: Int, val deviceName: String)
 
 /**
  * The ⋮ menu's "Save queue to server" and "Load queue from server" (DESIGN.md §4.8): the server's saved
- * queue, by hand, whatever the queue sync setting. One runs at a time, and each says how it went.
+ * queue, by hand, whatever the queue sync setting. They run one after another, and each says how it went.
  *
  * @param hasQueue whether there is a queue here to replace, which asks first.
  */
@@ -31,7 +32,7 @@ internal class QueueTransfers(
     private val hasQueue: () -> Boolean,
 ) {
     private val fetched = MutableStateFlow<RemotePlayQueue?>(null)
-    private var running: Job? = null
+    private val oneAtATime = Mutex()
 
     /** Set while a fetched queue waits for [confirmLoad] or [cancelLoad]. */
     val offer: Flow<QueueLoadOffer?> = fetched.map { it?.let { QueueLoadOffer(it.songs.size, it.deviceName) } }
@@ -79,10 +80,9 @@ internal class QueueTransfers(
         LOAD_FAILED
     }
 
-    /** Runs [transfer] unless one is running, then shows its message, if any. */
+    /** Runs [transfer] once those before it are done, then shows its message, if any. */
     private fun run(transfer: suspend () -> SnackbarText?) {
-        if (running?.isActive == true) return
-        running = scope.launch { transfer()?.let { snackbars.post(it) } }
+        scope.launch { oneAtATime.withLock { transfer() }?.let { snackbars.post(it) } }
     }
 
     private companion object {

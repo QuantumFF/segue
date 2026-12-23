@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -58,13 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -74,7 +71,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
@@ -125,6 +121,8 @@ import com.quantumff.segue.feature.nowplaying.sheet.SaveQueueAsPlaylistDialog
 import com.quantumff.segue.feature.nowplaying.sheet.SleepTimerSheet
 import com.quantumff.segue.feature.nowplaying.sheet.SongMenu
 import com.quantumff.segue.feature.nowplaying.sheet.SpeedSheet
+import com.quantumff.segue.feature.nowplaying.sheet.isStarred
+import com.quantumff.segue.feature.nowplaying.sheet.rememberOpenedSong
 import kotlinx.collections.immutable.persistentListOf
 
 /**
@@ -368,11 +366,10 @@ internal fun NowPlayingScreen(
                 onDismissRequest = { sheet = null },
             )
 
-            NowPlayingSheet.Song -> state.song?.let { song ->
+            NowPlayingSheet.Song -> rememberOpenedSong(state.song)?.let { song ->
                 SongMenu(
                     song = song,
-                    // The player's own heart, which is ahead of the library's while a favorite saves.
-                    isStarred = current?.isStarred == true,
+                    isStarred = isStarred(song, current),
                     isCurrent = true,
                     onAction = { actions.onSongAction(song, it) },
                     onDismissRequest = { sheet = null },
@@ -557,6 +554,8 @@ private fun OnArtContent(content: @Composable () -> Unit) {
             onSurface = colors.onArt,
             onSurfaceVariant = colors.onArtMuted,
             onBackground = colors.onArt,
+            // Behind a queue row that is being swiped.
+            background = containers.surfaceContainerLowest,
             surfaceContainerLowest = containers.surfaceContainerLowest,
             surfaceContainerLow = containers.surfaceContainerLow,
             surfaceContainer = containers.surfaceContainer,
@@ -579,7 +578,10 @@ private fun OnArtContent(content: @Composable () -> Unit) {
     )
 }
 
-/** Fades rows out over the panel's bottom edge, where nothing but the backdrop separates it from the controls. */
+/**
+ * Fades rows out over the panel's bottom edge, where nothing but the backdrop separates it from the controls.
+ * The lists end in as much padding, so their last row is never faded.
+ */
 private fun Modifier.fadeBottomEdge(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {

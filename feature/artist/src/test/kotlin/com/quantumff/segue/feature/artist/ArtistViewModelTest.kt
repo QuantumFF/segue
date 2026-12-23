@@ -190,6 +190,21 @@ class ArtistViewModelTest {
     }
 
     @Test
+    fun aTopSongShowsTheHeartTheLibraryHasForIt() = runTest {
+        seed()
+        artists.topSongs = listOf(TestData.song("t1"), TestData.song("t2"))
+        viewModel().uiState.test {
+            fun hearts(state: ArtistUiState) = (state as ArtistUiState.Success).topSongs.map { it.isStarred }
+            assertThat(hearts(expectMostRecentItem())).containsExactly(false, false).inOrder()
+
+            // Favorited elsewhere, such as from the player.
+            artists.songsByArtist.value =
+                mapOf("artist-1" to persistentListOf(TestData.song("t2").copy(starredAt = 1L)))
+            assertThat(hearts(expectMostRecentItem())).containsExactly(false, true).inOrder()
+        }
+    }
+
+    @Test
     fun whileTheTopSongsLoadNothingStandsInForThem() = runTest {
         seed()
         artists.topSongs = listOf(TestData.song("hit"))

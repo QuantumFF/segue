@@ -3,6 +3,7 @@ package com.quantumff.segue.feature.playlist
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -28,6 +29,7 @@ import com.quantumff.segue.core.designsystem.component.ErrorState
 import com.quantumff.segue.core.designsystem.component.LocalShellContentPadding
 import com.quantumff.segue.core.designsystem.component.MediaContextMenu
 import com.quantumff.segue.core.designsystem.component.MediaRow
+import com.quantumff.segue.core.designsystem.component.OfflineStatusChip
 import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SkeletonPulse
 import com.quantumff.segue.core.designsystem.component.TabReselectEffect
@@ -42,9 +44,11 @@ import com.quantumff.segue.core.designsystem.model.toMenuHeader
 import com.quantumff.segue.core.designsystem.preview.PreviewSegueThemes
 import com.quantumff.segue.core.designsystem.preview.SeguePreview
 import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
+import com.quantumff.segue.core.designsystem.theme.SegueSpacing
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActions
+import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.ScreenState
 import kotlinx.collections.immutable.ImmutableList
@@ -164,6 +168,18 @@ fun PlaylistsBody(
                     onPlaylistClick = onPlaylistClick,
                     onMoreClick = { menuFor = it },
                     reselections = reselections,
+                    // While downloads show, the Library's own chip says so above the list.
+                    chip = if (uiState.offlineStatus == OfflineStatus.ShowingCachedLibrary) {
+                        {
+                            OfflineStatusChip(
+                                status = OfflineStatus.ShowingCachedLibrary,
+                                onRetry = onRetry,
+                                modifier = Modifier.padding(horizontal = SegueSpacing.lg, vertical = SegueSpacing.xs),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -232,6 +248,7 @@ private fun PlaylistList(
     onPlaylistClick: (String) -> Unit,
     onMoreClick: (Playlist) -> Unit,
     reselections: Flow<Unit>,
+    chip: (@Composable () -> Unit)?,
 ) {
     val listState = rememberLazyListState()
     val firstRowFocus = rememberScreenReaderFocus()
@@ -242,6 +259,7 @@ private fun PlaylistList(
     }
     val bottom = LocalShellContentPadding.current.calculateBottomPadding()
     LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = bottom)) {
+        if (chip != null) item(key = "offline", contentType = "offline") { chip() }
         itemsIndexed(playlists, key = { _, playlist -> playlist.id }, contentType = { _, _ -> "playlist" }) {
                 index,
                 playlist,

@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
+import com.quantumff.segue.core.model.OfflineStatus
+import com.quantumff.segue.core.testing.data.TestData
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,12 +50,27 @@ class PlaylistsBodyTest {
 
     @Test
     fun `offline with no pinned playlists says so, without Create or Retry`() {
-        state = state.copy(isOffline = true, fetchFailed = true)
+        state = state.copy(offlineStatus = OfflineStatus.ShowingDownloads, fetchFailed = true)
         show()
 
         compose.onNodeWithText("You're offline").assertIsDisplayed()
         compose.onNodeWithText(EMPTY_TITLE).assertDoesNotExist()
         compose.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun `cached playlists of an unreachable server say so, and a tap on that retries`() {
+        val playlists = persistentListOf(TestData.playlist("p1", name = "Road trip"))
+        state = state.copy(playlists = playlists, offlineStatus = OfflineStatus.ShowingCachedLibrary)
+        show()
+
+        compose.onNodeWithText("Road trip").assertIsDisplayed()
+        compose.onNodeWithText("Offline · showing cached library").performClick()
+        assertThat(retries).isEqualTo(1)
+
+        // The Library's own chip says this one.
+        state = state.copy(offlineStatus = OfflineStatus.ShowingDownloads)
+        compose.onNodeWithText("Offline", substring = true).assertDoesNotExist()
     }
 
     private fun show() {

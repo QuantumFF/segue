@@ -13,6 +13,7 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
+import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.Playlist
 import com.quantumff.segue.core.model.ScreenState
@@ -52,9 +53,15 @@ data class PlaylistsUiState(
     val message: PlaylistMessage? = null,
     /** Pin status of pinned playlists by ID. */
     val downloads: ImmutableMap<String, DownloadStatus> = persistentMapOf(),
-    /** Offline (no network, or Offline mode): only pinned playlists are listed. */
-    val isOffline: Boolean = false,
+    /**
+     * Why the list shows less than the server has: offline (no network or Offline mode) only pinned
+     * playlists are listed; online, a fetch that could not reach the server leaves the cached ones.
+     */
+    val offlineStatus: OfflineStatus = OfflineStatus.Online,
 ) {
+    /** Offline: only pinned playlists are listed. */
+    val isOffline: Boolean get() = offlineStatus.isShowingDownloads
+
     /**
      * What the list shows (DESIGN.md §5.8). With no playlists in Room, a running fetch is loading
      * and a failed one is an error with Retry. Offline, no playlists is just empty: only pinned
@@ -88,7 +95,7 @@ class PlaylistsViewModel @Inject constructor(
         PlaylistsUiState(
             playlists = playlists,
             downloads = downloads,
-            isOffline = offlineStatus.isShowingDownloads,
+            offlineStatus = offlineStatus.withServerUnreachable(local.serverUnreachable),
             isLoading = false,
             isFetching = local.fetching,
             fetchFailed = local.fetchFailed,
@@ -102,8 +109,8 @@ class PlaylistsViewModel @Inject constructor(
     }
 
     /**
-     * Retry after a failed fetch left no playlists to show. Offline the server is not asked, and a
-     * snackbar says why.
+     * Retry after a failed fetch left no playlists to show, and the offline chip's tap. Offline the
+     * server is not asked, and a snackbar says why.
      */
     fun retry() = offlineView.requestRefresh(snackbars, ::fetch)
 
@@ -116,7 +123,9 @@ class PlaylistsViewModel @Inject constructor(
         local.update { it.copy(fetching = true, fetchFailed = false) }
         viewModelScope.launch {
             val outcome = remoteOutcome { playlistRepository.refreshPlaylists() }
-            local.update { it.copy(fetching = false, fetchFailed = outcome.isFailure) }
+            local.update {
+                it.copy(fetching = false, fetchFailed = outcome.isFailure, serverUnreachable = outcome.showsOfflineChip)
+            }
         }
     }
 
@@ -136,6 +145,7 @@ class PlaylistsViewModel @Inject constructor(
                 it.copy(
                     refreshing = false,
                     fetchFailed = failed,
+                    serverUnreachable = outcome.showsOfflineChip,
                     message = if (failed) PlaylistMessage.Failed else it.message,
                 )
             }
@@ -176,6 +186,7 @@ class PlaylistsViewModel @Inject constructor(
         val fetching: Boolean = false,
         val fetchFailed: Boolean = false,
         /** The last fetch could not reach the server. */
+        val serverUnreachable: Boolean = false,
         val refreshing: Boolean = false,
         val message: PlaylistMessage? = null,
     )

@@ -48,15 +48,18 @@ internal fun showsTopSongs(top: List<Song>?, availability: SongAvailability): Bo
 
 /**
  * All of an artist's songs: the server's [top] songs in its order, then the rest of the [library]'s, which come
- * most played first. Offline only the downloaded ones. A top song the library has is shown as the library
- * has it, so its heart follows a change made anywhere.
+ * most played first. Offline only the downloaded ones.
  */
-internal fun artistSongs(top: List<Song>, library: List<Song>, availability: SongAvailability): ImmutableList<Song> {
-    val inLibrary = library.associateBy { it.id }
-    return (top.map { inLibrary[it.id] ?: it } + library)
+internal fun artistSongs(top: List<Song>, library: List<Song>, availability: SongAvailability): ImmutableList<Song> =
+    (top.asIn(library) + library)
         .distinctBy { it.id }
         .filter(availability::isAvailable)
         .toImmutableList()
+
+/** These server songs, each as the [library] has it if it does, so its heart follows a change made anywhere. */
+internal fun List<Song>.asIn(library: List<Song>): List<Song> {
+    val inLibrary = library.associateBy { it.id }
+    return map { inLibrary[it.id] ?: it }
 }
 
 /** What the rows of [artistName]'s top songs show besides the songs. */
@@ -189,7 +192,7 @@ internal fun TopSongMenu(
 
 /**
  * These songs after [action] on [changed] of them: Favorite and Unfavorite show in their rows and menus.
- * Top songs come from the server and are not observed in Room, so nothing else would update them.
+ * Nothing else would update a top song that the library doesn't have ([asIn]).
  */
 internal fun ImmutableList<Song>.afterAction(action: MediaAction, changed: List<Song>): ImmutableList<Song> {
     val starredAt = when (action) {

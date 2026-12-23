@@ -21,7 +21,9 @@ class AppUpdateViewModelTest {
     private val albums = FakeAlbumRepository()
     private val sync = FakeLibrarySyncRepository()
 
-    private fun viewModel() = AppUpdateViewModel(FakeAppUpdateRepository().apply { latest = release }, albums, sync)
+    private val updates = FakeAppUpdateRepository().apply { latest = release }
+
+    private fun viewModel() = AppUpdateViewModel(updates, albums, sync)
 
     @Test
     fun `it is offered once the first sync has finished, and stays through later ones`() {
@@ -33,6 +35,8 @@ class AppUpdateViewModelTest {
         albums.albumsState.value = listOf(TestData.album("1"))
         sync.progress.value = SyncProgress.Running(SyncPhase.Albums, completed = 1, total = 2)
         assertThat(viewModel.availableUpdate.value).isNull()
+        // Closing the app now must not use up the day's check.
+        assertThat(updates.checks).isEqualTo(0)
 
         sync.progress.value = SyncProgress.Succeeded
         assertThat(viewModel.availableUpdate.value).isEqualTo(release)

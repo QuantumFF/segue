@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -249,7 +249,7 @@ private fun ReorderableQueueList(
                     )
                 }
             }
-            items(rows, key = { it.key }, contentType = { it::class }) { row ->
+            itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row::class }) { index, row ->
                 when (row) {
                     is QueueListItem.History -> HistoryRow(
                         history = row,
@@ -258,9 +258,15 @@ private fun ReorderableQueueList(
                     )
 
                     is QueueListItem.Track -> ReorderableItem(reorderState, key = row.key) { isDragging ->
+                        // Among the rows on screen, as a drag is: never into the collapsed history.
+                        fun moveTo(neighbor: QueueListItem?) = (neighbor as? QueueListItem.Track)?.let { to ->
+                            { actions.onMove(QueueMove(row.position, to.position)) }
+                        }
                         QueueSwipeBox(
                             onPlayNext = { actions.onPlayNext(row) },
                             onRemove = { actions.onRemove(row) },
+                            onMoveUp = moveTo(rows.getOrNull(index - 1)),
+                            onMoveDown = moveTo(rows.getOrNull(index + 1)),
                             enabled = !isDragging,
                         ) {
                             QueueTrackRow(

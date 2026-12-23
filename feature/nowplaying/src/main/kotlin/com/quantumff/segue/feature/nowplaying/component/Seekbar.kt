@@ -38,8 +38,8 @@ import com.quantumff.segue.feature.nowplaying.R
  * Now Playing seekbar (DESIGN.md §4.7): a [SeekLine] with an 8 tall track (white 24%, active white)
  * and a thumb only while dragging. Below it: elapsed time, the [quality] pill, and the total (tap to
  * switch to remaining). Tap or drag to seek; the line and the toggle are 48 tall to touch while
- * keeping their slots. The toggle's target hangs below the times, so the caller leaves
- * [SEEKBAR_TIMES_OVERHANG] clear of other controls there.
+ * keeping their slots. The toggle's target hangs 24 below the times, so the caller leaves that clear of
+ * other controls.
  *
  * @param positionMillis read inside this composable only.
  * @param onDrag the time dragged to, in millis, while dragging; null when the drag ends.
@@ -145,9 +145,6 @@ private fun TimeText(millis: () -> Long, modifier: Modifier = Modifier, textAlig
         modifier = modifier.padding(vertical = SegueSpacing.xs),
     )
 }
-
-/** How far the time toggle's 48 target hangs below the 24 tall times. */
-internal val SEEKBAR_TIMES_OVERHANG = 24.dp
 
 private val PILL_MAX_WIDTH = 160.dp
 private const val TRACK_ALPHA = 0.24f

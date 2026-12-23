@@ -8,11 +8,9 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.AlbumSource
-import com.quantumff.segue.core.model.DownloadOverview
-import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
+import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinKind
-import com.quantumff.segue.core.model.PinnedDownload
 import com.quantumff.segue.core.model.PlayTarget
 import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSource
@@ -26,7 +24,6 @@ import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
 import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -174,6 +171,21 @@ class PlaylistsViewModelTest {
 
             offlineMode.isOffline.value = true
             assertThat(expectMostRecentItem().isOffline).isTrue()
+        }
+    }
+
+    @Test
+    fun anUnreachableServerWithCachedPlaylistsShowsTheCachedLibraryUntilARetryWorks() = runTest {
+        playlists.playlistsState.value = listOf(TestData.playlist("p1"))
+        playlists.error = RemoteException.Unreachable(IOException("server down"))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingCachedLibrary)
+
+            playlists.error = null
+            viewModel.retry()
+            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
         }
     }
 

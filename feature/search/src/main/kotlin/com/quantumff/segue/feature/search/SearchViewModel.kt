@@ -17,6 +17,7 @@ import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.Genre
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
+import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.model.OfflineLibrary
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
@@ -137,8 +138,8 @@ class SearchViewModel @Inject constructor(
     private val filter = MutableStateFlow(SearchFilter.All)
     private val message = MutableStateFlow<MediaActionFailure?>(null)
 
-    /** Song ID to starred, for favorites toggled since the results arrived (results are a snapshot). */
-    private val starOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** Kind and ID to starred, for favorites toggled since the results arrived (results are a snapshot). */
+    private val starOverrides = MutableStateFlow<Map<Pair<MediaKind, String>, Boolean>>(emptyMap())
 
     private val results: Flow<SearchResults> = combine(
         queryState.map { it.trim() }.distinctUntilChanged(),
@@ -216,23 +217,33 @@ class SearchViewModel @Inject constructor(
      */
     fun onSongAction(song: Song, action: MediaAction, host: MediaActionHost) {
         if (action == MediaAction.Play) return onSongClick(uiState.value.songs.indexOfFirst { it.id == song.id })
+        run(MediaKind.Song, song.id, song.isStarred, action) { mediaActions.song(song, action, host) }
+    }
+
+    /** An album result's ⋮ menu; Favorite as in [onSongAction]. */
+    fun onAlbumAction(album: Album, action: MediaAction, host: MediaActionHost) =
+        run(MediaKind.Album, album.id, album.isStarred, action) { mediaActions.album(album, action, host) }
+
+    /** An artist result's ⋮ menu; Favorite as in [onSongAction]. */
+    fun onArtistAction(artist: Artist, action: MediaAction, host: MediaActionHost) =
+        run(MediaKind.Artist, artist.id, artist.isStarred, action) { mediaActions.artist(artist, action, host) }
+
+    private fun run(
+        kind: MediaKind,
+        id: String,
+        wasStarred: Boolean,
+        action: MediaAction,
+        block: suspend () -> MediaActionFailure?,
+    ) {
         val starring = action == MediaAction.Favorite || action == MediaAction.Unfavorite
-        if (starring) starOverrides.update { it + (song.id to (action == MediaAction.Favorite)) }
+        if (starring) starOverrides.update { it + ((kind to id) to (action == MediaAction.Favorite)) }
         viewModelScope.launch {
-            val failure = mediaActions.song(song, action, host) ?: return@launch
-            if (failure == MediaActionFailure.FavoriteFailed) starOverrides.update { it + (song.id to song.isStarred) }
+            val failure = block() ?: return@launch
+            if (failure == MediaActionFailure.FavoriteFailed) {
+                starOverrides.update { it + ((kind to id) to wasStarred) }
+            }
             message.value = failure
         }
-    }
-
-    /** An album result's ⋮ menu ([MediaActionHandler]). */
-    fun onAlbumAction(album: Album, action: MediaAction, host: MediaActionHost) {
-        viewModelScope.launch { mediaActions.album(album, action, host)?.let { message.value = it } }
-    }
-
-    /** An artist result's ⋮ menu ([MediaActionHandler]). */
-    fun onArtistAction(artist: Artist, action: MediaAction, host: MediaActionHost) {
-        viewModelScope.launch { mediaActions.artist(artist, action, host)?.let { message.value = it } }
     }
 
     /** A playlist result's ⋮ menu ([MediaActionHandler]). */
@@ -286,17 +297,27 @@ class SearchViewModel @Inject constructor(
         emit(SearchResults.Ready(narrowed, serverPending = false, offline = true))
     }
 
-    private fun applyOverrides(results: SearchResults, overrides: Map<String, Boolean>): SearchResults {
+    private fun applyOverrides(
+        results: SearchResults,
+        overrides: Map<Pair<MediaKind, String>, Boolean>,
+    ): SearchResults {
         if (results !is SearchResults.Ready || overrides.isEmpty()) return results
-        val songs = results.result.songs.map { song ->
-            val starred = overrides[song.id] ?: return@map song
-            when {
-                starred == song.isStarred -> song
-                starred -> song.copy(starredAt = System.currentTimeMillis())
-                else -> song.copy(starredAt = null)
-            }
+        fun starredAt(kind: MediaKind, id: String, was: Long?): Long? = when (overrides[kind to id]) {
+            null -> was
+            true -> was ?: System.currentTimeMillis()
+            false -> null
         }
-        return results.copy(result = results.result.copy(songs = songs.toImmutableList()))
+        val result = results.result
+        return results.copy(
+            result = result.copy(
+                artists = result.artists
+                    .map { it.copy(starredAt = starredAt(MediaKind.Artist, it.id, it.starredAt)) }.toImmutableList(),
+                albums = result.albums
+                    .map { it.copy(starredAt = starredAt(MediaKind.Album, it.id, it.starredAt)) }.toImmutableList(),
+                songs = result.songs
+                    .map { it.copy(starredAt = starredAt(MediaKind.Song, it.id, it.starredAt)) }.toImmutableList(),
+            ),
+        )
     }
 
     private companion object {

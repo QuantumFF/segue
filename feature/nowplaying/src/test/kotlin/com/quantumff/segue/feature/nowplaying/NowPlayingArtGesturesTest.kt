@@ -51,8 +51,9 @@ class NowPlayingArtGesturesTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private var song: Song? = null
+    private var song by mutableStateOf<Song?>(null)
     private val songActions = mutableListOf<MediaAction>()
+    private val songsActedOn = mutableListOf<String>()
     private var timelineIndex by mutableIntStateOf(2)
     private var favorites = 0
     private var playPauses = 0
@@ -129,6 +130,18 @@ class NowPlayingArtGesturesTest {
 
         assertThat(songActions).containsExactly(MediaAction.PlayNext)
         assertThat(favorites).isEqualTo(0)
+    }
+
+    @Test
+    fun `the song's context sheet stays on its song when the next one starts`() {
+        song = TestData.song("s-3", title = "Nude")
+        show()
+        compose.onNodeWithTag(NOW_PLAYING_ART_TAG).performTouchInput { longClick() }
+
+        song = TestData.song("s-4", title = "Reckoner")
+        compose.onNodeWithText("Play next").performClick()
+
+        assertThat(songsActedOn).containsExactly("s-3")
     }
 
     @Test
@@ -309,9 +322,9 @@ class NowPlayingArtGesturesTest {
             onArtistClick = {
             }, onSourceClick = {}, onAddToPlaylist = {}, onVisiblePanelsChange = { visiblePanels = it },
             onRetryLyrics = {
-            }, onStepLyricsSize = {}, onRetryRelated = {}, onPlayRelated = {}, onSongAction = { _, action ->
-                songActions +=
-                    action
+            }, onStepLyricsSize = {}, onRetryRelated = {}, onPlayRelated = {}, onSongAction = { on, action ->
+                songsActedOn += on.id
+                songActions += action
             }, onInfo = {}, onQueue = { _, _ -> },
             onSaveQueueAsPlaylist = {}, onSaveQueueToServer = {}, onLoadQueueFromServer = {}, onConfirmQueueLoad = {},
             onCancelQueueLoad = {}, onClearQueue = {},

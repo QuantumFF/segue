@@ -231,6 +231,13 @@ fun TrackTableRow(
                         modifier = Modifier.size(SegueSizes.iconSmall),
                     )
                 }
+            } else if (isFavorite) {
+                Icon(
+                    imageVector = SegueIcons.HeartFilled,
+                    contentDescription = stringResource(R.string.ds_is_favorite),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(SegueSizes.favoriteBadgeIcon),
+                )
             }
         },
         more = {

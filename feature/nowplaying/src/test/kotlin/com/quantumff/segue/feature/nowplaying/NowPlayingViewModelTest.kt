@@ -44,6 +44,7 @@ import com.quantumff.segue.core.testing.repository.offlineLibraryView
 import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -310,6 +311,23 @@ class NowPlayingViewModelTest {
         assertThat(shownSnackbar()).isEqualTo("Could not load the queue from the server")
     }
 
+    @Test
+    fun `a load confirmed while a save runs replaces the queue once the save is done`() = runTest {
+        player.state.update { it.copy(queue = persistentListOf(checkNotNull(it.currentItem))) }
+        queueControls.saved = savedQueue
+        backgroundScope.launchCollecting(viewModel.uiState)
+        viewModel.loadQueueFromServer()
+
+        val upload = CompletableDeferred<Unit>()
+        queueControls.upload = upload
+        viewModel.saveQueueToServer()
+        viewModel.confirmQueueLoad()
+        assertThat(queueControls.adopted).isEmpty()
+
+        upload.complete(Unit)
+        assertThat(queueControls.adopted).containsExactly(savedQueue)
+    }
+
     private val savedQueue = RemotePlayQueue(
         songs = persistentListOf(TestData.song("q1"), TestData.song("q2")),
         currentIndex = 0,
@@ -342,7 +360,13 @@ class NowPlayingViewModelTest {
         var error: RemoteException? = null
         val adopted = mutableListOf<RemotePlayQueue>()
 
-        override suspend fun uploadQueue(): Boolean = error?.let { throw it } ?: true
+        /** An upload lasts until this completes. */
+        var upload = CompletableDeferred(Unit)
+
+        override suspend fun uploadQueue(): Boolean {
+            upload.await()
+            return error?.let { throw it } ?: true
+        }
 
         override suspend fun fetchRemoteQueue(): RemotePlayQueue? = error?.let { throw it } ?: saved
 

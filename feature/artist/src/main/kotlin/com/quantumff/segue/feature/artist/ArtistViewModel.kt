@@ -51,16 +51,11 @@ import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,18 +89,9 @@ class ArtistViewModel @Inject constructor(
     /** The current song, and whether this artist is the queue source and plays. */
     private val player = playerState.pagePlayback(SourcePage.Artist(artistId))
 
-    /** The artist's songs in the library, most played first; only read while they stand in for the top songs. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val librarySongs: Flow<ImmutableList<Song>> =
-        combine(remote, offlineView.songAvailability) { remote, availability ->
-            showsTopSongs(remote.topSongs, availability)
-        }
-            .distinctUntilChanged()
-            .flatMapLatest { if (it) flowOf(persistentListOf()) else artistRepository.artistSongs(artistId) }
-
     val uiState: StateFlow<ArtistUiState> = combine(
         artistRepository.artist(artistId),
-        combine(artistRepository.artistAlbums(artistId), librarySongs, ::Pair),
+        combine(artistRepository.artistAlbums(artistId), artistRepository.artistSongs(artistId), ::Pair),
         combine(remote, refresh, ::Pair),
         combine(message, busy, player, ::Triple),
         combine(
@@ -127,7 +113,7 @@ class ArtistViewModel @Inject constructor(
                     compilations = grouped.compilations.toImmutableList(),
                     appearsOn = grouped.appearsOn.toImmutableList(),
                     topSongs = if (showsTopSongs) {
-                        remote.topSongs ?: persistentListOf()
+                        remote.topSongs.orEmpty().asIn(library).toImmutableList()
                     } else {
                         artistSongs(top = emptyList(), library, availability)
                     },

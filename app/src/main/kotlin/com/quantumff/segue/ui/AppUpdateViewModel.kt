@@ -35,9 +35,9 @@ class AppUpdateViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val release = updates.checkAutomatically() ?: return@launch
+            // First, as a check whose release was never shown would still be the day's only one.
             firstSyncEnd()
-            offer.value = release
+            offer.value = updates.checkAutomatically()
         }
     }
 

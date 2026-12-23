@@ -86,6 +86,7 @@ import com.quantumff.segue.core.designsystem.component.TrackSelectionState
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
 import com.quantumff.segue.core.designsystem.component.TrackTableHeader
 import com.quantumff.segue.core.designsystem.component.TrackTableRow
+import com.quantumff.segue.core.designsystem.component.collapsedHeroBarHeight
 import com.quantumff.segue.core.designsystem.component.dragToSelectTracks
 import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberDelayedVisibility
@@ -398,7 +399,11 @@ private fun PlaylistDetail(
         hero = hero,
         listState = listState,
         // Edit mode has no multi-select: there a long-press drags the row to its new place.
-        listModifier = if (uiState.isEditing) Modifier else Modifier.dragToSelectTracks(selection, listState, tracks),
+        listModifier = if (uiState.isEditing) {
+            Modifier
+        } else {
+            Modifier.dragToSelectTracks(selection, listState, tracks, collapsedHeroBarHeight())
+        },
         extraBottomPadding = if (selection.isActive) FloatingSelectionToolbarInset else SegueSpacing.none,
         overlay = {
             if (asTable) {

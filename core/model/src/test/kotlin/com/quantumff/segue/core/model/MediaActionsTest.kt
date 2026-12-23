@@ -3,7 +3,7 @@ package com.quantumff.segue.core.model
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/** Menu orders from DESIGN.md §5.7. The artist's ⋮ menu carries Download, since its page has none (§4.4). */
+/** Menu orders from DESIGN.md §5.7. */
 class MediaActionsTest {
     @Test
     fun `a song's menu ends in Info, before what takes it out of a playlist`() {

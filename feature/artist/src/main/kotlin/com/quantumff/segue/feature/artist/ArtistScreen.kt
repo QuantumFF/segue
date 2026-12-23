@@ -53,6 +53,7 @@ import com.quantumff.segue.core.designsystem.component.TrackRowLeading
 import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
 import com.quantumff.segue.core.designsystem.component.TrackSelectionState
 import com.quantumff.segue.core.designsystem.component.TrackTableHeader
+import com.quantumff.segue.core.designsystem.component.collapsedHeroBarHeight
 import com.quantumff.segue.core.designsystem.component.dragToSelectTracks
 import com.quantumff.segue.core.designsystem.component.rememberTrackSelectionState
 import com.quantumff.segue.core.designsystem.component.screenMargin
@@ -274,7 +275,7 @@ private fun ArtistContent(
 
     HeroDetailLayout(
         listState = listState,
-        listModifier = Modifier.dragToSelectTracks(selection, listState, tracks),
+        listModifier = Modifier.dragToSelectTracks(selection, listState, tracks, collapsedHeroBarHeight()),
         extraBottomPadding = bottomInset,
         overlay = {
             TrackSelectionOverlay(
@@ -420,6 +421,7 @@ private fun ArtistContent(
                     else -> onArtistAction(action)
                 }
             },
+            onInstantMixClick = onInstantMix,
             onPlayAlbumsClick = if (state.hasAlbums) ({ playAlbumsOpen = true }) else null,
             onDismissRequest = { artistMenuOpen = false },
         )

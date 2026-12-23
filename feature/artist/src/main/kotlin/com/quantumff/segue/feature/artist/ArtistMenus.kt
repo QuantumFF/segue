@@ -26,6 +26,7 @@ internal fun ArtistMenu(
     artist: Artist,
     isDownloaded: Boolean,
     onAction: (MediaAction) -> Unit,
+    onInstantMixClick: () -> Unit,
     onPlayAlbumsClick: (() -> Unit)?,
     onDismissRequest: () -> Unit,
 ) {
@@ -35,6 +36,7 @@ internal fun ArtistMenu(
         add(quickItem(MediaAction.PlayNext, stringResource(DesignR.string.ds_action_play_next)))
         add(quickItem(MediaAction.AddToQueue, stringResource(DesignR.string.ds_action_add_to_queue)))
         add(ContextMenuItem(MediaAction.Shuffle.name, stringResource(DesignR.string.ds_shuffle), SegueIcons.Shuffle))
+        add(ContextMenuItem(INSTANT_MIX, stringResource(DesignR.string.ds_action_instant_mix), SegueIcons.Related))
         if (onPlayAlbumsClick != null) {
             add(ContextMenuItem(PLAY_ALBUMS, stringResource(DesignR.string.ds_play_albums), SegueIcons.Disc3))
         }
@@ -78,7 +80,11 @@ internal fun ArtistMenu(
         header = artist.toMenuHeader(),
         items = items,
         onItemClick = { item ->
-            if (item.id == PLAY_ALBUMS) onPlayAlbumsClick?.invoke() else onAction(MediaAction.valueOf(item.id))
+            when (item.id) {
+                INSTANT_MIX -> onInstantMixClick()
+                PLAY_ALBUMS -> onPlayAlbumsClick?.invoke()
+                else -> onAction(MediaAction.valueOf(item.id))
+            }
             onDismissRequest()
         },
         onDismissRequest = onDismissRequest,
@@ -129,6 +135,7 @@ internal fun PlayAlbumsSheet(artist: Artist, onPlay: (QueuePlacement) -> Unit, o
     )
 }
 
+private const val INSTANT_MIX = "InstantMix"
 private const val PLAY_ALBUMS = "PlayAlbums"
 private const val LIBRARY_GROUP = 1
 private const val REMOVE_GROUP = 2

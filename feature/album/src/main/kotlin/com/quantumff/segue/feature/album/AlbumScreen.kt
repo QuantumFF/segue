@@ -67,12 +67,12 @@ import com.quantumff.segue.core.designsystem.component.SegueSnackbarHost
 import com.quantumff.segue.core.designsystem.component.SelectableTrack
 import com.quantumff.segue.core.designsystem.component.TrackRow
 import com.quantumff.segue.core.designsystem.component.TrackRowLeading
-import com.quantumff.segue.core.designsystem.component.TrackRowState
 import com.quantumff.segue.core.designsystem.component.TrackSelectionOverlay
 import com.quantumff.segue.core.designsystem.component.TrackSelectionState
 import com.quantumff.segue.core.designsystem.component.TrackSwipeBox
 import com.quantumff.segue.core.designsystem.component.TrackTableHeader
 import com.quantumff.segue.core.designsystem.component.TrackTableRow
+import com.quantumff.segue.core.designsystem.component.collapsedHeroBarHeight
 import com.quantumff.segue.core.designsystem.component.dragToSelectTracks
 import com.quantumff.segue.core.designsystem.component.extraScreenMargin
 import com.quantumff.segue.core.designsystem.component.rememberTrackSelectionState
@@ -297,7 +297,7 @@ private fun AlbumContent(
             tint = rememberHeroTint(album.coverArtId),
         ),
         listState = listState,
-        listModifier = Modifier.dragToSelectTracks(selection, listState, tracks),
+        listModifier = Modifier.dragToSelectTracks(selection, listState, tracks, collapsedHeroBarHeight()),
         extraBottomPadding = if (selection.isActive) FloatingSelectionToolbarInset else SegueSpacing.none,
         overlay = {
             if (asTable) PinnedTrackTableHeader(listState, headerKey = COLUMNS_KEY, rowContentType = TRACK_TYPE)

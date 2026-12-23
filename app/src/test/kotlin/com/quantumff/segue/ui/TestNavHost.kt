@@ -18,7 +18,6 @@ import com.quantumff.segue.feature.artist.navigation.navigateToArtist
 import com.quantumff.segue.feature.home.navigation.HomeRoute
 import com.quantumff.segue.feature.library.navigation.LibraryRoute
 import com.quantumff.segue.feature.playlist.navigation.PlaylistRoute
-import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.search.SearchCallbacks
 import com.quantumff.segue.feature.search.SearchContent
 import com.quantumff.segue.feature.search.SearchUiState

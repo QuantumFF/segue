@@ -24,8 +24,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SnackbarHostState
@@ -371,6 +369,11 @@ internal fun LibraryContent(
     val header = rememberLibraryHeader(isSelecting = selection != null)
     // A tab opens with its header, and one with nothing to scroll never lacks it.
     LaunchedEffect(header, state.tab, state.screenState(state.tab)) { header.show() }
+    // The fast scroller, or a new sort or filter, takes the list to its top without scrolling the header back.
+    val showsGrid = state.showsGrid(state.tab)
+    LaunchedEffect(header, state.tab, showsGrid) {
+        snapshotFlow { scroll.isAtTop(state.tab, showsGrid) }.collect { atTop -> if (atTop) header.showIfFree() }
+    }
     TabReselectEffect(reselections) { header.show() }
     // A low window has no room for a title that the navigation says already.
     val showsTitle = !isLowWindow()

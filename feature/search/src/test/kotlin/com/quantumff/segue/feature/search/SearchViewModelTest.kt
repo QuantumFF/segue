@@ -410,6 +410,26 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun aFavoriteFromAnAlbumOrArtistMenuShowsInTheResults() = runTest(mainDispatcherRule.testDispatcher) {
+        search.script["rad"] = listOf(server)
+        val viewModel = viewModel()
+        viewModel.onQueryChange("rad")
+        advanceUntilIdle()
+        fun result() = (viewModel.uiState.value.results as SearchResults.Ready).result
+
+        viewModel.onAlbumAction(result().albums.single(), MediaAction.Favorite, MediaActionHost())
+        viewModel.onArtistAction(result().artists.single(), MediaAction.Favorite, MediaActionHost())
+        advanceUntilIdle()
+        assertThat(result().albums.single().isStarred).isTrue()
+        assertThat(result().artists.single().isStarred).isTrue()
+
+        starRating.error = RemoteException.NotSignedIn()
+        viewModel.onAlbumAction(result().albums.single(), MediaAction.Unfavorite, MediaActionHost())
+        advanceUntilIdle()
+        assertThat(result().albums.single().isStarred).isTrue()
+    }
+
+    @Test
     fun tappingASongPlaysTheResultsFromItAndDownloadPinsIt() = runTest(mainDispatcherRule.testDispatcher) {
         search.script["rad"] = listOf(server)
         val viewModel = viewModel()

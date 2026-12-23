@@ -92,6 +92,11 @@ internal class LibraryHeader(private val scope: CoroutineScope, private val redu
         if (hidden > 0f) moveTo(0f) else listScrolls = false
     }
 
+    /** Brings back what is hidden of the header, unless it is held. */
+    fun showIfFree() {
+        if (hidden > 0f && !isHeld) show()
+    }
+
     private fun moveTo(target: Float) {
         moving?.cancel()
         if (reduceMotion) return hide(target)

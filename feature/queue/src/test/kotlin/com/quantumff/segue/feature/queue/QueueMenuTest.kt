@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -117,6 +119,25 @@ class QueueMenuTest {
         compose.onNodeWithText("Remove from queue").performClick()
 
         assertThat(chosen).containsExactly("s3" to QueueMenuAction.Remove)
+    }
+
+    @Test
+    fun `screen readers move a row up or down, but not into the collapsed history`() {
+        val moves = mutableListOf<QueueMove>()
+        compose.setContent { SegueTheme { QueueContent(PreviewQueue, QueueActions(onMove = { moves += it })) } }
+
+        val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .fetchSemanticsNodes()
+            .map { it.config[SemanticsActions.CustomActions] }
+            .filter { actions -> actions.any { it.label == "Play next" } }
+        assertThat(rows.map { actions -> actions.map { it.label } }).containsExactly(
+            listOf("Play next", "Remove", "Move down"),
+            listOf("Play next", "Remove", "Move up", "Move down"),
+            listOf("Play next", "Remove", "Move up"),
+        ).inOrder()
+
+        compose.runOnIdle { rows[1].filter { it.label.startsWith("Move") }.forEach { it.action() } }
+        assertThat(moves).containsExactly(QueueMove(from = 4, to = 3), QueueMove(from = 4, to = 5)).inOrder()
     }
 
     @Test
