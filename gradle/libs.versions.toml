@@ -40,7 +40,7 @@ kotlinxSerialization = "1.12.0"
 kotlinxCollectionsImmutable = "0.5.2"
 retrofit = "3.0.0"
 okhttp = "5.5.1"
-coil = "3.6.3"
+coil = "3.7.0"
 reorderable = "3.1.0"
 
 # Testing
