@@ -5,7 +5,7 @@ kotlin = "2.4.21"
 # Not 2.3.13: concurrent KSP runs can silently skip Hilt code (google/ksp#3286), which shipped a
 # release that crashed on launch. Move up once a release carries the fix.
 ksp = "2.3.12"
-hilt = "2.60.1"
+hilt = "2.61"
 androidxHilt = "1.4.0"
 room = "2.8.5"
 baselineprofile = "1.5.0"
