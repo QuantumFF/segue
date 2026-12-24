@@ -17,4 +17,19 @@ class MediaActionsTest {
             MediaAction.Download,
         ).inOrder()
     }
+
+    @Test
+    fun `an owned playlist adds Rename and Delete`() {
+        assertThat(MediaActions.playlist(editable = true, isDownloaded = true)).containsExactly(
+            MediaAction.Play,
+            MediaAction.Shuffle,
+            MediaAction.ShuffleAlbums,
+            MediaAction.PlayNext,
+            MediaAction.AddToQueue,
+            MediaAction.AddToPlaylist,
+            MediaAction.RemoveDownload,
+            MediaAction.Rename,
+            MediaAction.Delete,
+        ).inOrder()
+    }
 }

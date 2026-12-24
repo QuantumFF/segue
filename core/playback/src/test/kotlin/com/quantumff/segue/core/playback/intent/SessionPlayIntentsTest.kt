@@ -57,6 +57,15 @@ class SessionPlayIntentsTest {
     }
 
     @Test
+    fun `an album's songs go to the session at the placement`() = runTest {
+        albums.songsByAlbum.value = mapOf("al" to songs)
+
+        intents().play(PlayTarget.Album("al"), QueuePlacement.Next)
+
+        assertThat(session.queued.single()).isEqualTo(Queued(songs, QueuePlacement.Next, 0, false))
+    }
+
+    @Test
     fun `songs replace the queue from their start, or shuffled`() = runTest {
         val intents = intents()
 

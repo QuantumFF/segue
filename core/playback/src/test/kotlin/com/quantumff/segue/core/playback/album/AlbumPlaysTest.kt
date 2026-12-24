@@ -10,6 +10,8 @@ import com.quantumff.segue.core.model.AlbumPlayRequest
 import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.AlbumSource
 import com.quantumff.segue.core.model.DownloadedLibrary
+import com.quantumff.segue.core.model.QueuePlacement
+import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.QueueEditor
@@ -40,7 +42,8 @@ class AlbumPlaysTest {
     private fun plays(offline: DownloadedLibrary? = null, seed: Long = 1) =
         AlbumPlays(QueueEditor(player, offline = { offline }), albums, offline = { offline }, newSeed = { seed })
 
-    private fun request(order: AlbumOrder) = AlbumPlayRequest(view, order)
+    private fun request(order: AlbumOrder, placement: QueuePlacement = QueuePlacement.Replace) =
+        AlbumPlayRequest(view, order, placement)
 
     private fun queueIds() = List(exo.mediaItemCount) { exo.getMediaItemAt(it).mediaId }
 
@@ -86,6 +89,17 @@ class AlbumPlaysTest {
     }
 
     @Test
+    fun `play next inserts every album after the current track, before the rest of the queue`() = runTest {
+        player.setMediaItems(listOf("x1", "x2", "x3").map { song(it, "x").toMediaItem() })
+
+        plays().start(request(AlbumOrder.InOrder, QueuePlacement.Next))
+
+        assertThat(queueIds().first()).isEqualTo("x1")
+        assertThat(albumsOf(queueIds().subList(1, 601))).isEqualTo(albumIds)
+        assertThat(queueIds().takeLast(2)).containsExactly("x2", "x3").inOrder()
+    }
+
+    @Test
     fun `a media session gets the songs requested with it, then every album, and queues them itself`() = runTest {
         val items = plays().items(
             AlbumPlayRequest(AlbumSource.Library, AlbumOrder.Shuffled),
@@ -114,6 +128,16 @@ class AlbumPlaysTest {
         plays(offline = downloaded).start(AlbumPlayRequest(AlbumSource.Library, AlbumOrder.ShuffledTracks))
 
         assertThat(queueIds()).containsExactly("al2-t1", "al9-t4", "al40-t10")
+    }
+
+    @Test
+    fun `a play that replaces the queue records its source, one placed in it does not`() = runTest {
+        val plays = plays()
+
+        plays.start(request(AlbumOrder.ShuffledTracks), QueueSource.Library(shuffled = true))
+        plays.start(request(AlbumOrder.InOrder, QueuePlacement.End), QueueSource.Genre("Rock"))
+
+        assertThat(player.queueSource.value).isEqualTo(QueueSource.Library(shuffled = true))
     }
 }
 

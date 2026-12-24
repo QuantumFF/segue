@@ -7,6 +7,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -85,6 +88,15 @@ class LibrarySelectionTest {
             LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize(1)),
             LibraryEvent.SetGridSize(LibraryTab.Albums, GridSize.Default),
         ).inOrder()
+    }
+
+    @Test
+    fun `picked albums are marked selected`() {
+        state = state.copy(selection = LibrarySelection.Albums(persistentListOf(albums[1])))
+        show()
+
+        compose.onNode(hasText(albums[1].name) and isSelected()).assertExists()
+        compose.onAllNodes(hasText(albums[0].name) and isSelected()).assertCountEquals(0)
     }
 
     @Test

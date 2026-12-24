@@ -13,4 +13,9 @@ class PinActionsTest {
     fun `a paused pin offers resume and remove`() {
         assertThat(DownloadStatus.Paused.pinActions).containsExactly(PinAction.Resume, PinAction.Remove).inOrder()
     }
+
+    @Test
+    fun `a downloaded pin offers only remove`() {
+        assertThat(DownloadStatus.Downloaded.pinActions).containsExactly(PinAction.Remove)
+    }
 }
