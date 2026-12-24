@@ -12,6 +12,11 @@ class HiltConventionPlugin : Plugin<Project> {
         apply(plugin = "com.google.devtools.ksp")
         dependencies {
             "ksp"(libs.library("hilt-compiler"))
+            constraints {
+                // Hilt 2.61 brings a kotlin-metadata-jvm that cannot read Kotlin 2.5 classes
+                // (google/dagger#5415). Tied to our Kotlin version, so Kotlin can move ahead of Hilt.
+                "ksp"(libs.library("kotlin-metadata-jvm"))
+            }
         }
 
         pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
