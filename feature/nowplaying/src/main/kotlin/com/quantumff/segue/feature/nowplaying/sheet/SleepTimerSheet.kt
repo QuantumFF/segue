@@ -21,9 +21,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -213,7 +213,12 @@ private fun ActiveTimer(active: SleepTimer, onCancel: () -> Unit, onExtend: () -
 /** The Custom row and, while [open], a slider from 5 minutes to 3 hours in 5-minute steps, and Start. */
 @Composable
 private fun CustomTimer(open: Boolean, onToggle: () -> Unit, onStart: (Int) -> Unit) {
-    var minutes by rememberSaveable { mutableFloatStateOf(DEFAULT_CUSTOM_MINUTES.toFloat()) }
+    val slider = rememberSliderState(
+        value = DEFAULT_CUSTOM_MINUTES.toFloat(),
+        steps = (CUSTOM_MAX - CUSTOM_MIN) / CUSTOM_STEP - 1,
+        trackRange = CUSTOM_MIN.toFloat()..CUSTOM_MAX.toFloat(),
+    )
+    val minutes = slider.value
     // A screen reader reads the minutes, not the slider's percentage.
     val minutesDescription = stringResource(R.string.feature_nowplaying_sleep_minutes, minutes.roundToInt())
     Column {
@@ -230,10 +235,8 @@ private fun CustomTimer(open: Boolean, onToggle: () -> Unit, onStart: (Int) -> U
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Slider(
-                    value = minutes,
-                    onValueChange = { minutes = it },
-                    valueRange = CUSTOM_MIN.toFloat()..CUSTOM_MAX.toFloat(),
-                    steps = (CUSTOM_MAX - CUSTOM_MIN) / CUSTOM_STEP - 1,
+                    state = slider,
+                    onValueChange = { slider.value = it },
                     modifier = Modifier
                         .weight(1f)
                         .semantics { stateDescription = minutesDescription },
