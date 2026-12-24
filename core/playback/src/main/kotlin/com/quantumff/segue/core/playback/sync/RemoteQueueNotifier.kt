@@ -20,9 +20,10 @@ import kotlinx.coroutines.launch
 /**
  * The "Continue from <device>" notification (docs/adr/0004), on its own low-importance channel:
  * shown while [QueueSyncEngine.notificationOffer] holds a newer queue that play pressed outside
- * the app found, unless the app is showing by then. Continue takes it over and plays it ([RemoteQueueActionReceiver]); a tap opens
- * the app, which shows the same offer as the banner; swiping it away dismisses the offer. It goes
- * when the offer does, and a new process clears one left by the last. Call [start] once.
+ * the app found, or an upload making up for a missed check, unless the app is showing by then.
+ * Continue takes it over and plays it ([RemoteQueueActionReceiver]); a tap opens the app, which
+ * shows the same offer as the banner; swiping it away dismisses the offer. It goes when the offer
+ * does, and a new process clears one left by the last. Call [start] once.
  */
 @Singleton
 class RemoteQueueNotifier @Inject constructor(

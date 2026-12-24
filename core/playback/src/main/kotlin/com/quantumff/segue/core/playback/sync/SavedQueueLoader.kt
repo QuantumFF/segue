@@ -6,6 +6,7 @@ import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
+import com.quantumff.segue.core.model.RemotePlayQueue
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.QueueEditor
 import com.quantumff.segue.core.playback.service.SeguePlayer
@@ -65,20 +66,25 @@ class SavedQueueLoader(
      */
     suspend fun adopt(): Boolean {
         val adoption = queueSync.takeAdoption() ?: return false
-        val queue = adoption.queue
+        var adopted = false
+        try {
+            adopted = replaceWith(adoption.queue)
+        } finally {
+            // Also when the service goes away meanwhile.
+            if (adopted) queueSync.markAdopted(adoption, player.queueState()) else queueSync.adoptionFailed(adoption)
+        }
+        return adopted
+    }
+
+    /** Replaces the queue with what can play of [queue], paused. False if nothing can. */
+    private suspend fun replaceWith(queue: RemotePlayQueue): Boolean {
         val items = queue.songs.map { it.toMediaItem() }
         val playable = items.takeIf { it.isNotEmpty() }?.let {
             editor.playable(it, queue.currentIndex.coerceIn(it.indices), queue.positionMillis)
-        }
-        if (playable == null) {
-            // Nothing was replaced: an automatic adoption has nothing to undo.
-            if (adoption.undo != null) queueSync.takeAdoptionUndo()
-            return false
-        }
+        } ?: return false
         player.pause()
         player.setQueueSource(QueueSource.Adopted(queue.deviceName))
         player.setMediaItems(playable.mediaItems, playable.startIndex, playable.startPositionMs)
-        queueSync.markAdopted(player.queueState())
         return true
     }
 

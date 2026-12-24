@@ -231,6 +231,27 @@ class SavedQueueLoaderTest {
     }
 
     @Test
+    fun `a queue that could not be adopted is offered again instead of overwritten`() = runTest {
+        playingLocalQueue(autoAdopt = false)
+        queueSync.checkRemote(isPlayingLocally = true)
+        queueSync.acceptOffer()
+        downloaded = emptySet()
+        assertThat(loader.adopt()).isFalse()
+        downloaded = null
+
+        exo.seekTo(2, 0)
+        settle()
+
+        assertThat(remote.saves).isEmpty()
+        assertThat(queueSync.acceptOffer()?.queue).isEqualTo(remoteQueue())
+        assertThat(loader.adopt()).isTrue()
+        settle()
+        assertThat(remote.saves).isEmpty()
+        queueSync.checkRemote(isPlayingLocally = false)
+        assertThat(queueSync.remoteOffer.value).isNull()
+    }
+
+    @Test
     fun `an adoption with nothing to play leaves the queue alone and nothing to undo`() = runTest {
         playingLocalQueue(autoAdopt = true)
         queueSync.checkRemote(isPlayingLocally = false)

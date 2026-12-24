@@ -41,6 +41,8 @@ change, queue edit, pause, seek, or leaving the app. It never polls.
 
 - When you open Segue after listening elsewhere, a *Continue from &lt;device&gt;* bar offers to pick
   up where you left off. Turn on *Continue automatically* and Segue takes the queue over itself, with Undo.
+- If the server can't be reached when you open Segue (your VPN is off, say), Segue asks again once it
+  can, before it saves its own queue over another device's.
 - It uses OpenSubsonic's index-based queue when the server supports it.
 - Conflict detection uses the server's own timestamps, so a skewed phone clock doesn't matter.
 
