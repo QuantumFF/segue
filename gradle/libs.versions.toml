@@ -11,13 +11,14 @@ spotless = "8.12.0"
 ktlint = "1.8.0"
 composeRules = "0.6.7"
 
-# SDK levels. CI installs the platform compileSdk names (android-37.0 from API 37 on).
+# SDK levels. CI installs the platform compileSdk and compileSdkMinor name (android-37.1).
 minSdk = "29"
 targetSdk = "37"
 compileSdk = "37"
+compileSdkMinor = "1"
 
 # AndroidX
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 androidxActivity = "1.13.0"
 androidxLifecycle = "2.11.0"
 androidxNavigation = "2.10.2"
@@ -26,7 +27,7 @@ androidxWork = "2.12.0"
 androidxPaging = "3.5.3"
 androidxProfileInstaller = "1.4.1"
 androidxBenchmark = "1.5.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 media3 = "1.11.1"
 androidxPalette = "1.1.0"
 glance = "1.2.0"
@@ -38,7 +39,7 @@ kotlinxSerialization = "1.12.0"
 kotlinxCollectionsImmutable = "0.5.2"
 retrofit = "3.0.0"
 okhttp = "5.5.1"
-coil = "3.6.3"
+coil = "3.7.0"
 reorderable = "3.1.0"
 
 # Testing

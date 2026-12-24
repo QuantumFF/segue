@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -276,10 +277,12 @@ private fun TransportAndSeek(
 private fun VolumeSlider(volume: Float, steps: Int, onVolumeChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.ds_volume)
     val level = stringResource(R.string.ds_volume_level, (volume * PERCENT).roundToInt())
+    val slider = remember(steps) { SliderState(value = volume, steps = steps) }
+    // The device's volume can change from outside the slider, so it always shows [volume].
+    slider.value = volume
     Slider(
-        value = volume,
+        state = slider,
         onValueChange = onVolumeChange,
-        steps = steps,
         thumb = { Spacer(Modifier) },
         track = { sliderState ->
             SliderDefaults.Track(

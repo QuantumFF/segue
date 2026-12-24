@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -33,6 +34,8 @@ class PlayerBarTest {
     val compose = createComposeRule()
 
     private val seeks = mutableListOf<Long>()
+    private val volumeChanges = mutableListOf<Float>()
+    private var volume by mutableStateOf(0.7f)
     private var repeatMode by mutableStateOf(RepeatMode.Off)
 
     @Test
@@ -69,6 +72,24 @@ class PlayerBarTest {
         }
     }
 
+    @Test
+    fun `the volume slider follows the device's volume and only reports a change`() {
+        show()
+        val slider = compose.onNodeWithContentDescription("Volume")
+
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f) }
+        assertThat(volumeChanges.single()).isWithin(TOLERANCE).of(0.4f)
+        assertThat(slider.shownVolume()).isWithin(TOLERANCE).of(0.7f)
+
+        volume = 0.2f
+        compose.waitForIdle()
+        assertThat(slider.shownVolume()).isWithin(TOLERANCE).of(0.2f)
+        assertThat(volumeChanges).hasSize(1)
+    }
+
+    private fun SemanticsNodeInteraction.shownVolume(): Float =
+        fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
     private fun show() {
         compose.setContent {
             SegueTheme {
@@ -77,7 +98,8 @@ class PlayerBarTest {
                         track = PreviewData.miniPlayer.copy(isPlaying = false),
                         durationMillis = DURATION_MILLIS,
                         repeatMode = repeatMode,
-                        volume = 0.7f,
+                        volume = volume,
+                        volumeSteps = 9,
                         sleepTimerOn = false,
                     ),
                     positionMillis = { POSITION_MILLIS },
@@ -90,7 +112,7 @@ class PlayerBarTest {
                         onLyricsClick = {},
                         onQueueClick = {},
                         onMoreClick = {},
-                        onVolumeChange = {},
+                        onVolumeChange = { volumeChanges += it },
                         onSeek = { seeks += it },
                         onSleepTimerClick = {},
                     ),
@@ -103,5 +125,6 @@ class PlayerBarTest {
     private companion object {
         const val DURATION_MILLIS = 240_000L
         const val POSITION_MILLIS = 60_000L
+        const val TOLERANCE = 0.001f
     }
 }

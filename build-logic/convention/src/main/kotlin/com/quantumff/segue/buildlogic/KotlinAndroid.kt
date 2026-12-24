@@ -22,6 +22,7 @@ private const val TEST_JDK = 21
 internal fun Project.configureKotlinAndroid(extension: CommonExtension) {
     extension.apply {
         compileSdk = libs.versionInt("compileSdk")
+        compileSdkMinor = libs.versionInt("compileSdkMinor")
         defaultConfig.minSdk = libs.versionInt("minSdk")
         defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         compileOptions.sourceCompatibility = JAVA_VERSION

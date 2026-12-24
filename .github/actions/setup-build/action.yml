@@ -30,32 +30,22 @@ runs:
         - name: Install Android SDK platform
           shell: bash
           run: |
-              compile_sdk="$(sed -nE 's/^compileSdk[[:space:]]*=[[:space:]]*"([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
-              if [[ -z "$compile_sdk" ]]; then
-                  echo "::error file=gradle/libs.versions.toml::Could not read compileSdk from the version catalog."
+              version() { sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([0-9]+)\".*/\1/p" gradle/libs.versions.toml; }
+              compile_sdk="$(version compileSdk)"
+              compile_sdk_minor="$(version compileSdkMinor)"
+              if [[ -z "$compile_sdk" || -z "$compile_sdk_minor" ]]; then
+                  echo "::error file=gradle/libs.versions.toml::Could not read compileSdk and compileSdkMinor from the version catalog."
                   exit 1
               fi
-              # From API 37 the platform carries a minor version: compileSdk 37 uses platforms/android-37.0.
-              platforms=("android-${compile_sdk}" "android-${compile_sdk}.0")
-              installed() {
-                  local platform
-                  for platform in "${platforms[@]}"; do
-                      [[ -f "$ANDROID_HOME/platforms/$platform/android.jar" ]] && return 0
-                  done
-                  return 1
-              }
-              if installed; then
-                  echo "Android SDK platform $compile_sdk is already installed."
-                  exit 0
-              fi
-              for platform in "${platforms[@]}"; do
+              platform="android-${compile_sdk}.${compile_sdk_minor}"
+              if [[ ! -f "$ANDROID_HOME/platforms/$platform/android.jar" ]]; then
                   echo "Installing platforms;$platform"
                   # `yes || true`: yes dies of SIGPIPE when sdkmanager exits, which pipefail treats as failure.
                   # sdkmanager can exit 0 without installing anything, so success is checked on disk instead.
                   { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;$platform" > /dev/null || true
-                  if installed; then
-                      exit 0
-                  fi
-              done
-              echo "::error::Could not install Android SDK platform $compile_sdk (compileSdk in gradle/libs.versions.toml)."
-              exit 1
+              fi
+              if [[ ! -f "$ANDROID_HOME/platforms/$platform/android.jar" ]]; then
+                  echo "::error::Could not install Android SDK platform $platform (compileSdk in gradle/libs.versions.toml)."
+                  exit 1
+              fi
+              echo "Android SDK platform $platform is installed."
