@@ -1,5 +1,6 @@
 package com.quantumff.segue.ui
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quantumff.segue.core.data.repository.AlbumRepository
@@ -10,6 +11,7 @@ import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.SyncProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,10 +19,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** The automatic update check on app start ([AppUpdateRepository.checkAutomatically]). */
+/** The automatic update check on app start ([AppUpdateRepository.checkAutomatically]), and installing what it finds. */
 @HiltViewModel
 class AppUpdateViewModel @Inject constructor(
-    updates: AppUpdateRepository,
+    private val updates: AppUpdateRepository,
     private val albums: AlbumRepository,
     private val sync: LibrarySyncRepository,
 ) : ViewModel() {
@@ -32,6 +34,9 @@ class AppUpdateViewModel @Inject constructor(
      * configuration change shows again.
      */
     val availableUpdate: StateFlow<AppRelease?> = offer.asStateFlow()
+
+    /** Android's confirmation screens to start while the app is in front ([AppUpdateRepository.confirmations]). */
+    val confirmations: Flow<Intent> = updates.confirmations
 
     init {
         viewModelScope.launch {
@@ -51,6 +56,9 @@ class AppUpdateViewModel @Inject constructor(
             }
         }.first { it }
     }
+
+    /** Update in the snackbar. */
+    fun install(release: AppRelease) = updates.install(release)
 
     /** The snackbar was acted on, dismissed, or timed out. */
     fun onOffered() {

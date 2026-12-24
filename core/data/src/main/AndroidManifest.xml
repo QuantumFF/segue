@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Updating Segue from inside the app. Android asks the user to confirm each update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application>
         <!-- The download worker runs as a dataSync foreground service with a progress notification. -->
@@ -18,6 +20,11 @@
         <!-- The download notification's Pause all and Cancel buttons. -->
         <receiver
             android:name="com.quantumff.segue.core.data.download.DownloadActionReceiver"
+            android:exported="false" />
+
+        <!-- How installing an update went, from Android's package installer. -->
+        <receiver
+            android:name="com.quantumff.segue.core.data.update.InstallStatusReceiver"
             android:exported="false" />
     </application>
 </manifest>

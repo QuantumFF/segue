@@ -29,6 +29,7 @@
     <string name="player_continued_from">Continued from %1$s</string>
     <string name="update_available">Segue %1$s is available</string>
     <string name="update_view">View</string>
+    <string name="update_install">Update</string>
     <string name="certificate_changed">The certificate for %1$s changed</string>
     <string name="certificate_review">Review</string>
 </resources>

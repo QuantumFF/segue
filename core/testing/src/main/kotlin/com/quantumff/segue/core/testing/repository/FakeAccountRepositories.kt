@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.testing.repository
 
+import android.content.Intent
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.repository.AddedSongs
 import com.quantumff.segue.core.data.repository.AppUpdateRepository
@@ -15,11 +16,13 @@ import com.quantumff.segue.core.model.RecentSearches
 import com.quantumff.segue.core.model.Server
 import com.quantumff.segue.core.model.ServerCapabilities
 import com.quantumff.segue.core.model.Song
+import com.quantumff.segue.core.model.UpdateInstall
 import com.quantumff.segue.core.model.UserPreferences
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -245,8 +248,20 @@ class FakeAppUpdateRepository(override val installedVersion: String = "0.1.1") :
     override suspend fun check(): AppRelease? {
         checks++
         error?.let { throw it }
+        newerRelease.value = latest
         return latest
     }
 
     override suspend fun checkAutomatically(): AppRelease? = runCatching { check() }.getOrNull()
+
+    override val newerRelease = MutableStateFlow<AppRelease?>(null)
+    override val installing = MutableStateFlow<UpdateInstall>(UpdateInstall.Idle)
+    override val confirmations = MutableSharedFlow<Intent>()
+
+    /** The releases passed to [install], in order. */
+    val installs = mutableListOf<AppRelease>()
+
+    override fun install(release: AppRelease) {
+        installs += release
+    }
 }

@@ -13,11 +13,13 @@ import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
 import com.quantumff.segue.core.model.AccentSource
 import com.quantumff.segue.core.model.AdvancedOptions
+import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.DownloadPreferences
 import com.quantumff.segue.core.model.PinnedCertificate
 import com.quantumff.segue.core.model.Server
 import com.quantumff.segue.core.model.StorageLimit
 import com.quantumff.segue.core.model.StreamingQuality
+import com.quantumff.segue.core.model.UpdateInstall
 import com.quantumff.segue.core.model.UserPreferences
 import com.quantumff.segue.core.model.hasHeaderErrors
 import com.quantumff.segue.core.model.withoutBlankHeaders
@@ -46,6 +48,9 @@ data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
     val downloads: DownloadPreferences = DownloadPreferences(),
     val updateCheck: UpdateCheck = UpdateCheck.Idle,
+    /** The newer release, once one is known. */
+    val newerRelease: AppRelease? = null,
+    val updateInstall: UpdateInstall = UpdateInstall.Idle,
     /** The accent sources the picker offers on this device. */
     val accentSources: ImmutableList<AccentSource> = AccentSource.entries.toImmutableList(),
 ) {
@@ -69,15 +74,13 @@ sealed interface ServerRemoval {
     data object SignsOut : ServerRemoval
 }
 
-/** The "Check for updates" row, after a check from Settings. */
+/** The "Check for updates" row, after a check from Settings. A newer release is [SettingsUiState.newerRelease]. */
 sealed interface UpdateCheck {
     data object Idle : UpdateCheck
 
     data object Checking : UpdateCheck
 
     data object UpToDate : UpdateCheck
-
-    data class Available(val version: String) : UpdateCheck
 
     data object Failed : UpdateCheck
 }
@@ -149,7 +152,7 @@ class SettingsViewModel @Inject constructor(
     /** The installed version, e.g. "0.1.1". */
     val versionName: String = updateRepository.installedVersion
 
-    /** Release page URLs to open in the browser: a check found a newer version. */
+    /** Release page URLs to open in the browser: a check found a newer version that has no APK to install. */
     val openRelease: Flow<String> = releasesToOpen.receiveAsFlow()
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -157,8 +160,8 @@ class SettingsViewModel @Inject constructor(
         serverRepository.activeServer,
         preferencesRepository.preferences,
         downloadRepository.preferences,
-        updateCheck,
-    ) { servers, active, preferences, downloads, updateCheck ->
+        combine(updateCheck, updateRepository.newerRelease, updateRepository.installing, ::Triple),
+    ) { servers, active, preferences, downloads, (updateCheck, newerRelease, updateInstall) ->
         SettingsUiState(
             servers = servers,
             activeServerId = active?.id,
@@ -169,6 +172,8 @@ class SettingsViewModel @Inject constructor(
             },
             downloads = downloads,
             updateCheck = updateCheck,
+            newerRelease = newerRelease,
+            updateInstall = updateInstall,
             accentSources = ACCENT_SOURCES,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SettingsUiState())
@@ -299,8 +304,20 @@ class SettingsViewModel @Inject constructor(
         mutableEditor.update { it?.let(transform) }
     }
 
-    /** Asks GitHub for the latest release and opens its page if it is newer than this app. */
-    fun checkForUpdates() {
+    /**
+     * The update row: installs the newer release once one is known, or brings Android's confirmation
+     * back. Before that it asks GitHub for the latest release.
+     */
+    fun onUpdateClick() {
+        val release = updateRepository.newerRelease.value
+        when {
+            release == null -> checkForUpdates()
+            release.apk == null -> releasesToOpen.trySend(release.url)
+            else -> updateRepository.install(release)
+        }
+    }
+
+    private fun checkForUpdates() {
         if (updateCheck.value == UpdateCheck.Checking) return
         updateCheck.value = UpdateCheck.Checking
         launch {
@@ -309,8 +326,8 @@ class SettingsViewModel @Inject constructor(
                 if (release == null) {
                     UpdateCheck.UpToDate
                 } else {
-                    releasesToOpen.send(release.url)
-                    UpdateCheck.Available(release.version)
+                    if (release.apk == null) releasesToOpen.send(release.url)
+                    UpdateCheck.Idle
                 }
             } catch (_: RemoteException) {
                 UpdateCheck.Failed
