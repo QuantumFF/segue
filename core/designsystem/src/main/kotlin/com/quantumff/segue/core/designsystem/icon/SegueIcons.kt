@@ -104,6 +104,7 @@ object SegueIcons {
     val QueueSync by lazy { lucide("cloud-sync", LucidePaths.CloudSync) }
     val Notification by lazy { lucide("bell", LucidePaths.Bell) }
     val Update by lazy { lucide("circle-arrow-up", LucidePaths.CircleArrowUp) }
+    val WhatsNew by lazy { lucide("sparkles", LucidePaths.Sparkles) }
     val Licenses by lazy { lucide("scroll-text", LucidePaths.ScrollText) }
 }
 

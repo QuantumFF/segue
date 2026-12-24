@@ -76,6 +76,8 @@ import com.quantumff.segue.core.model.Server
 import com.quantumff.segue.core.model.StorageLimit
 import com.quantumff.segue.core.model.StreamingQuality
 import com.quantumff.segue.core.model.ThemeMode
+import com.quantumff.segue.core.model.UpdateFailure
+import com.quantumff.segue.core.model.UpdateInstall
 import com.quantumff.segue.core.model.UserPreferences
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -132,6 +134,7 @@ fun SettingsScreen(
         onLicensesClick,
         bluetoothPermission,
         notificationPermission,
+        uriHandler,
     ) {
         SettingsActions(
             onSwitchServer = viewModel::switchServer,
@@ -172,7 +175,8 @@ fun SettingsScreen(
             onDownloadChargingOnly = viewModel::setDownloadChargingOnly,
             onOfflineMode = viewModel::setOfflineMode,
             onStorageLimit = viewModel::setStorageLimit,
-            onCheckForUpdates = viewModel::checkForUpdates,
+            onUpdate = viewModel::onUpdateClick,
+            onWhatsNew = uriHandler::openLink,
             onAutoUpdateCheck = { on -> viewModel.updatePreferences { it.copy(checkForUpdates = on) } },
             onAdvanced = { viewModel.openAdvanced(it) },
         )
@@ -240,7 +244,8 @@ class SettingsActions(
     val onDownloadChargingOnly: (Boolean) -> Unit = {},
     val onOfflineMode: (Boolean) -> Unit = {},
     val onStorageLimit: (StorageLimit) -> Unit = {},
-    val onCheckForUpdates: () -> Unit = {},
+    val onUpdate: () -> Unit = {},
+    val onWhatsNew: (String) -> Unit = {},
     val onAutoUpdateCheck: (Boolean) -> Unit = {},
     val onPlayOnBluetoothConnect: (Boolean) -> Unit = {},
     val onOfferRemoteQueueInNotification: (Boolean) -> Unit = {},
@@ -260,6 +265,9 @@ enum class SettingsSection(
 ) {
     /** Downloads & storage, with the Offline mode switch: where the offline chip sends the user in Offline mode. */
     DownloadsAndStorage("storage"),
+
+    /** About, with the update row: where the update snackbar sends the user to follow the download. */
+    About("about"),
 }
 
 /**
@@ -516,15 +524,29 @@ fun SettingsContent(
                     summary = versionName,
                     icon = SegueIcons.Info,
                 )
+                val newer = uiState.newerRelease
                 SettingsRow(
-                    title = stringResource(R.string.feature_settings_check_for_updates),
-                    summary = updateCheckLabel(uiState.updateCheck),
+                    title = if (newer == null) {
+                        stringResource(R.string.feature_settings_check_for_updates)
+                    } else {
+                        stringResource(R.string.feature_settings_update_to, newer.version)
+                    },
+                    summary = updateLabel(uiState.updateCheck, uiState.updateInstall),
                     icon = SegueIcons.Update,
                     modifier = Modifier.clickable(
-                        enabled = uiState.updateCheck != UpdateCheck.Checking,
-                        onClick = actions.onCheckForUpdates,
+                        enabled = uiState.updateCheck != UpdateCheck.Checking &&
+                            uiState.updateInstall !is UpdateInstall.Downloading,
+                        onClick = actions.onUpdate,
                     ),
                 )
+                if (newer != null) {
+                    LinkRow(
+                        title = stringResource(R.string.feature_settings_whats_new),
+                        summary = stringResource(R.string.feature_settings_whats_new_summary),
+                        icon = SegueIcons.WhatsNew,
+                        onClick = { actions.onWhatsNew(newer.url) },
+                    )
+                }
                 SwitchRow(
                     title = stringResource(R.string.feature_settings_auto_update_check),
                     summary = stringResource(R.string.feature_settings_auto_update_check_summary),
@@ -920,11 +942,33 @@ private fun sizeLabel(megabytes: Int): String = if (megabytes >= MB_PER_GB && me
 }
 
 @Composable
+private fun updateLabel(check: UpdateCheck, install: UpdateInstall): String = when (install) {
+    UpdateInstall.Idle -> updateCheckLabel(check)
+
+    is UpdateInstall.Downloading -> stringResource(R.string.feature_settings_update_downloading, install.percent)
+
+    is UpdateInstall.Confirming -> stringResource(R.string.feature_settings_update_confirm)
+
+    is UpdateInstall.Failed -> when (install.reason) {
+        UpdateFailure.Download -> stringResource(R.string.feature_settings_update_download_failed)
+        UpdateFailure.Install -> stringResource(R.string.feature_settings_update_install_failed)
+    }
+}
+
+@Composable
 private fun updateCheckLabel(check: UpdateCheck): String = when (check) {
     UpdateCheck.Idle -> stringResource(R.string.feature_settings_check_for_updates_summary)
+
     UpdateCheck.Checking -> stringResource(R.string.feature_settings_update_checking)
+
     UpdateCheck.UpToDate -> stringResource(R.string.feature_settings_update_up_to_date)
-    is UpdateCheck.Available -> stringResource(R.string.feature_settings_update_available, check.version)
+
+    is UpdateCheck.Available -> if (check.release.apk == null) {
+        stringResource(R.string.feature_settings_update_on_github)
+    } else {
+        stringResource(R.string.feature_settings_update_available)
+    }
+
     UpdateCheck.Failed -> stringResource(R.string.feature_settings_update_failed)
 }
 

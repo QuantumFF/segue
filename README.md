@@ -80,6 +80,10 @@ Debug APKs are attached to every [CI run](https://github.com/QuantumFF/segue/act
 releases are published under [Releases](https://github.com/QuantumFF/segue/releases) when a
 `v*` tag is pushed.
 
+A release build updates itself from there: **Settings › About › Check for updates** downloads the
+new APK and Android asks you to confirm. The first time, Android also asks you to allow Segue to
+install apps. A build signed with another key (a debug or local build) can't be updated this way.
+
 ## Releasing
 
 The tag is the version; nothing in the repository needs bumping. Either push a tag, or let the

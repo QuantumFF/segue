@@ -12,8 +12,11 @@ import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.CustomHeader
 import com.quantumff.segue.core.model.DownloadPreferences
 import com.quantumff.segue.core.model.PinnedCertificate
+import com.quantumff.segue.core.model.ReleaseApk
 import com.quantumff.segue.core.model.StorageLimit
 import com.quantumff.segue.core.model.StreamingQuality
+import com.quantumff.segue.core.model.UpdateFailure
+import com.quantumff.segue.core.model.UpdateInstall
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeAppUpdateRepository
@@ -278,28 +281,59 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun checkForUpdatesOpensANewerReleaseAndShowsItsVersion() = runTest {
-        updates.latest = AppRelease("0.2.0", "https://github.com/QuantumFF/segue/releases/tag/v0.2.0")
+    fun theUpdateRowFindsANewerReleaseThenInstallsIt() = runTest {
+        val release = AppRelease("0.2.0", RELEASE_PAGE, ReleaseApk("https://example.com/apk", 7, null))
+        updates.latest = release
+
+        viewModel.uiState.test {
+            viewModel.onUpdateClick()
+            assertThat(expectMostRecentItem().newerRelease).isEqualTo(release)
+            assertThat(updates.installs).isEmpty()
+
+            viewModel.onUpdateClick()
+            assertThat(updates.installs).containsExactly(release)
+        }
+        viewModel.openRelease.test { expectNoEvents() }
+    }
+
+    @Test
+    fun anUpdateStartedElsewhereIsRetriedWithoutACheck() = runTest {
+        val release = AppRelease("0.2.0", RELEASE_PAGE, ReleaseApk("https://example.com/apk", 7, null))
+        updates.installing.value = UpdateInstall.Failed(release, UpdateFailure.Download)
+
+        viewModel.onUpdateClick()
+
+        assertThat(updates.installs).containsExactly(release)
+        assertThat(updates.checks).isEqualTo(0)
+    }
+
+    @Test
+    fun aNewerReleaseWithoutAnApkOpensItsPage() = runTest {
+        updates.latest = AppRelease("0.2.0", RELEASE_PAGE)
 
         viewModel.openRelease.test {
-            viewModel.checkForUpdates()
-            assertThat(awaitItem()).isEqualTo("https://github.com/QuantumFF/segue/releases/tag/v0.2.0")
+            viewModel.onUpdateClick()
+            assertThat(awaitItem()).isEqualTo(RELEASE_PAGE)
         }
         viewModel.uiState.test {
-            assertThat(expectMostRecentItem().updateCheck).isEqualTo(UpdateCheck.Available("0.2.0"))
+            assertThat(expectMostRecentItem().updateCheck).isEqualTo(UpdateCheck.Available(updates.latest!!))
         }
     }
 
     @Test
     fun checkForUpdatesShowsUpToDateOrFailedWithoutOpeningAnything() = runTest {
         viewModel.uiState.test {
-            viewModel.checkForUpdates()
+            viewModel.onUpdateClick()
             assertThat(expectMostRecentItem().updateCheck).isEqualTo(UpdateCheck.UpToDate)
 
             updates.error = RemoteException.Unreachable(IOException("offline"))
-            viewModel.checkForUpdates()
+            viewModel.onUpdateClick()
             assertThat(expectMostRecentItem().updateCheck).isEqualTo(UpdateCheck.Failed)
         }
         viewModel.openRelease.test { expectNoEvents() }
+    }
+
+    private companion object {
+        const val RELEASE_PAGE = "https://github.com/QuantumFF/segue/releases/tag/v0.2.0"
     }
 }

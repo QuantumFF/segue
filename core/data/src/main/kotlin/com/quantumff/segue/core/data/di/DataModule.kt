@@ -68,6 +68,8 @@ import com.quantumff.segue.core.data.sync.SyncScheduler
 import com.quantumff.segue.core.data.sync.WorkManagerPendingStarScheduler
 import com.quantumff.segue.core.data.sync.WorkManagerScrobbleScheduler
 import com.quantumff.segue.core.data.sync.WorkManagerSyncScheduler
+import com.quantumff.segue.core.data.update.ApkInstaller
+import com.quantumff.segue.core.data.update.SessionApkInstaller
 import com.quantumff.segue.core.data.util.Clock
 import com.quantumff.segue.core.data.util.SystemClock
 import com.quantumff.segue.core.network.SubsonicClientFactory
@@ -137,6 +139,9 @@ internal interface DataModule {
 
     @Binds
     fun appUpdateRepository(impl: GitHubAppUpdateRepository): AppUpdateRepository
+
+    @Binds
+    fun apkInstaller(impl: SessionApkInstaller): ApkInstaller
 
     @Binds
     fun scrobbleScheduler(impl: WorkManagerScrobbleScheduler): ScrobbleScheduler

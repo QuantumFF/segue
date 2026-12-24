@@ -102,6 +102,7 @@ import com.quantumff.segue.feature.playlist.AddToPlaylistViewModel
 import com.quantumff.segue.feature.playlist.navigation.navigateToPlaylist
 import com.quantumff.segue.feature.queue.QueueContent
 import com.quantumff.segue.feature.queue.QueueMenuHost
+import com.quantumff.segue.feature.settings.SettingsSection
 import com.quantumff.segue.feature.settings.navigation.navigateToSettings
 import com.quantumff.segue.navigation.HomeGraph
 import com.quantumff.segue.navigation.SegueNavHost
@@ -157,12 +158,23 @@ fun SegueApp(
         val release = update?.takeIf { canOfferUpdate } ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
             message = resources.getString(R.string.update_available, release.version),
-            actionLabel = resources.getString(R.string.update_view),
+            actionLabel = resources.getString(
+                if (release.apk == null) R.string.update_view else R.string.update_install,
+            ),
             duration = SnackbarDuration.Long,
         )
-        if (result == SnackbarResult.ActionPerformed) uriHandler.openLink(release.url)
         appUpdateViewModel.onOffered()
+        if (result != SnackbarResult.ActionPerformed) return@LaunchedEffect
+        if (release.apk == null) {
+            uriHandler.openLink(release.url)
+        } else {
+            appUpdateViewModel.install(release)
+            // Where the download's progress shows.
+            appState.closeNowPlaying()
+            appState.navigate { navigateToSettings(SettingsSection.About) }
+        }
     }
+    UpdateConfirmations(appUpdateViewModel.confirmations)
     val certificateChange by certificateChangeViewModel.unannounced.collectAsStateWithLifecycle()
     CertificateChangeNotice(
         change = certificateChange,
