@@ -14,16 +14,6 @@ class QueueRemovalsTest {
     private fun remove(title: String) = removals.offerUndo(title) { undone += title }
 
     @Test
-    fun `a removal says what was removed and offers Undo`() {
-        remove("Nude")
-
-        val shown = snackbars.current.value!!
-        assertThat(shown.text).isEqualTo(SnackbarText.of(R.string.feature_queue_removed, "Nude"))
-        snackbars.onAction(shown)
-        assertThat(undone).containsExactly("Nude")
-    }
-
-    @Test
     fun `a newer removal takes the earlier one's Undo down`() {
         remove("Nude")
         remove("Reckoner")

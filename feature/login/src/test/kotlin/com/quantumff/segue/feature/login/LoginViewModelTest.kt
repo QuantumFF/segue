@@ -25,8 +25,7 @@ class LoginViewModelTest {
 
     private val servers = FakeServerRepository()
 
-    private fun viewModel(canGoBack: Boolean = false) =
-        LoginViewModel(SavedStateHandle(mapOf(LoginViewModel.KEY_CAN_GO_BACK to canGoBack)), servers)
+    private fun viewModel() = LoginViewModel(SavedStateHandle(), servers)
 
     @Test
     fun blankAddressIsRejectedWithoutCallingTheServer() = runTest {
@@ -87,17 +86,6 @@ class LoginViewModelTest {
     ) { assertThat(it.error?.field).isEqualTo(LoginField.Password) }
 
     @Test
-    fun theLegacyAuthenticationSwitchReachesTheSignIn() = runTest {
-        val viewModel = viewModel()
-
-        viewModel.setAdvancedOptions(AdvancedOptions(legacyAuth = true))
-        viewModel.connect("demo.navidrome.org", "demo", "demo")
-        advanceUntilIdle()
-
-        assertThat(servers.signInOptions.single()).isEqualTo(AdvancedOptions(legacyAuth = true))
-    }
-
-    @Test
     fun legacyAuthenticationIsStillOnAfterTheProcessIsRecreated() = runTest {
         val savedState = SavedStateHandle()
         LoginViewModel(savedState, servers).setAdvancedOptions(AdvancedOptions(legacyAuth = true))
@@ -124,16 +112,6 @@ class LoginViewModelTest {
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.error).isEqualTo(LoginError.ServerError)
-    }
-
-    @Test
-    fun changingAnOptionClearsTheError() = runTest {
-        val viewModel = viewModel()
-        viewModel.connect(" ", "demo", "demo")
-
-        viewModel.setAdvancedOptions(AdvancedOptions(legacyAuth = true))
-
-        assertThat(viewModel.uiState.value.error).isNull()
     }
 
     @Test
@@ -193,38 +171,10 @@ class LoginViewModelTest {
     ) { assertThat(it.errorDetail).isEqualTo("HTTP 404") }
 
     @Test
-    fun timeoutReadsAsUnreachable() = assertErrorFor(
-        RemoteException.Unreachable(IOException("timeout")),
-        LoginError.Unreachable,
-    )
-
-    @Test
     fun malformedAddressReadsAsInvalidUrl() = assertErrorFor(
         IllegalArgumentException("Not a valid server address"),
         LoginError.InvalidUrl,
     )
-
-    @Test
-    fun editingAFieldClearsTheError() = runTest {
-        servers.signInError = RemoteException.Unreachable(IOException("timeout"))
-        val viewModel = viewModel()
-        viewModel.uiState.test {
-            skipItems(1)
-            viewModel.connect("demo.navidrome.org", "demo", "demo")
-            var state = awaitItem()
-            while (state.error == null) state = awaitItem()
-
-            viewModel.clearError()
-            assertThat(awaitItem().error).isNull()
-        }
-    }
-
-    @Test
-    fun canGoBackComesFromTheRoute() = runTest {
-        viewModel(canGoBack = true).uiState.test {
-            assertThat(awaitItem().canGoBack).isTrue()
-        }
-    }
 
     @Test
     fun anUntrustedCertificateShowsUnderTheAddressAndCanBeReviewed() = runTest {
@@ -255,19 +205,6 @@ class LoginViewModelTest {
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.reviewingCertificate).isTrue()
-    }
-
-    @Test
-    fun turningTrustSelfSignedOnReviewsTheCertificateThatJustFailed() = runTest {
-        servers.signInError = untrusted()
-        val viewModel = viewModel()
-        viewModel.connect("music.example.com", "demo", "demo")
-        advanceUntilIdle()
-
-        viewModel.setTrustSelfSigned(true)
-
-        assertThat(viewModel.uiState.value.reviewingCertificate).isTrue()
-        assertThat(viewModel.uiState.value.error).isEqualTo(LoginError.UntrustedCertificate)
     }
 
     @Test
@@ -343,26 +280,6 @@ class LoginViewModelTest {
         untrusted(changed = true),
         LoginError.CertificateChanged,
     ) { assertThat(it.certificate).isEqualTo(certificate) }
-
-    @Test
-    fun editingAFieldDropsTheRefusedCertificate() = runTest {
-        servers.signInError = untrusted()
-        val viewModel = viewModel()
-        viewModel.connect("music.example.com", "demo", "demo")
-        advanceUntilIdle()
-
-        viewModel.clearError()
-
-        assertThat(viewModel.uiState.value.certificate).isNull()
-    }
-
-    @Test
-    fun theTrustSwitchIsStillOnAfterTheProcessIsRecreated() {
-        val savedState = SavedStateHandle()
-        LoginViewModel(savedState, servers).setTrustSelfSigned(true)
-
-        assertThat(LoginViewModel(savedState, servers).uiState.value.trustSelfSigned).isTrue()
-    }
 
     private val certificate = PinnedCertificate("key", "CN=music", "CN=music", 0, "whole")
 

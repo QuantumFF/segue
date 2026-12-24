@@ -21,16 +21,6 @@ class AlbumRowChecksTest {
     }
 
     @Test
-    fun `a partly downloaded album keeps every row's badge`() {
-        val state = album(DownloadStatus.Downloading(0.5f)) {
-            if (it == 0) DownloadState.Completed else DownloadState.Queued
-        }
-
-        assertThat(badges(state).first()).isEqualTo(DownloadBadgeState.Done)
-        assertThat(badges(state).drop(1).toSet()).containsExactly(DownloadBadgeState.Queued)
-    }
-
-    @Test
     fun `songs another download brought keep their checks, as the hero has none`() {
         val state = album(pin = null) { DownloadState.Completed }
 

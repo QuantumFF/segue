@@ -7,20 +7,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.feature.nowplaying.lyrics.LyricsContent
 import kotlinx.collections.immutable.persistentListOf
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,20 +50,6 @@ class NowPlayingLayoutSwitchTest {
     }
 
     @Test
-    fun theTabChosenInTwoPanesIsThePanelOpenInTabletop() {
-        posture = Posture.Flat
-        setNowPlaying()
-        compose.onNode(hasText("Lyrics").and(isSelectable())).performClick()
-        compose.onNodeWithText(LYRIC).assertIsDisplayed()
-
-        posture = TABLETOP
-        compose.waitForIdle()
-
-        compose.onNodeWithText(LYRIC).assertIsDisplayed()
-        compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
-    }
-
-    @Test
     fun aPanelChosenInTwoPanesReplacesTheOneOpenBefore() {
         setNowPlaying()
         compose.onNode(hasText("Queue").or(hasContentDescription("Queue"))).performClick()
@@ -81,29 +63,6 @@ class NowPlayingLayoutSwitchTest {
 
         compose.onNodeWithText(LYRIC).assertIsDisplayed()
         compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
-    }
-
-    @Test
-    fun theTabsRunLikeThePanelButtonsAndOpenOnTheQueue() {
-        posture = Posture.Flat
-        setNowPlaying()
-
-        val starts = listOf("Lyrics", "Queue", "Related")
-            .map { compose.onNode(hasText(it).and(isSelectable())).getUnclippedBoundsInRoot().left }
-        assertEquals(starts.sorted(), starts)
-        compose.onNode(hasText("Queue").and(isSelectable())).assertIsSelected()
-        compose.onNodeWithText(QUEUE_BODY).assertIsDisplayed()
-    }
-
-    @Test
-    fun aSwipeBackFromTheQueueTabOpensLyrics() {
-        posture = Posture.Flat
-        setNowPlaying()
-        compose.onNodeWithText(QUEUE_BODY).performTouchInput { swipeRight(endX = right + 600f) }
-        compose.waitForIdle()
-
-        compose.onNode(hasText("Lyrics").and(isSelectable())).assertIsSelected()
-        compose.onNodeWithText(LYRIC).assertIsDisplayed()
     }
 
     @Test

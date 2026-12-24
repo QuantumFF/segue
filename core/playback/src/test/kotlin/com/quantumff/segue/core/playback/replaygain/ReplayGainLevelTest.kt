@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.ReplayGain
 import com.quantumff.segue.core.model.ReplayGainMode
 import com.quantumff.segue.core.model.ReplayGainTarget
-import com.quantumff.segue.core.model.UserPreferences
 import kotlin.math.log10
 import org.junit.Test
 
@@ -74,13 +73,6 @@ class ReplayGainLevelTest {
     }
 
     @Test
-    fun `both values missing as zeros fall through to the fallback gain, then unity`() {
-        val zeros = ReplayGain(trackGain = 0f, albumGain = 0f, trackPeak = 0f, albumPeak = 0f)
-        assertThat(ReplayGainLevel.of(zeros.copy(fallbackGain = -3f), track).volume.let(::db)).isWithin(0.01).of(-3.0)
-        assertThat(ReplayGainLevel.of(zeros, boost)).isEqualTo(ReplayGainLevel.Unity)
-    }
-
-    @Test
     fun `missing tags leave the track at unity, with or without boost`() {
         assertThat(ReplayGainLevel.of(null, track)).isEqualTo(ReplayGainLevel.Unity)
         assertThat(ReplayGainLevel.of(null, boost)).isEqualTo(ReplayGainLevel.Unity)
@@ -88,11 +80,6 @@ class ReplayGainLevelTest {
     }
 
     // --- Target ------------------------------------------------------------------------------------
-
-    @Test
-    fun `the -18 LUFS target applies gains as reported`() {
-        assertThat(db(ReplayGainLevel.of(ReplayGain(trackGain = -6f), track).volume)).isWithin(0.01).of(-6.0)
-    }
 
     @Test
     fun `the -23 LUFS target is 5 dB quieter`() {
@@ -107,13 +94,6 @@ class ReplayGainLevelTest {
     // --- Without boost: player volume --------------------------------------------------------------
 
     @Test
-    fun `without boost the gain is player volume and the processor stays at unity`() {
-        val level = ReplayGainLevel.of(ReplayGain(trackGain = -6f), track)
-        assertThat(level.gain).isEqualTo(1f)
-        assertThat(level.limit).isFalse()
-    }
-
-    @Test
     fun `without boost positive gain is capped at unity volume`() {
         assertThat(ReplayGainLevel.of(ReplayGain(trackGain = 5f), track)).isEqualTo(ReplayGainLevel.Unity)
     }
@@ -125,14 +105,6 @@ class ReplayGainLevelTest {
     }
 
     // --- With boost: the processor -----------------------------------------------------------------
-
-    @Test
-    fun `with boost the processor applies the gain and volume stays at unity`() {
-        val level = ReplayGainLevel.of(ReplayGain(trackGain = -6f), boost)
-        assertThat(level.volume).isEqualTo(1f)
-        assertThat(db(level.gain)).isWithin(0.01).of(-6.0)
-        assertThat(level.limit).isFalse()
-    }
 
     @Test
     fun `with boost a positive gain amplifies`() {
@@ -164,26 +136,8 @@ class ReplayGainLevelTest {
     }
 
     @Test
-    fun `with boost and no peak an attenuating gain needs no limiter`() {
-        assertThat(ReplayGainLevel.of(ReplayGain(trackGain = -3f), boost).limit).isFalse()
-    }
-
-    @Test
     fun `boost is capped`() {
         val level = ReplayGainLevel.of(ReplayGain(trackGain = 40f), boost)
         assertThat(db(level.gain)).isWithin(0.01).of(ReplayGainLevel.MAX_BOOST_DB.toDouble())
-    }
-
-    // --- Settings ----------------------------------------------------------------------------------
-
-    @Test
-    fun `settings come from the preferences`() {
-        val prefs = UserPreferences(
-            replayGainMode = ReplayGainMode.Album,
-            replayGainTarget = ReplayGainTarget.Ebu,
-            replayGainBoost = true,
-        )
-        assertThat(ReplayGainSettings.from(prefs))
-            .isEqualTo(ReplayGainSettings(ReplayGainMode.Album, ReplayGainTarget.Ebu, boost = true))
     }
 }

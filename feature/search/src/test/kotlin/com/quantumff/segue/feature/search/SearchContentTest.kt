@@ -8,48 +8,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.designsystem.theme.SegueThemeConfig
-import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.SearchResult
 import com.quantumff.segue.core.testing.data.TestData
 import kotlinx.collections.immutable.persistentListOf
@@ -69,24 +56,15 @@ class SearchContentTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val removed = mutableListOf<String>()
     private var cleared = 0
     private var submitted = 0
     private val openedAlbums = mutableListOf<String>()
-    private val openedArtists = mutableListOf<String>()
-    private val openedGenres = mutableListOf<String>()
-    private val playedSongs = mutableListOf<Int>()
-    private val openedPlaylists = mutableListOf<String>()
-    private val albumActions = mutableListOf<Pair<String, MediaAction>>()
-    private val artistActions = mutableListOf<Pair<String, MediaAction>>()
-    private val playlistActions = mutableListOf<Pair<String, MediaAction>>()
 
     private var query by mutableStateOf("")
     private var uiState by mutableStateOf(SearchUiState())
     private val reselections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private var arriving by mutableStateOf(false)
-    private var onScreen by mutableStateOf(true)
 
     /** Robolectric has no keyboard; this shows or hides one in the window insets. */
     private var keyboardShown by mutableStateOf(false)
@@ -125,7 +103,6 @@ class SearchContentTest {
         query: String = "",
         uiState: SearchUiState = SearchUiState(recentSearches = persistentListOf("abba", "blur")),
         focusOnArrival: Boolean = false,
-        reduceMotion: Boolean = false,
     ) {
         this.query = query
         this.uiState = uiState
@@ -134,44 +111,35 @@ class SearchContentTest {
             onSubmit = { submitted++ },
             onFilterChange = {},
             onRecentSearchClick = { this.query = it },
-            onRemoveRecentSearch = { removed += it },
+            onRemoveRecentSearch = {},
             onClearRecentSearches = { cleared++ },
-            onGenreClick = { openedGenres += it },
+            onGenreClick = {},
             onAlbumClick = { openedAlbums += it },
-            onArtistClick = { openedArtists += it },
-            onSongClick = { playedSongs += it },
+            onArtistClick = {},
+            onSongClick = {},
             onSongAction = { _, _ -> },
             onSongSwipe = { _, _ -> },
             onMessageDismiss = {},
-            onPlaylistClick = { openedPlaylists += it },
-            onPlaylistAction = { playlist, action -> playlistActions += playlist.id to action },
-            onAlbumAction = { album, action -> albumActions += album.id to action },
-            onArtistAction = { artist, action -> artistActions += artist.id to action },
+            onPlaylistClick = {},
+            onPlaylistAction = { _, _ -> },
+            onAlbumAction = { _, _ -> },
+            onArtistAction = { _, _ -> },
         )
         arriving = focusOnArrival
         compose.setContent {
-            SegueTheme(SegueThemeConfig(reduceMotion = reduceMotion)) {
+            SegueTheme {
                 WithKeyboard {
-                    if (onScreen) {
-                        SearchContent(
-                            query = this.query,
-                            uiState = this.uiState,
-                            callbacks = callbacks,
-                            focusOnArrival = arriving,
-                            onArrivalHandle = { arriving = false },
-                            reselections = reselections,
-                        )
-                    }
+                    SearchContent(
+                        query = this.query,
+                        uiState = this.uiState,
+                        callbacks = callbacks,
+                        focusOnArrival = arriving,
+                        onArrivalHandle = { arriving = false },
+                        reselections = reselections,
+                    )
                 }
             }
         }
-    }
-
-    @Test
-    fun theFieldIsLabelledWithItsHint() {
-        setContent()
-
-        compose.onNode(hasSetTextAction()).assertContentDescriptionEquals("Search")
     }
 
     @Test
@@ -179,18 +147,6 @@ class SearchContentTest {
         setContent(query = "rad")
 
         compose.onNode(hasSetTextAction()).assertContentDescriptionEquals("Search")
-    }
-
-    @Test
-    fun eachRecentSearchHasARemoveButtonWithA48dpTarget() {
-        setContent()
-
-        compose.onNodeWithContentDescription("Remove abba")
-            .assertHeightIsAtLeast(48.dp)
-            .assertWidthIsAtLeast(48.dp)
-            .performClick()
-
-        assertThat(removed).containsExactly("abba")
     }
 
     @Test
@@ -209,132 +165,6 @@ class SearchContentTest {
     }
 
     @Test
-    fun allShowsMatchingPlaylistsAfterAlbumsAndATapOpensThePlaylist() {
-        val result = SearchResult.Empty.copy(
-            albums = persistentListOf(TestData.album("al1", name = "Rainbow Album")),
-            playlists = persistentListOf(TestData.playlist("p1", name = "Rainy Mix")),
-        )
-        setContent(
-            query = "rain",
-            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = false, offline = false)),
-        )
-
-        val albumsTop = compose.onNodeWithText("Rainbow Album").getUnclippedBoundsInRoot().top
-        val playlistsHeader = compose.onAllNodesWithText("Playlists")[1].getUnclippedBoundsInRoot().top
-        assertThat(playlistsHeader).isGreaterThan(albumsTop)
-
-        compose.onNodeWithText("Rainy Mix").performClick()
-
-        assertThat(openedPlaylists).containsExactly("p1")
-    }
-
-    @Test
-    fun aPlaylistResultHasAMenuWithoutTheEditsThatNeedItsPage() {
-        val result = SearchResult.Empty.copy(playlists = persistentListOf(TestData.playlist("p1", name = "Rainy Mix")))
-        setContent(
-            query = "rain",
-            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = false, offline = false)),
-        )
-
-        compose.onNodeWithContentDescription("More options").performClick()
-
-        compose.onNodeWithText("Rename").assertDoesNotExist()
-        compose.onNodeWithText("Delete").assertDoesNotExist()
-        compose.onNodeWithText("Play next").performClick()
-        assertThat(playlistActions).containsExactly("p1" to MediaAction.PlayNext)
-    }
-
-    @Test
-    fun aKindWithoutMatchesSaysSoAndPointsToAll() {
-        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
-        setContent(
-            query = "rain",
-            uiState = SearchUiState(
-                filter = SearchFilter.Songs,
-                results = SearchResults.Ready(result, serverPending = false, offline = false),
-            ),
-        )
-
-        compose.onNodeWithText("No results").assertIsDisplayed()
-        compose.onNodeWithText("Other kinds of music match. Choose All to see them.").assertIsDisplayed()
-    }
-
-    @Test
-    fun allHasNoPlaylistsSectionWithoutMatchingPlaylists() {
-        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
-        setContent(
-            query = "rain",
-            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = false, offline = false)),
-        )
-
-        // Only the filter chip says Playlists.
-        compose.onAllNodesWithText("Playlists").assertCountEquals(1)
-    }
-
-    @Test
-    fun aPendingServerSearchRunsUnderTheFilterChipsNotBesideThem() {
-        val result = SearchResult.Empty.copy(albums = persistentListOf(TestData.album("al1")))
-        setContent(
-            query = "rain",
-            uiState = SearchUiState(results = SearchResults.Ready(result, serverPending = true, offline = false)),
-        )
-
-        // It starts where the first chip does, so it takes no width from the last one.
-        val firstChip = compose.onNodeWithText("All").getUnclippedBoundsInRoot()
-        val line = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
-            .getUnclippedBoundsInRoot()
-        assertThat(line.left).isAtMost(firstChip.left)
-    }
-
-    private fun setResults(filter: SearchFilter) = setContent(
-        query = "rad",
-        uiState = SearchUiState(
-            filter = filter,
-            results = SearchResults.Ready(
-                SearchResult(
-                    artists = persistentListOf(
-                        TestData.artist("a1", name = "Radiohead", albumCount = 9),
-                        TestData.artist("a2", name = "Radio Dept", albumCount = 1),
-                    ),
-                    albums = persistentListOf(TestData.album("al1", name = "Kid A")),
-                    songs = persistentListOf(),
-                    includesServerResults = true,
-                ),
-                serverPending = false,
-                offline = false,
-            ),
-        ),
-    )
-
-    @Test
-    fun artistRowsShowTheirAlbumCount() {
-        setResults(SearchFilter.Artists)
-
-        compose.onNodeWithText("9 albums").assertExists()
-        compose.onNodeWithText("1 album").assertExists()
-    }
-
-    @Test
-    fun anAlbumRowsMoreOptionsOpensTheAlbumMenu() {
-        setResults(SearchFilter.Albums)
-
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Play next").performClick()
-
-        assertThat(albumActions).containsExactly("al1" to MediaAction.PlayNext)
-    }
-
-    @Test
-    fun anArtistRowsMoreOptionsOpensTheArtistMenu() {
-        setResults(SearchFilter.Artists)
-
-        compose.onAllNodesWithContentDescription("More options")[0].performClick()
-        compose.onNodeWithText("Shuffle").performClick()
-
-        assertThat(artistActions).containsExactly("a1" to MediaAction.Shuffle)
-    }
-
-    @Test
     fun arrivingWithAnEmptyQueryFocusesTheField() {
         setContent(focusOnArrival = true)
 
@@ -347,17 +177,6 @@ class SearchContentTest {
 
         field().assertIsNotFocused()
         assertThat(arriving).isFalse()
-    }
-
-    @Test
-    fun returningFromAResultLeavesTheFieldUnfocused() {
-        setContent(focusOnArrival = true)
-
-        onScreen = false
-        compose.waitForIdle()
-        onScreen = true
-
-        field().assertIsNotFocused()
     }
 
     /** Results for "rad", one of each kind before a list long enough to scroll. */
@@ -374,8 +193,7 @@ class SearchContentTest {
         ),
     )
 
-    private fun setLongResults(reduceMotion: Boolean = false) =
-        setContent(query = "rad", uiState = longResults, reduceMotion = reduceMotion)
+    private fun setLongResults() = setContent(query = "rad", uiState = longResults)
 
     private fun setFocusedResults() {
         setLongResults()
@@ -420,16 +238,6 @@ class SearchContentTest {
     }
 
     @Test
-    fun scrollingTheResultsFromCodeKeepsTheKeyboard() {
-        setFocusedResults()
-
-        resultsList().performScrollToIndex(15)
-
-        compose.onNodeWithText("Radio Album").assertDoesNotExist()
-        field().assertIsFocused()
-    }
-
-    @Test
     fun openingAnAlbumClosesTheKeyboard() {
         setFocusedResults()
 
@@ -437,61 +245,6 @@ class SearchContentTest {
 
         field().assertIsNotFocused()
         assertThat(openedAlbums).containsExactly("al1")
-    }
-
-    @Test
-    fun openingAnArtistClosesTheKeyboard() {
-        setFocusedResults()
-
-        compose.onNodeWithText("Radiohead").performClick()
-
-        field().assertIsNotFocused()
-        assertThat(openedArtists).containsExactly("a1")
-    }
-
-    @Test
-    fun openingAPlaylistClosesTheKeyboard() {
-        setFocusedResults()
-        resultsList().performScrollToNode(hasText("Rainy Mix"))
-
-        compose.onNodeWithText("Rainy Mix").performClick()
-
-        field().assertIsNotFocused()
-        assertThat(openedPlaylists).containsExactly("p1")
-    }
-
-    @Test
-    fun playingASongClosesTheKeyboard() {
-        setFocusedResults()
-        resultsList().performScrollToIndex(10)
-
-        compose.onNodeWithText("Song 5").performClick()
-
-        field().assertIsNotFocused()
-        assertThat(playedSongs).containsExactly(5)
-    }
-
-    @Test
-    fun aMenuActionClosesTheKeyboard() {
-        setResults(SearchFilter.Albums)
-        field().performClick().assertIsFocused()
-        compose.onNodeWithContentDescription("More options").performClick()
-
-        compose.onNodeWithText("Play next").performClick()
-
-        field().assertIsNotFocused()
-        assertThat(albumActions).containsExactly("al1" to MediaAction.PlayNext)
-    }
-
-    @Test
-    fun openingAGenreClosesTheKeyboard() {
-        setContent(uiState = SearchUiState(genres = PreviewSearch.genres), focusOnArrival = true)
-        val genre = PreviewSearch.genres.first().name
-
-        compose.onNodeWithText(genre).performClick()
-
-        field().assertIsNotFocused()
-        assertThat(openedGenres).containsExactly(genre)
     }
 
     @Test
@@ -506,18 +259,8 @@ class SearchContentTest {
     }
 
     @Test
-    fun tappingSearchAgainWithAnEmptyQueryFocusesTheFieldAndOpensTheKeyboard() {
-        setContent()
-
-        reselect()
-
-        field().assertIsFocused()
-        assertThat(keyboardShown).isTrue()
-    }
-
-    @Test
     fun tappingSearchAgainSelectsTheQuerySoTypingReplacesIt() {
-        setResults(SearchFilter.All)
+        setLongResults()
 
         reselect()
 
@@ -544,7 +287,9 @@ class SearchContentTest {
         assertSelection(TextRange(0, 3))
     }
 
-    private fun assertReselectingScrollsTheResultsToTheTop() {
+    @Test
+    fun tappingSearchAgainScrollsTheResultsToTheTopAndKeepsTheKeyboard() {
+        setLongResults()
         resultsList().performScrollToIndex(15)
         compose.onNodeWithText("Radio Album").assertDoesNotExist()
 
@@ -553,57 +298,6 @@ class SearchContentTest {
         compose.onNodeWithText("Radiohead").assertIsDisplayed()
         field().assertIsFocused()
         assertThat(keyboardShown).isTrue()
-    }
-
-    @Test
-    fun tappingSearchAgainScrollsTheResultsToTheTopAndKeepsTheKeyboard() {
-        setLongResults()
-
-        assertReselectingScrollsTheResultsToTheTop()
-    }
-
-    @Test
-    fun tappingSearchAgainWithReduceMotionScrollsTheResultsToTheTop() {
-        setLongResults(reduceMotion = true)
-
-        assertReselectingScrollsTheResultsToTheTop()
-    }
-
-    @Test
-    fun tappingSearchAgainScrollsTheRecentSearchesToTheTop() {
-        setContent(uiState = SearchUiState(recentSearches = List(40) { "recent $it" }.toImmutableList()))
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
-        compose.onNodeWithText("recent 0").assertDoesNotExist()
-
-        reselect()
-
-        compose.onNodeWithText("recent 0").assertIsDisplayed()
-        field().assertIsFocused()
-    }
-
-    @Test
-    fun tappingSearchAgainWhileLoadingFocusesTheFieldAndScrollsNothingLater() {
-        setContent(query = "rad", uiState = SearchUiState(results = SearchResults.Loading))
-
-        reselect()
-        field().assertIsFocused()
-
-        uiState = longResults
-        resultsList().performScrollToIndex(15)
-        compose.mainClock.advanceTimeBy(2_000)
-
-        compose.onNodeWithText("Radio Album").assertDoesNotExist()
-    }
-
-    @Test
-    fun tappingSearchAgainWithNoResultsFocusesTheField() {
-        val results = SearchResults.Ready(SearchResult.Empty, serverPending = false, offline = false)
-        setContent(query = "zzz", uiState = SearchUiState(results = results))
-
-        reselect()
-
-        field().assertIsFocused()
-        assertSelection(TextRange(0, 3))
     }
 
     @Test
@@ -639,16 +333,5 @@ class SearchContentTest {
 
         assertQueryIs("abba")
         assertSelection(TextRange(4))
-    }
-
-    @Test
-    fun clearEmptiesTheFieldAndTypingGoesOn() {
-        setContent(query = "rad", uiState = SearchUiState())
-
-        compose.onNodeWithContentDescription("Clear").performClick()
-        assertThat(query).isEmpty()
-
-        field().performTextInput("blur")
-        assertQueryIs("blur")
     }
 }

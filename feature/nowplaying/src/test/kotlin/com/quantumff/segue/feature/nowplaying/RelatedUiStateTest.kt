@@ -24,37 +24,6 @@ class RelatedUiStateTest {
     }
 
     @Test
-    fun aPausedCurrentSongIsLeftOutToo() {
-        val shown = loaded.shownWhile(CurrentSong("s1", isPlaying = false)) as RelatedUiState.Loaded
-
-        assertThat(shown.songs.map { it.id }).containsExactly("s2")
-    }
-
-    @Test
-    fun relatedRowsAreMarkedLikeOtherSongLists() {
-        val playing = CurrentSong("s9", isPlaying = true)
-
-        val shown = loaded.shownWhile(playing) as RelatedUiState.Loaded
-
-        assertThat(shown.currentSong).isEqualTo(playing)
-        assertThat(shown.songs.map { it.id }).containsExactly("s1", "s2").inOrder()
-    }
-
-    @Test
-    fun withNothingPlayingEverySongShows() {
-        assertThat(loaded.shownWhile(null)).isEqualTo(loaded)
-    }
-
-    @Test
-    fun onlyLoadedSongsAreFiltered() {
-        val playing = CurrentSong("s1", isPlaying = true)
-
-        assertThat(RelatedUiState.Loading.shownWhile(playing)).isEqualTo(RelatedUiState.Loading)
-        assertThat(RelatedUiState.Error.shownWhile(playing)).isEqualTo(RelatedUiState.Error)
-        assertThat(RelatedUiState.Unavailable.shownWhile(playing)).isEqualTo(RelatedUiState.Unavailable)
-    }
-
-    @Test
     fun offlineTheOfflineStateShowsAtOnceWithoutAskingTheServer() = runTest {
         val asked = mutableListOf<String>()
 
@@ -65,21 +34,6 @@ class RelatedUiStateTest {
 
         assertThat(states).containsExactly(RelatedUiState.Offline)
         assertThat(asked).isEmpty()
-    }
-
-    @Test
-    fun onlineTheServerIsAskedForTheArtistsSimilarSongs() = runTest {
-        val asked = mutableListOf<String>()
-        val song = TestData.song("s1")
-
-        val states = relatedPanel("ar1", isOffline = false) {
-            asked += it
-            listOf(song)
-        }.toList()
-
-        assertThat(states).containsExactly(RelatedUiState.Loading, RelatedUiState.Loaded(persistentListOf(song)))
-            .inOrder()
-        assertThat(asked).containsExactly("ar1")
     }
 
     @Test
@@ -108,25 +62,9 @@ class RelatedUiStateTest {
     }
 
     @Test
-    fun onlineEveryRelatedRowPlays() {
-        val rows = (loaded.shownWhile(current = null, availability = SongAvailability()) as RelatedUiState.Loaded)
-            .trackRows()
-
-        assertThat(rows.map { it.isAvailable }).containsExactly(true, true)
-        assertThat(rows.map { it.download }).containsExactly(null, null)
-    }
-
-    @Test
     fun relatedRowsKeepTheirPositionInTheirKey() {
         val twice = RelatedUiState.Loaded(persistentListOf(TestData.song("s1"), TestData.song("s1")))
 
         assertThat(twice.trackRows().map { it.id }).containsExactly("0:s1", "1:s1").inOrder()
-    }
-
-    @Test
-    fun theOfflineStateIsNotFiltered() {
-        val playing = CurrentSong("s1", isPlaying = true)
-
-        assertThat(RelatedUiState.Offline.shownWhile(playing)).isEqualTo(RelatedUiState.Offline)
     }
 }

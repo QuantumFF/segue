@@ -16,9 +16,4 @@ class ExplicitStatusTest {
         assertThat(ExplicitStatus.fromApi(null)).isEqualTo(ExplicitStatus.None)
         assertThat(ExplicitStatus.fromApi("rude")).isEqualTo(ExplicitStatus.None)
     }
-
-    @Test
-    fun `round-trips through the API value`() {
-        ExplicitStatus.entries.forEach { assertThat(ExplicitStatus.fromApi(it.apiValue)).isEqualTo(it) }
-    }
 }

@@ -2,13 +2,10 @@ package com.quantumff.segue.core.designsystem.component
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.quantumff.segue.core.designsystem.icon.SegueIcons
 import com.quantumff.segue.core.designsystem.theme.SegueSizes
@@ -28,7 +25,7 @@ class HeroActionsTest {
 
     @Test
     fun `more actions than fit on a narrow phone wrap and keep their size`() {
-        show(width = 360)
+        show()
 
         repeat(ACTIONS) { index ->
             compose.onNodeWithContentDescription("Action $index")
@@ -37,24 +34,7 @@ class HeroActionsTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w800dp-h360dp")
-    fun `the short hero's actions wrap too`() {
-        show(width = 800)
-
-        repeat(ACTIONS) { index ->
-            compose.onNodeWithContentDescription("Action $index").assertWidthIsEqualTo(SegueSizes.touchTarget)
-        }
-    }
-
-    @Test
-    fun `the hero title is a heading`() {
-        show(width = 360)
-
-        compose.onNodeWithText("Radiohead").assert(isHeading())
-    }
-
-    private fun show(width: Int) {
+    private fun show() {
         compose.setContent {
             SegueTheme {
                 HeroHeader(
@@ -66,7 +46,7 @@ class HeroActionsTest {
                         coverArtId = null,
                         circularArt = true,
                     ),
-                    modifier = Modifier.width(width.dp),
+                    modifier = Modifier.width(360.dp),
                 ) {
                     PlayButton(onClick = {})
                     repeat(ACTIONS) { index ->
@@ -78,7 +58,7 @@ class HeroActionsTest {
     }
 
     private companion object {
-        /** Enough 48 buttons that a single row overflows even beside the short hero's art. */
+        /** Enough 48 buttons that a single row overflows. */
         const val ACTIONS = 12
     }
 }

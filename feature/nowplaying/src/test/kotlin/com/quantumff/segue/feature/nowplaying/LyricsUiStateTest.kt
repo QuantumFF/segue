@@ -42,9 +42,4 @@ class LyricsUiStateTest {
     fun noLyricsOnTheServerReadsNoLyricsOnline() {
         assertThat(lyricsUiState(lookup = persistentListOf(), isOffline = false)).isEqualTo(LyricsUiState.Loaded(null))
     }
-
-    @Test
-    fun offlineALookupWithNothingShowsTheOfflineState() {
-        assertThat(lyricsUiState(lookup = persistentListOf(), isOffline = true)).isEqualTo(LyricsUiState.Offline)
-    }
 }

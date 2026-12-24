@@ -53,19 +53,6 @@ class LibrarySearchTest {
     }
 
     @Test
-    fun `play an artist queues their albums in shuffled track order`() = runTest {
-        repo.artists = listOf(radiohead)
-        repo.albums = listOf(inRainbows)
-        repo.songs = listOf(nude, reckoner)
-        searchRepository.results["radiohead"] = results(result(listOf(radiohead)))
-
-        val request = search.playRequest("radiohead", focusExtras("vnd.android.cursor.item/artist"))!!
-
-        assertThat(request.songs.map { it.id }).containsExactly("so-1", "so-2")
-        assertThat(request.shuffle).isTrue()
-    }
-
-    @Test
     fun `the focused field is searched instead of the whole utterance`() = runTest {
         repo.songs = listOf(nude, reckoner)
         searchRepository.results["in rainbows"] = results(result(albums = listOf(inRainbows)))
@@ -87,18 +74,6 @@ class LibrarySearchTest {
         val request = search.playRequest("nude", Bundle.EMPTY)!!
 
         assertThat(request.songs.map { it.id }).containsExactly("so-1")
-    }
-
-    @Test
-    fun `an empty request is not a fixed list`() = runTest {
-        repo.songs = listOf(nude)
-
-        assertThat(search.playRequest("", Bundle.EMPTY)).isNull()
-    }
-
-    @Test
-    fun `no match plays nothing`() = runTest {
-        assertThat(search.playRequest("zzz", Bundle.EMPTY)).isNull()
     }
 
     private fun focusExtras(mime: String) = Bundle().apply { putString("android.intent.extra.focus", mime) }

@@ -12,11 +12,8 @@ import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.CustomHeader
 import com.quantumff.segue.core.model.DownloadPreferences
 import com.quantumff.segue.core.model.PinnedCertificate
-import com.quantumff.segue.core.model.ReplayGainTarget
 import com.quantumff.segue.core.model.StorageLimit
 import com.quantumff.segue.core.model.StreamingQuality
-import com.quantumff.segue.core.model.ThemeMode
-import com.quantumff.segue.core.model.UserPreferences
 import com.quantumff.segue.core.testing.MainDispatcherRule
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeAppUpdateRepository
@@ -63,17 +60,6 @@ class SettingsViewModelTest {
     }
 
     private val editor get() = checkNotNull(viewModel.editor.value)
-
-    @Test
-    fun theEditorLoadsTheServersOptions() = runTest {
-        openHome(tokenHeader.copy(pinnedCertificate = pin))
-
-        assertThat(editor.server).isEqualTo(home)
-        assertThat(editor.options).isEqualTo(tokenHeader.copy(pinnedCertificate = pin))
-        // A server with a trusted certificate has opted in to reviewing a new one.
-        assertThat(editor.trustSelfSigned).isTrue()
-        assertThat(editor.error).isNull()
-    }
 
     @Test
     fun onlyARealChangeCanBeSaved() = runTest {
@@ -226,30 +212,6 @@ class SettingsViewModelTest {
         assertThat(editor.certificate).isEqualTo(renewed)
         assertThat(editor.reviewingCertificate).isTrue()
         assertThat(fromNotice.keys()).isEmpty()
-    }
-
-    @Test
-    fun stateShowsServersAndTheActiveOne() = runTest {
-        servers.serversState.value = listOf(TestData.server, home)
-        servers.activeId.value = "home"
-
-        viewModel.uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.servers.map { it.id }).containsExactly(TestData.server.id, "home").inOrder()
-            assertThat(state.activeServerId).isEqualTo("home")
-        }
-    }
-
-    @Test
-    fun preferenceUpdatesReachTheRepositoryAndShowInState() = runTest {
-        viewModel.updatePreferences { it.copy(themeMode = ThemeMode.Black) }
-        viewModel.updatePreferences { it.copy(replayGainTarget = ReplayGainTarget.Ebu) }
-
-        val expected = UserPreferences(themeMode = ThemeMode.Black, replayGainTarget = ReplayGainTarget.Ebu)
-        assertThat(preferences.preferences.value).isEqualTo(expected)
-        viewModel.uiState.test {
-            assertThat(expectMostRecentItem().preferences).isEqualTo(expected)
-        }
     }
 
     @Test

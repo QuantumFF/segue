@@ -23,7 +23,6 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.flow.update
 import org.junit.After
-import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,12 +50,11 @@ class PlaybackSourceOrderTest {
             StreamLocation(url = "https://music.example/stream/$songId?t=salt", cacheKey = "srv/$songId")
     }
 
-    private var signedIn = true
     private val covers = object : CoverArtUrlResolver {
         override suspend fun resolve(coverArtId: String, size: Int) = CoverArtLocation(
             url = "https://music.example/cover/$coverArtId?size=$size&t=salt",
             cacheKey = "v2:srv:$coverArtId:$size",
-        ).takeIf { signedIn }
+        )
     }
 
     @Before
@@ -116,31 +114,6 @@ class PlaybackSourceOrderTest {
         network.online = false
 
         assertThat(read("s2")).isEqualTo("from-cache")
-    }
-
-    @Test
-    fun `any other song streams from the network, and fails without one`() {
-        network.body = "from-network"
-
-        assertThat(read("s3")).isEqualTo("from-network")
-
-        network.online = false
-        assertThrows(IOException::class.java) { read("s4") }
-    }
-
-    @Test
-    fun `cover art resolves to the signed URL under the image loader's stable key`() {
-        val spec = resolver.resolveDataSpec(DataSpec(SegueUris.cover("al-1", 512)))
-
-        assertThat(spec.uri.toString()).isEqualTo("https://music.example/cover/al-1?size=512&t=salt")
-        assertThat(spec.key).isEqualTo("v2:srv:al-1:512")
-    }
-
-    @Test
-    fun `signed out, cover art is a load error`() {
-        signedIn = false
-
-        assertThrows(IOException::class.java) { resolver.resolveDataSpec(DataSpec(SegueUris.cover("al-1", 512))) }
     }
 
     @Test

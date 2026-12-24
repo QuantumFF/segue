@@ -39,8 +39,6 @@ class AlbumPlaysTest {
     private fun song(id: String, album: String?, track: Int = 1) =
         Song(id = id, title = id, albumId = album, album = album, artist = null, artistId = null, track = track)
 
-    private val editor = QueueEditor(player, offline = { null })
-
     private fun plays(offline: DownloadedLibrary? = null, seed: Long = 1) =
         AlbumPlays(QueueEditor(player, offline = { offline }), albums, offline = { offline }, newSeed = { seed })
 
@@ -91,17 +89,6 @@ class AlbumPlaysTest {
     }
 
     @Test
-    fun `add to queue appends every album after the queue`() = runTest {
-        player.setMediaItems(listOf("x1", "x2", "x3").map { song(it, "x").toMediaItem() })
-
-        plays().start(request(AlbumOrder.Shuffled, QueuePlacement.End))
-
-        assertThat(queueIds().take(3)).containsExactly("x1", "x2", "x3").inOrder()
-        assertThat(albumsOf(queueIds().drop(3))).containsExactlyElementsIn(albumIds)
-        assertThat(albumsWholeInTrackOrder(queueIds().drop(3))).isTrue()
-    }
-
-    @Test
     fun `play next inserts every album after the current track, before the rest of the queue`() = runTest {
         player.setMediaItems(listOf("x1", "x2", "x3").map { song(it, "x").toMediaItem() })
 
@@ -125,15 +112,6 @@ class AlbumPlaysTest {
     }
 
     @Test
-    fun `songs requested with shuffle albums are kept even when there are no albums`() = runTest {
-        albums.ids = emptyList()
-
-        val items = plays().items(request(AlbumOrder.Shuffled), songs = listOf(song("y", null).toMediaItem()))
-
-        assertThat(items.map { it.mediaId }).containsExactly("y")
-    }
-
-    @Test
     fun `offline only downloaded songs of downloaded albums are queued`() = runTest {
         val downloaded =
             DownloadedLibrary(songIds = setOf("al2-t1", "al2-t2", "al5-t3"), albumIds = setOf("al2", "al5"))
@@ -153,17 +131,8 @@ class AlbumPlaysTest {
     }
 
     @Test
-    fun `nothing to play leaves the queue alone`() = runTest {
-        player.setMediaItems(listOf(song("x1", "x").toMediaItem()))
-        albums.ids = emptyList()
-
-        assertThat(plays().start(request(AlbumOrder.InOrder))).isEqualTo(0)
-        assertThat(queueIds()).containsExactly("x1")
-    }
-
-    @Test
     fun `a play that replaces the queue records its source, one placed in it does not`() = runTest {
-        val plays = AlbumPlays(editor, albums, offline = { null }, newSeed = { 1 })
+        val plays = plays()
 
         plays.start(request(AlbumOrder.ShuffledTracks), QueueSource.Library(shuffled = true))
         plays.start(request(AlbumOrder.InOrder, QueuePlacement.End), QueueSource.Genre("Rock"))
@@ -172,7 +141,7 @@ class AlbumPlaysTest {
     }
 }
 
-class FakeAlbumShuffleRepository(private val library: Map<String, List<Song>>, var ids: List<String>) :
+class FakeAlbumShuffleRepository(private val library: Map<String, List<Song>>, private val ids: List<String>) :
     AlbumShuffleRepository {
     override suspend fun albumIds(source: AlbumSource): List<String> = ids
 

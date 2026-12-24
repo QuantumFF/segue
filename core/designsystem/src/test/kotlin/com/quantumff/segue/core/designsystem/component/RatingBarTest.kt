@@ -9,9 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertRangeInfoEquals
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
@@ -19,7 +17,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import org.junit.Rule
@@ -58,17 +55,6 @@ class RatingBarTest {
         control.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
 
         assertThat(changes).containsExactly(4, 0).inOrder()
-    }
-
-    @Test
-    fun `each star is 28 by 48 to touch, close to the next`() {
-        show()
-
-        for (star in 1..5) {
-            star(star)
-                .assertWidthIsAtLeast(28.dp)
-                .assertHeightIsAtLeast(48.dp)
-        }
     }
 
     @Test

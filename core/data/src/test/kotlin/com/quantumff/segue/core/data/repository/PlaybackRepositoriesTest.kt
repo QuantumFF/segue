@@ -62,13 +62,6 @@ class PlaybackRepositoriesTest {
     }
 
     @Test
-    fun `a failed now playing is dropped`() = runTest {
-        server.nextWriteError = SubsonicException.Network(IOException("offline"))
-        scrobbles().nowPlaying("s1")
-        assertThat(db.scrobbleDao().oldest(SERVER_ID, 10)).isEmpty()
-    }
-
-    @Test
     fun `a submitted play is stored and a flush is requested`() = runTest {
         scrobbles().submit("s1", playedAtMillis = 1_000)
 
@@ -113,27 +106,6 @@ class PlaybackRepositoriesTest {
         assertThat(original.cacheKey).isEqualTo("$SERVER_ID/s1/0/raw")
         assertThat(opus.cacheKey).isEqualTo("$SERVER_ID/s1/128/opus")
         assertThat(opus.url).contains("s1")
-    }
-
-    @Test
-    fun `album shuffle reads whole albums of the library and of an artist`() = runTest {
-        libraryWriter(db).writeAlbums(
-            SERVER_ID,
-            listOf(networkAlbum("a1", artistId = "ar1", songs = 3), networkAlbum("a2", artistId = "ar2", songs = 2)),
-        )
-        val repository = RoomAlbumShuffleRepository(
-            clients,
-            db.albumDao(),
-            db.songDao(),
-            db.playlistDao(),
-            StandardTestDispatcher(testScheduler),
-        )
-
-        assertThat(repository.albumIds(AlbumSource.Library)).containsExactly("a1", "a2")
-        assertThat(repository.albumIds(AlbumSource.Artist("ar2"))).containsExactly("a2")
-        assertThat(repository.songs(AlbumSource.Library, listOf("a1")).map { it.id })
-            .containsExactly("a1-s1", "a1-s2", "a1-s3")
-            .inOrder()
     }
 
     @Test

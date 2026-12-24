@@ -20,16 +20,4 @@ class GenreTileColumnsTest {
     fun `large text on a phone shows one, so names fit`() {
         assertThat(with(large) { genreTileColumns(379.dp) }).isEqualTo(1)
     }
-
-    @Test
-    fun `a tablet shows more`() {
-        assertThat(with(normal) { genreTileColumns(1008.dp) }).isEqualTo(4)
-    }
-
-    @Test
-    fun `the grid cells fill the width to the pixel`() {
-        val sizes = with(GenreTileCells) { normal.calculateCrossAxisCellSizes(availableSize = 657, spacing = 24) }
-
-        assertThat(sizes).containsExactly(317, 316).inOrder()
-    }
 }

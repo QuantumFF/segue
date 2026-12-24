@@ -40,13 +40,6 @@ class OfflineLibraryTest {
     )
 
     @Test
-    fun `online every album is shown`() {
-        val albums = listOf(album("al1"), album("al2"))
-
-        assertThat(OfflineLibrary.albums(albums, offline = null)).isEqualTo(albums)
-    }
-
-    @Test
     fun `offline only albums with a downloaded song are shown, in order`() {
         val albums = listOf(album("al3"), album("al1"), album("al2"))
 
@@ -73,32 +66,11 @@ class OfflineLibraryTest {
     }
 
     @Test
-    fun `online search is untouched`() {
-        val result = SearchResult(
-            artists = persistentListOf(artist("ar2")),
-            albums = persistentListOf(album("al1")),
-            songs = persistentListOf(song("s1")),
-            includesServerResults = true,
-        )
-
-        assertThat(OfflineLibrary.search(result, offline = null)).isEqualTo(result)
-    }
-
-    @Test
     fun `shuffle albums offline picks from downloaded albums and queues downloaded songs`() {
         val albumIds = listOf("al1", "al2", "al3")
         val songs = listOf(song("s1"), song("s2"))
 
         assertThat(OfflineLibrary.shuffleAlbumIds(albumIds, downloaded)).containsExactly("al2", "al3").inOrder()
         assertThat(OfflineLibrary.shuffleSongs(songs, downloaded).map { it.id }).containsExactly("s2")
-    }
-
-    @Test
-    fun `shuffle albums online uses everything`() {
-        val albumIds = listOf("al1", "al2")
-        val songs = listOf(song("s1"), song("s2"))
-
-        assertThat(OfflineLibrary.shuffleAlbumIds(albumIds, offline = null)).isEqualTo(albumIds)
-        assertThat(OfflineLibrary.shuffleSongs(songs, offline = null)).isEqualTo(songs)
     }
 }

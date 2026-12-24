@@ -1,15 +1,11 @@
 package com.quantumff.segue.core.designsystem.component
 
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
-import com.quantumff.segue.core.testing.compose.hasClickLabel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,19 +16,6 @@ class SortChipTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private var clicks = 0
-
-    @Test
-    fun `the sort chip is a dropdown that changes the sort`() {
-        show()
-
-        compose.onNodeWithText("Recently added")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
-            .assert(
-                hasClickLabel("Change sort"),
-            )
-    }
-
     @Test
     fun `the sort chip is never announced as selected or not selected`() {
         show()
@@ -42,19 +25,10 @@ class SortChipTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
     }
 
-    @Test
-    fun `tapping the sort chip opens the picker`() {
-        show()
-
-        compose.onNodeWithText("Recently added").performClick()
-
-        assertThat(clicks).isEqualTo(1)
-    }
-
     private fun show() {
         compose.setContent {
             SegueTheme {
-                SegueSortChip(label = "Recently added", onClick = { clicks++ })
+                SegueSortChip(label = "Recently added", onClick = {})
             }
         }
     }

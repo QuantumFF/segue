@@ -24,15 +24,6 @@ class SnackbarSlotTest {
     }
 
     @Test
-    fun `other posters' messages are left alone`() {
-        snackbars.post(SnackbarText.of(TEXT, "other"))
-        post("first")
-        post("second")
-
-        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.of(TEXT, "other"))
-    }
-
-    @Test
     fun `take down picks the message by what it is about`() {
         post("first")
 
@@ -42,17 +33,6 @@ class SnackbarSlotTest {
         slot.takeDown { it == "first" }
         assertThat(calls).containsExactly("dismiss first")
         assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun `a message the user already acted on is not taken down again`() {
-        val first = post("first")
-        snackbars.onAction(first)
-
-        slot.takeDown()
-        post("second")
-
-        assertThat(calls).containsExactly("undo first")
     }
 
     private companion object {

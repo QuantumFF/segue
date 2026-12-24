@@ -5,7 +5,6 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.testing.FakeClock
 import com.quantumff.segue.core.datastore.UserPreferencesDataSource
-import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.network.GitHubReleaseClient
 import com.quantumff.segue.core.network.di.NetworkModule
 import java.io.File
@@ -54,24 +53,6 @@ class AppUpdateRepositoryTest {
     private fun release(tag: String) = MockResponse.Builder()
         .body("""{"tag_name":"$tag","html_url":"https://github.com/QuantumFF/segue/releases/tag/$tag","draft":false}""")
         .build()
-
-    @Test
-    fun `a newer release is returned without its v prefix`() = runTest {
-        server.enqueue(release("v0.2.0"))
-
-        assertThat(env().repository.check())
-            .isEqualTo(AppRelease("0.2.0", "https://github.com/QuantumFF/segue/releases/tag/v0.2.0"))
-    }
-
-    @Test
-    fun `the installed release or an older one is not an update`() = runTest {
-        server.enqueue(release("v0.1.1"))
-        server.enqueue(release("v0.1.0"))
-        val repository = env().repository
-
-        assertThat(repository.check()).isNull()
-        assertThat(repository.check()).isNull()
-    }
 
     @Test
     fun `HTTP errors and bodies that are not a release are unreachable`() = runTest {

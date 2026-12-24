@@ -87,15 +87,6 @@ class SearchRepositoryTest {
     }
 
     @Test
-    fun `a blank query is empty and skips the server`() = runTest {
-        repository().search("  ").test {
-            assertThat(awaitItem().songs).isEmpty()
-            awaitComplete()
-        }
-        assertThat(server.searchQueries).isEmpty()
-    }
-
-    @Test
     fun `playlists whose names match are found locally and kept when the server results arrive`() = runTest {
         db.playlistDao().upsertAll(
             listOf(

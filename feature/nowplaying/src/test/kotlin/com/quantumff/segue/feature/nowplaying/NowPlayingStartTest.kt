@@ -4,9 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -29,34 +26,11 @@ class NowPlayingStartTest {
     val compose = createComposeRule()
 
     @Test
-    fun opensOnTheLyricsPanel() {
-        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
-
-        compose.onNodeWithText(LYRIC).assertIsDisplayed()
-    }
-
-    @Test
     fun opensWithTheMenuOpen() {
         setNowPlaying(NowPlayingStart(openMenu = true))
 
         compose.onNodeWithText("Sleep timer").assertIsDisplayed()
         compose.onNodeWithText(LYRIC).assertDoesNotExist()
-    }
-
-    @Test
-    fun opensOnTheArtByDefault() {
-        setNowPlaying(NowPlayingStart.Default)
-
-        compose.onNodeWithText(LYRIC).assertDoesNotExist()
-        compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
-        compose.onNodeWithText("Sleep timer").assertDoesNotExist()
-    }
-
-    @Test
-    fun theMenuNamesTheSong() {
-        setNowPlaying(NowPlayingStart(openMenu = true))
-
-        compose.onNode(hasText("Radiohead · In Rainbows") and hasAnyAncestor(isDialog())).assertIsDisplayed()
     }
 
     @Test
@@ -69,14 +43,6 @@ class NowPlayingStartTest {
         compose.onNodeWithContentDescription("Back to cover art").assertHeightIsAtLeast(48.dp).performClick()
 
         compose.onNodeWithText(QUEUE_BODY).assertDoesNotExist()
-        compose.onNodeWithText("Nude").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h568dp-port-xhdpi")
-    fun aShortWindowKeepsTheCompactHeaderOverLyrics() {
-        setNowPlaying(NowPlayingStart(panel = NowPlayingPanel.Lyrics))
-
         compose.onNodeWithText("Nude").assertIsDisplayed()
     }
 

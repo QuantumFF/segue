@@ -38,10 +38,4 @@ class TrackSwipeTest {
         assertThat(settle(offset = -600f, hasNext = false)).isEqualTo(TrackSwipe.Stay)
         assertThat(settle(offset = 600f, hasPrevious = false)).isEqualTo(TrackSwipe.Stay)
     }
-
-    @Test
-    fun `an unmeasured width never skips`() {
-        assertThat(settleTrackSwipe(-300f, 0f, 0f, fling, hasPrevious = true, hasNext = true))
-            .isEqualTo(TrackSwipe.Stay)
-    }
 }

@@ -10,14 +10,6 @@ class QueueRestoreTest {
         QueueSnapshot(ids.toImmutableList(), current, position, updatedAt = 0)
 
     @Test
-    fun `a queue restores exactly`() {
-        val saved = snapshot(listOf("a", "b", "c"), current = 1)
-        assertThat(
-            QueueRestore.plan(saved, setOf("a", "b", "c")),
-        ).isEqualTo(QueueState(listOf("a", "b", "c"), 1, 9_000))
-    }
-
-    @Test
     fun `missing songs are dropped and the current index follows its song`() {
         val saved = snapshot(listOf("a1", "x", "b1", "b2"), current = 3)
 

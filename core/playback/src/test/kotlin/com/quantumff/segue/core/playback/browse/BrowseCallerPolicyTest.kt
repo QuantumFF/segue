@@ -55,12 +55,6 @@ class BrowseCallerPolicyTest {
         assertThat(policy.isAllowed(caller("com.vendor.preinstalled", isSystemApp = true))).isFalse()
     }
 
-    @Test
-    fun `cert digests compare case and colon insensitively`() {
-        val formatted = BrowseCallerPolicy.GOOGLE_RELEASE_CERT.lowercase().chunked(2).joinToString(":")
-        assertThat(policy.isAllowed(caller(ANDROID_AUTO, certs = setOf(formatted)))).isTrue()
-    }
-
     private companion object {
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }

@@ -22,7 +22,6 @@ import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import com.quantumff.segue.core.network.model.NetworkServerInfo
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import okhttp3.Call
 import okhttp3.OkHttpClient
 
@@ -48,13 +47,9 @@ class FakeSubsonicClient : SubsonicClient {
     val albums = linkedMapOf<String, NetworkAlbum>()
     val albumRequests = mutableListOf<String>()
     val albumListRequests = mutableListOf<Triple<AlbumListType, Int, Int>>()
-    var albumFetchDelayMillis = 0L
 
     /** Albums that appear in lists but were deleted before `getAlbum`. */
     val missingOnFetch = mutableSetOf<String>()
-    var maxConcurrentAlbumFetches = 0
-        private set
-    private var albumFetchesInFlight = 0
 
     var genres = listOf<NetworkGenre>()
     val playlists = linkedMapOf<String, NetworkPlaylist>()
@@ -141,15 +136,8 @@ class FakeSubsonicClient : SubsonicClient {
 
     override suspend fun getAlbum(id: String): NetworkAlbum {
         albumRequests += id
-        albumFetchesInFlight++
-        maxConcurrentAlbumFetches = maxOf(maxConcurrentAlbumFetches, albumFetchesInFlight)
-        try {
-            if (albumFetchDelayMillis > 0) delay(albumFetchDelayMillis)
-            if (id in missingOnFetch) throw SubsonicException.NotFound("Album not found")
-            return albums[id] ?: throw SubsonicException.NotFound("Album not found")
-        } finally {
-            albumFetchesInFlight--
-        }
+        if (id in missingOnFetch) throw SubsonicException.NotFound("Album not found")
+        return albums[id] ?: throw SubsonicException.NotFound("Album not found")
     }
 
     override suspend fun getAlbumList2(

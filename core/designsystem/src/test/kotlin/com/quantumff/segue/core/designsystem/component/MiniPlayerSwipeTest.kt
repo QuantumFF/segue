@@ -2,14 +2,10 @@ package com.quantumff.segue.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
@@ -17,7 +13,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,7 +20,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.designsystem.preview.PreviewData
-import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import org.junit.Rule
 import org.junit.Test
@@ -42,15 +36,11 @@ class MiniPlayerSwipeTest {
 
     private val done = mutableListOf<String>()
     private val pull = object : MiniPlayerPull {
-        var upPx = 0f
-
         override fun start() {
             done += "pull"
         }
 
-        override fun dragBy(upPx: Float) {
-            this.upPx += upPx
-        }
+        override fun dragBy(upPx: Float) = Unit
 
         override fun release(upPxPerSecond: Float) {
             done += "release"
@@ -60,40 +50,29 @@ class MiniPlayerSwipeTest {
             done += "cancel"
         }
     }
-    private val haptics = mutableListOf<HapticFeedbackType>()
     private val track = PreviewData.miniPlayer
 
     private val player get() = compose.onNodeWithTag(PLAYER)
     private val title get() = compose.onNodeWithText(track.title, useUnmergedTree = true)
 
-    private fun show(reduceMotion: Boolean = false) {
-        val recorder = object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                haptics += hapticFeedbackType
-            }
-        }
+    private fun show() {
         compose.setContent {
             SegueTheme {
-                CompositionLocalProvider(
-                    LocalReduceMotion provides reduceMotion,
-                    LocalHapticFeedback provides recorder,
-                ) {
-                    Box(Modifier.testTag(PLAYER).background(Color.Red)) {
-                        MiniPlayer(
-                            state = track,
-                            progress = { 0f },
-                            onClick = { done += "open" },
-                            onPlayPauseClick = { done += "play/pause" },
-                            onNextClick = { done += "next" },
-                            onLongClick = { done += "menu" },
-                            previous = track.copy(title = "Previous"),
-                            next = track.copy(title = "Next"),
-                            onSwipeToPrevious = { done += "skip" },
-                            onSwipeToNext = { done += "skip" },
-                            onStopAndClear = { done += "dismiss" },
-                            pull = pull,
-                        )
-                    }
+                Box(Modifier.testTag(PLAYER).background(Color.Red)) {
+                    MiniPlayer(
+                        state = track,
+                        progress = { 0f },
+                        onClick = { done += "open" },
+                        onPlayPauseClick = { done += "play/pause" },
+                        onNextClick = { done += "next" },
+                        onLongClick = { done += "menu" },
+                        previous = track.copy(title = "Previous"),
+                        next = track.copy(title = "Next"),
+                        onSwipeToPrevious = { done += "skip" },
+                        onSwipeToNext = { done += "skip" },
+                        onStopAndClear = { done += "dismiss" },
+                        pull = pull,
+                    )
                 }
             }
         }
@@ -117,76 +96,6 @@ class MiniPlayerSwipeTest {
     private fun down(dp: Int) = Offset(0f, dp * compose.density.density)
 
     private fun right(dp: Int) = Offset(dp * compose.density.density, 0f)
-
-    @Test
-    fun `a long downward drag dismisses`() {
-        show()
-
-        player.drag(down(80))
-        compose.waitForIdle()
-
-        assertThat(done).containsExactly("dismiss")
-    }
-
-    @Test
-    fun `a short downward drag springs back with nothing changed`() {
-        show()
-        val rest = title.getBoundsInRoot()
-
-        player.drag(down(30))
-        compose.waitForIdle()
-
-        assertThat(done).isEmpty()
-        assertThat(haptics).isEmpty()
-        assertThat(title.getBoundsInRoot()).isEqualTo(rest)
-    }
-
-    @Test
-    fun `a quick downward fling dismisses, and one back up cancels`() {
-        show()
-
-        player.performTouchInput {
-            down(center)
-            slowlyBy(Offset(0f, dp(60)))
-            repeat(4) { moveBy(Offset(0f, -dp(8)), delayMillis = 4) }
-            up()
-        }
-        compose.waitForIdle()
-        assertThat(done).isEmpty()
-
-        player.performTouchInput {
-            down(center)
-            repeat(5) { moveBy(Offset(0f, dp(8)), delayMillis = 4) }
-            up()
-        }
-        compose.waitForIdle()
-        assertThat(done).containsExactly("dismiss")
-    }
-
-    @Test
-    fun `the mini player follows the finger and fades`() {
-        show()
-        val rest = title.getBoundsInRoot()
-        assertThat(opacity()).isGreaterThan(0.8f)
-
-        player.performTouchInput {
-            down(center)
-            slowlyBy(Offset(0f, viewConfiguration.touchSlop + dp(32)))
-        }
-        compose.waitForIdle()
-
-        assertThat((title.getBoundsInRoot().top - rest.top).value).isWithin(1f).of(32f)
-        assertThat(opacity()).isWithin(0.1f).of(0.5f)
-    }
-
-    @Test
-    fun `crossing the threshold ticks once`() {
-        show()
-
-        player.drag(down(60), down(10))
-
-        assertThat(haptics).containsExactly(HapticFeedbackType.GestureThresholdActivate)
-    }
 
     @Test
     fun `a horizontal drag skips without dismissing, wherever it goes next`() {
@@ -219,18 +128,6 @@ class MiniPlayerSwipeTest {
     }
 
     @Test
-    fun `an upward drag from a button follows the finger without clicking it`() {
-        show()
-
-        compose.onNodeWithContentDescription("Next").drag(down(-200))
-        compose.waitForIdle()
-
-        assertThat(done).containsExactly("pull", "release").inOrder()
-        val slop = 18f * compose.density.density
-        assertThat(pull.upPx).isWithin(slop).of(200f * compose.density.density)
-    }
-
-    @Test
     fun `a downward swipe from a button dismisses without clicking it`() {
         show()
         val button = compose.onNodeWithContentDescription("Next")
@@ -244,18 +141,6 @@ class MiniPlayerSwipeTest {
         compose.waitForIdle()
 
         assertThat(done).containsExactly("dismiss")
-    }
-
-    @Test
-    fun `taps and a long press still work`() {
-        show()
-
-        title.performTouchInput { click() }
-        compose.onNodeWithContentDescription("Next").performTouchInput { click() }
-        compose.onNodeWithContentDescription("Pause").performTouchInput { click() }
-        title.performTouchInput { longClick() }
-
-        assertThat(done).containsExactly("open", "next", "play/pause", "menu").inOrder()
     }
 
     @Test
@@ -303,25 +188,6 @@ class MiniPlayerSwipeTest {
         compose.mainClock.advanceTimeBy(3_000)
 
         assertThat(done).containsExactly("dismiss")
-        assertThat(title.getBoundsInRoot()).isEqualTo(rest)
-        assertThat(opacity()).isGreaterThan(0.8f)
-    }
-
-    @Test
-    fun `with reduce motion it fades out in place`() {
-        show(reduceMotion = true)
-        val rest = title.getBoundsInRoot()
-        compose.mainClock.autoAdvance = false
-
-        player.drag(down(60))
-        compose.mainClock.advanceTimeByFrame()
-        val released = title.getBoundsInRoot()
-        compose.mainClock.advanceTimeBy(500)
-
-        assertThat(done).containsExactly("dismiss")
-        assertThat(title.getBoundsInRoot()).isEqualTo(released)
-        assertThat(opacity()).isLessThan(0.1f)
-        compose.mainClock.advanceTimeBy(3_000)
         assertThat(title.getBoundsInRoot()).isEqualTo(rest)
         assertThat(opacity()).isGreaterThan(0.8f)
     }

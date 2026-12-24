@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,10 +34,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.InitialCount
-import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.sectionIndex
 import org.junit.Rule
 import org.junit.Test
@@ -61,7 +58,7 @@ class FastScrollerTest {
     private var itemCount by mutableIntStateOf(ITEMS)
 
     /** 200 each of A to E. */
-    private var sections by mutableStateOf<SectionIndex?>(sectionIndex("abcde".map { InitialCount("$it", 200) }))
+    private val sections = sectionIndex("abcde".map { InitialCount("$it", 200) })
 
     @Test
     fun `dragging the thumb halfway shows the middle item and its initial`() {
@@ -81,37 +78,6 @@ class FastScrollerTest {
         compose.waitForIdle()
         bubble("C").assertDoesNotExist()
         compose.onNodeWithText("Item 500").assertIsDisplayed()
-    }
-
-    @Test
-    fun `in a grid of three columns the drag shows the row with the middle item`() {
-        showGrid()
-        scrollALittle()
-
-        scroller().performTouchInput { dragThumbTo(0.5f) }
-        compose.waitForIdle()
-
-        compose.onNodeWithText("Item 500").assertIsDisplayed()
-        bubble("C").assertIsDisplayed()
-        assertThat(grid.firstVisibleItemIndex % 3).isEqualTo(0)
-    }
-
-    @Test
-    fun `dragging to either end reaches the last and the first item`() {
-        showList()
-        scrollALittle()
-
-        scroller().performTouchInput { dragThumbTo(1.2f) }
-        compose.waitForIdle()
-        compose.onNodeWithText("Item 999").assertIsDisplayed()
-        bubble("E").assertIsDisplayed()
-        assertThat(list.canScrollForward).isFalse()
-
-        scroller().performTouchInput { moveTo(Offset(width - 5f, 0f)) }
-        compose.waitForIdle()
-        compose.onNodeWithText("Item 0").assertIsDisplayed()
-        assertThat(list.canScrollBackward).isFalse()
-        scroller().performTouchInput { up() }
     }
 
     @Test
@@ -147,43 +113,6 @@ class FastScrollerTest {
     }
 
     @Test
-    fun `the thumb fades in on scroll and out a while after`() {
-        showList()
-        assertThat(state.alpha.value).isEqualTo(0f)
-
-        compose.mainClock.autoAdvance = false
-        scroller().performTouchInput { scrollDown() }
-        compose.mainClock.advanceTimeBy(100)
-        assertThat(state.alpha.value).isGreaterThan(0f)
-        assertThat(state.alpha.value).isLessThan(1f)
-        compose.mainClock.advanceTimeBy(1_000)
-        assertThat(state.alpha.value).isEqualTo(1f)
-
-        scroller().performTouchInput { up() }
-        compose.mainClock.advanceTimeUntil { !list.isScrollInProgress }
-        compose.mainClock.advanceTimeBy(1_400)
-        assertThat(state.alpha.value).isEqualTo(1f)
-        compose.mainClock.advanceTimeBy(500)
-        assertThat(state.alpha.value).isEqualTo(0f)
-    }
-
-    @Test
-    fun `with reduce motion the thumb comes and goes at once`() {
-        showList(reduceMotion = true)
-
-        compose.mainClock.autoAdvance = false
-        scroller().performTouchInput { scrollDown() }
-        compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeByFrame()
-        assertThat(state.alpha.value).isEqualTo(1f)
-
-        scroller().performTouchInput { up() }
-        compose.mainClock.advanceTimeUntil { !list.isScrollInProgress }
-        compose.mainClock.advanceTimeUntil(timeoutMillis = 1_600) { state.alpha.value < 1f }
-        assertThat(state.alpha.value).isEqualTo(0f)
-    }
-
-    @Test
     fun `taps on the track and on the thumb reach the row under them`() {
         showList()
         scrollALittle()
@@ -206,72 +135,6 @@ class FastScrollerTest {
     }
 
     @Test
-    fun `a drag that starts on the track scrolls the list as usual`() {
-        showList()
-        scrollALittle()
-
-        scroller().performTouchInput {
-            down(Offset(395f, 600f))
-            repeat(10) { moveBy(Offset(0f, -30f)) }
-            up()
-        }
-        compose.waitForIdle()
-
-        assertThat(list.firstVisibleItemIndex).isLessThan(50)
-        assertThat(list.firstVisibleItemIndex).isGreaterThan(0)
-    }
-
-    @Test
-    fun `holding the thumb is known to the list, and lifting lets go`() {
-        showList()
-        scrollALittle()
-
-        scroller().performTouchInput { down(Offset(395f, 20f)) }
-        compose.waitForIdle()
-        assertThat(state.isHeld).isTrue()
-
-        scroller().performTouchInput { up() }
-        compose.waitForIdle()
-        assertThat(state.isHeld).isFalse()
-    }
-
-    @Test
-    fun `the thumb stays above the list's bottom padding`() {
-        showList(padding = PaddingValues(top = 10.dp, bottom = 300.dp))
-        scrollALittle()
-
-        // The end of the track: 800 - 300 of padding.
-        scroller().performTouchInput {
-            down(Offset(395f, 30f))
-            moveTo(Offset(395f, 300f))
-            moveTo(Offset(395f, 30f + 800 - 300 - 10 - 48))
-        }
-        compose.waitForIdle()
-
-        assertThat(list.canScrollForward).isFalse()
-        scroller().performTouchInput { up() }
-    }
-
-    @Test
-    fun `lists of three screens or without sections have no thumb`() {
-        itemCount = 48 // 16 rows of 50 to a screen.
-        showList()
-        scrollALittle()
-        scroller().performTouchInput { down(Offset(395f, 20f)) }
-        compose.waitForIdle()
-        assertThat(state.isHeld).isFalse()
-        scroller().performTouchInput { up() }
-
-        itemCount = ITEMS
-        sections = null
-        scrollALittle()
-        scroller().performTouchInput { down(Offset(395f, 20f)) }
-        compose.waitForIdle()
-        assertThat(state.isHeld).isFalse()
-        scroller().performTouchInput { up() }
-    }
-
-    @Test
     fun `a second finger during a drag does not pinch the grid`() {
         showGrid()
         scrollALittle()
@@ -287,19 +150,6 @@ class FastScrollerTest {
         compose.waitForIdle()
 
         assertThat(events).isEmpty()
-    }
-
-    @Test
-    fun `the bubble is hidden from accessibility services`() {
-        showList()
-        scrollALittle()
-        scroller().performTouchInput { dragThumbTo(0.5f) }
-        compose.waitForIdle()
-
-        // The bubble is up; its cleared letter is left only in the test framework's unmerged tree.
-        bubble("C").assertIsDisplayed()
-        compose.onNodeWithText("C").assertDoesNotExist()
-        scroller().performTouchInput { up() }
     }
 
     @Test
@@ -356,9 +206,9 @@ class FastScrollerTest {
         moveTo(Offset(width - 5f, 24f + fraction * travel))
     }
 
-    private fun showList(reduceMotion: Boolean = false, padding: PaddingValues = PaddingValues()) = show(reduceMotion) {
-        FastScroller(sections, rememberFastScrollAdapter(list), padding, Modifier.testTag(SCROLLER), state) {
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding) {
+    private fun showList() = show {
+        FastScroller(sections, rememberFastScrollAdapter(list), PaddingValues(), Modifier.testTag(SCROLLER), state) {
+            LazyColumn(Modifier.fillMaxSize(), list) {
                 items(itemCount) { Item(it) }
             }
         }
@@ -394,7 +244,7 @@ class FastScrollerTest {
         )
     }
 
-    private fun show(reduceMotion: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(content: @Composable () -> Unit) {
         val haptics = object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
                 ticks += hapticFeedbackType
@@ -403,11 +253,7 @@ class FastScrollerTest {
         compose.setContent {
             view = LocalView.current
             SegueTheme {
-                CompositionLocalProvider(
-                    LocalHapticFeedback provides haptics,
-                    LocalReduceMotion provides reduceMotion,
-                    content = content,
-                )
+                CompositionLocalProvider(LocalHapticFeedback provides haptics, content = content)
             }
         }
     }

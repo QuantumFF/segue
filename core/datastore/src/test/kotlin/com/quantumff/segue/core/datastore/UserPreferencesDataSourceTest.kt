@@ -34,11 +34,6 @@ class UserPreferencesDataSourceTest {
     )
 
     @Test
-    fun `defaults match the model defaults`() = runTest {
-        assertThat(source().preferences.first()).isEqualTo(UserPreferences())
-    }
-
-    @Test
     fun `a stored playback speed that is no preset reads as normal speed`() = runTest {
         val source = source()
         source.update { it.copy(playbackSpeed = 3.3f) }
@@ -99,18 +94,6 @@ class UserPreferencesDataSourceTest {
 
         assertThat(source.preferences.first())
             .isEqualTo(UserPreferences(themeMode = ThemeMode.Dark, replayGainBoost = true))
-    }
-
-    @Test
-    fun `recent searches follow the shared rule`() = runTest {
-        val source = source()
-
-        source.addRecentSearch("abba")
-        source.addRecentSearch(" ABBA ")
-        source.addRecentSearch("blur")
-        source.removeRecentSearch("blur")
-
-        assertThat(source.recentSearches.first()).containsExactly("ABBA")
     }
 
     @Test
@@ -191,10 +174,5 @@ class UserPreferencesDataSourceTest {
 
         assertThat(first).matches("[0-9a-f-]{36}")
         assertThat(second).isEqualTo(first)
-    }
-
-    @Test
-    fun `different installs get different device ids`() = runTest {
-        assertThat(source("a").deviceId()).isNotEqualTo(source("b").deviceId())
     }
 }

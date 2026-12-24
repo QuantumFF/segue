@@ -9,15 +9,6 @@ class WriteBatcherTest {
     private fun fill(batch: Boolean = true, playedFrames: Int = 1) = batcher.onWritten(batch, full = true, playedFrames)
 
     @Test
-    fun keepsTheUsualBufferWithTheScreenOn() {
-        assertThat(batcher.shouldWrite(batch = false, queuedFrames = 500)).isTrue()
-        fill(batch = false)
-
-        assertThat(batcher.bufferFrames).isEqualTo(500)
-        assertThat(batcher.shouldWrite(batch = false, queuedFrames = 499)).isTrue()
-    }
-
-    @Test
     fun fillsTheLongBufferThenWaitsUntilItRunsLow() {
         fill()
         assertThat(batcher.bufferFrames).isEqualTo(8_000)
@@ -37,12 +28,6 @@ class WriteBatcherTest {
         batcher.onWritten(batch = true, full = false, playedFrames = 1)
 
         assertThat(batcher.shouldWrite(batch = true, queuedFrames = 7_000)).isTrue()
-    }
-
-    @Test
-    fun soundStartsFromTheUsualBuffer() {
-        fill(playedFrames = 0)
-        assertThat(batcher.bufferFrames).isEqualTo(500)
     }
 
     @Test

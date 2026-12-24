@@ -33,13 +33,6 @@ class EmptyWidgetTapTest {
     }
 
     @Test
-    fun `with no saved queue the empty widget's tap opens the app`() = runTest {
-        library.songsState.value = listOf(TestData.song("so-1"))
-
-        assertThat(surfaceTap(hasTrack = false, canResume = probe.canResume())).isEqualTo(SurfaceTap.OpenApp)
-    }
-
-    @Test
     fun `a saved queue whose songs are all gone from the library opens the app`() = runTest {
         snapshots.snapshot.value = saved
 

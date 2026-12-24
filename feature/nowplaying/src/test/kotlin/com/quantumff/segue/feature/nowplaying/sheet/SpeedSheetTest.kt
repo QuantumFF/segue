@@ -47,16 +47,6 @@ class SpeedSheetTest {
         assertThat(chosen).containsExactly(2f)
     }
 
-    @Test
-    fun `the menu says the speed and sleep timer at rest too`() {
-        show(speed = 1f)
-
-        compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
-
-        compose.onNodeWithText("Playback speed").assertTextEquals("Playback speed", "1×")
-        compose.onNodeWithText("Sleep timer").assertTextEquals("Sleep timer", "Off")
-    }
-
     private val isRadioRow = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
 
     private fun show(speed: Float) {

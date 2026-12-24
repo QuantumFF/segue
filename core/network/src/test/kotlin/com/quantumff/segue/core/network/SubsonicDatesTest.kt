@@ -5,13 +5,9 @@ import org.junit.Test
 
 class SubsonicDatesTest {
     @Test
-    fun `parses UTC timestamps with and without fractions`() {
+    fun `parses UTC timestamps, fractions, and offsets`() {
         assertThat(SubsonicDates.toEpochMillis("2024-05-01T08:00:00Z")).isEqualTo(1_714_550_400_000)
         assertThat(SubsonicDates.toEpochMillis("2024-05-01T08:00:00.123456789Z")).isEqualTo(1_714_550_400_123)
-    }
-
-    @Test
-    fun `parses timestamps with an offset`() {
         assertThat(SubsonicDates.toEpochMillis("2024-05-01T10:00:00+02:00")).isEqualTo(1_714_550_400_000)
     }
 

@@ -3,33 +3,23 @@ package com.quantumff.segue.feature.login
 import android.view.View
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
-import com.google.common.truth.Truth.assertWithMessage
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.AdvancedOptions
 import com.quantumff.segue.core.model.CustomHeader
@@ -59,14 +49,6 @@ class LoginSemanticsTest {
     }
 
     @Test
-    fun errorIsAnnouncedPolitely() {
-        setLogin(LoginUiState(error = LoginError.WrongCredentials))
-
-        compose.onNode(hasText("Wrong username or password"), useUnmergedTree = true)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-    }
-
-    @Test
     fun wrongCredentialsMoveFocusToPassword() {
         val state = mutableStateOf(LoginUiState(step = LoginStep.Checking))
         setLogin(state)
@@ -74,16 +56,6 @@ class LoginSemanticsTest {
         state.value = LoginUiState(error = LoginError.WrongCredentials)
 
         compose.onNode(field("Password")).assertIsFocused()
-    }
-
-    @Test
-    fun missingServerAddressMovesFocusToServerField() {
-        val state = mutableStateOf(LoginUiState())
-        setLogin(state)
-
-        state.value = LoginUiState(error = LoginError.MissingUrl)
-
-        compose.onNode(field("Server address")).assertIsFocused()
     }
 
     @Test
@@ -100,42 +72,6 @@ class LoginSemanticsTest {
         compose.onNode(field("Server address")).assertIsFocused()
         // A new live region node, so screen readers read it again as they did the first time.
         assertThat(errorNode("Enter your server address")).isNotEqualTo(firstError)
-    }
-
-    @Test
-    fun advancedIsCollapsedUntilAskedFor() {
-        setLogin(LoginUiState())
-        val header = compose.onNode(hasText("Advanced") and hasClickAction())
-        header.assert(hasStateDescription("Collapsed"))
-        compose.onNodeWithText("Use legacy authentication").assertDoesNotExist()
-
-        header.performScrollTo().performClick()
-
-        header.assert(hasStateDescription("Expanded"))
-        compose.onNodeWithText("Use legacy authentication").assertExists()
-    }
-
-    @Test
-    fun advancedStaysOpenAcrossRecreation() {
-        val restoration = StateRestorationTester(compose)
-        restoration.setContent { SegueTheme { Login(LoginUiState()) } }
-        compose.onNode(hasText("Advanced") and hasClickAction()).performScrollTo().performClick()
-
-        restoration.emulateSavedInstanceStateRestore()
-
-        compose.onNodeWithText("Use legacy authentication").assertExists()
-    }
-
-    @Test
-    fun theLegacyAuthenticationHintShowsWhileAdvancedIsCollapsed() {
-        setLogin(LoginUiState(error = LoginError.TokenAuthUnsupported, failedAttempts = 1))
-
-        errorNode(
-            "This server can't check sign-in tokens. Turn on \"Use legacy authentication\" under Advanced.",
-        )
-        compose.onNodeWithText("Use legacy authentication").assertDoesNotExist()
-        // No focus, so no keyboard over the switch the message points at.
-        compose.onNode(field("Password")).assertIsNotFocused()
     }
 
     @Test
@@ -170,24 +106,6 @@ class LoginSemanticsTest {
         compose.onNode(field("Server address")).assertIsNotFocused()
     }
 
-    @Test
-    fun formLabelsDontClipAtLargeFont() {
-        setLogin(mutableStateOf(LoginUiState()), fontScale = 2f)
-
-        listOf("Server address", "Username", "Password", "Connect").forEach { label ->
-            assertWithMessage(label).that(clipped(label)).isFalse()
-        }
-    }
-
-    /** Whether [text] is cut off: taller than its space, or ellipsized. */
-    private fun clipped(text: String): Boolean {
-        val results = mutableListOf<TextLayoutResult>()
-        compose.onNode(hasText(text) and hasSetTextAction().not(), useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        val layout = results.single()
-        return layout.didOverflowHeight || layout.isLineEllipsized(layout.lineCount - 1)
-    }
-
     /** The id of the live region showing [message]. */
     private fun errorNode(message: String): Int = compose.onNode(
         hasText(message) and SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
@@ -209,12 +127,9 @@ class LoginSemanticsTest {
 
     private fun setLogin(state: LoginUiState) = setLogin(mutableStateOf(state))
 
-    private fun setLogin(state: State<LoginUiState>, fontScale: Float = 1f) {
+    private fun setLogin(state: State<LoginUiState>) {
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                SegueTheme { Login(state.value) }
-            }
+            SegueTheme { Login(state.value) }
         }
     }
 

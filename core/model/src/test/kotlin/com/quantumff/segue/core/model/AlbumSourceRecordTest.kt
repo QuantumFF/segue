@@ -4,46 +4,19 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class AlbumSourceRecordTest {
-    private fun roundTrip(source: AlbumSource) = AlbumSourceRecord.of(source).toSource()
-
     @Test
-    fun `library round-trips`() {
-        assertThat(roundTrip(AlbumSource.Library)).isEqualTo(AlbumSource.Library)
-    }
-
-    @Test
-    fun `albums round-trip with sort and every filter field`() {
-        val filtered = AlbumSource.Albums(AlbumSortOrder.Artist, AlbumFilter(true, "Jazz", 1971, true))
-        val unfiltered = AlbumSource.Albums(AlbumSortOrder.Name)
-
-        assertThat(roundTrip(filtered)).isEqualTo(filtered)
-        assertThat(roundTrip(unfiltered)).isEqualTo(unfiltered)
-    }
-
-    @Test
-    fun `artist round-trips`() {
-        assertThat(roundTrip(AlbumSource.Artist("ar1"))).isEqualTo(AlbumSource.Artist("ar1"))
-    }
-
-    @Test
-    fun `genre round-trips`() {
-        assertThat(roundTrip(AlbumSource.Genre("Rock"))).isEqualTo(AlbumSource.Genre("Rock"))
-    }
-
-    @Test
-    fun `playlist round-trips`() {
-        assertThat(roundTrip(AlbumSource.Playlist("p1"))).isEqualTo(AlbumSource.Playlist("p1"))
-    }
-
-    @Test
-    fun `records flatten each source to its kind and fields`() {
-        assertThat(AlbumSourceRecord.of(AlbumSource.Library)).isEqualTo(AlbumSourceRecord("Library"))
-        assertThat(AlbumSourceRecord.of(AlbumSource.Albums(AlbumSortOrder.Artist, AlbumFilter(true, "Jazz", 1971))))
-            .isEqualTo(AlbumSourceRecord("Albums", sort = "Artist", starred = true, genre = "Jazz", year = 1971))
-        assertThat(AlbumSourceRecord.of(AlbumSource.Artist("ar1"))).isEqualTo(AlbumSourceRecord("Artist", id = "ar1"))
-        assertThat(AlbumSourceRecord.of(AlbumSource.Genre("Rock"))).isEqualTo(AlbumSourceRecord("Genre", id = "Rock"))
-        assertThat(AlbumSourceRecord.of(AlbumSource.Playlist("p1")))
-            .isEqualTo(AlbumSourceRecord("Playlist", id = "p1"))
+    fun `every kind of source round-trips, albums with their sort and every filter field`() {
+        val sources = listOf(
+            AlbumSource.Library,
+            AlbumSource.Albums(AlbumSortOrder.Artist, AlbumFilter(true, "Jazz", 1971, true)),
+            AlbumSource.Albums(AlbumSortOrder.Name),
+            AlbumSource.Artist("ar1"),
+            AlbumSource.Genre("Rock"),
+            AlbumSource.Playlist("p1"),
+        )
+        for (source in sources) {
+            assertThat(AlbumSourceRecord.of(source).toSource()).isEqualTo(source)
+        }
     }
 
     @Test

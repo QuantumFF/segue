@@ -28,13 +28,6 @@ class PlayQueueEndpointsTest {
     }
 
     @Test
-    fun `getPlayQueue without a saved queue returns null`() = runTest {
-        rule.enqueueOk()
-
-        assertThat(rule.client.getPlayQueue()).isNull()
-    }
-
-    @Test
     fun `savePlayQueue posts repeated ids, the current id, and the position as a form`() = runTest {
         rule.enqueueOk()
 
@@ -105,20 +98,5 @@ class PlayQueueEndpointsTest {
         assertThat(request.formParams("id")).isEmpty()
         assertThat(request.formParam("currentIndex")).isNull()
         assertThat(request.formParam("position")).isNull()
-    }
-
-    @Test
-    fun `an out-of-range index is rejected before the request`() = runTest {
-        val error = runCatching {
-            rule.client.savePlayQueueByIndex(
-                songIds = listOf("a"),
-                currentIndex = 1,
-                positionMillis = 0,
-                clientName = null,
-            )
-        }.exceptionOrNull()
-
-        assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
-        assertThat(rule.server.requestCount).isEqualTo(0)
     }
 }

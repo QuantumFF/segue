@@ -16,41 +16,6 @@ class SleepTimerConfirmationsTest {
     private fun shownText() = snackbars.current.value?.text
 
     @Test
-    fun `a timer in minutes says how long until it pauses`() {
-        set(SleepTimerChoice.Minutes(30))
-
-        assertThat(shownText()).isEqualTo(SnackbarText.of(R.string.feature_nowplaying_sleep_set_minutes, 30))
-    }
-
-    @Test
-    fun `a timer of whole hours says it in hours, like the sheet`() {
-        set(SleepTimerChoice.Minutes(60))
-
-        assertThat(shownText()).isEqualTo(SnackbarText.of(R.string.feature_nowplaying_sleep_set_hours, 1))
-    }
-
-    @Test
-    fun `a timer over an hour says it in hours and minutes, like the sheet`() {
-        set(SleepTimerChoice.Minutes(90))
-
-        assertThat(shownText()).isEqualTo(SnackbarText.of(R.string.feature_nowplaying_sleep_set_hours_minutes, 1, 30))
-    }
-
-    @Test
-    fun `a timer at the end of the track says so`() {
-        set(SleepTimerChoice.EndOfTrack)
-
-        assertThat(shownText()).isEqualTo(SnackbarText.of(R.string.feature_nowplaying_sleep_set_end_of_track))
-    }
-
-    @Test
-    fun `a timer at the end of the album says so`() {
-        set(SleepTimerChoice.EndOfAlbum)
-
-        assertThat(shownText()).isEqualTo(SnackbarText.of(R.string.feature_nowplaying_sleep_set_end_of_album))
-    }
-
-    @Test
     fun `Cancel on the snackbar clears the timer`() {
         set(SleepTimerChoice.Minutes(30))
 

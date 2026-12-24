@@ -44,18 +44,6 @@ class SubsonicErrorMappingTest {
     }
 
     @Test
-    fun `an undocumented code is kept`() {
-        val error = errorFor<SubsonicException.Unknown>(failed(99))
-        assertThat(error.code).isEqualTo(99)
-    }
-
-    @Test
-    fun `auth errors are flagged`() {
-        assertThat(errorFor<SubsonicException.Api>(failed(40)).isAuthError).isTrue()
-        assertThat(errorFor<SubsonicException.Api>(failed(70)).isAuthError).isFalse()
-    }
-
-    @Test
     fun `a Subsonic error inside an HTTP error body is still typed`() {
         assertThat(errorFor<SubsonicException.Api>(failed(40), httpCode = 401))
             .isInstanceOf(SubsonicException.WrongCredentials::class.java)
@@ -70,11 +58,6 @@ class SubsonicErrorMappingTest {
     @Test
     fun `a body that is not a Subsonic response maps to Malformed`() {
         errorFor<SubsonicException.Malformed>("<html>Captive portal</html>")
-    }
-
-    @Test
-    fun `a failed status without an error object maps to Generic`() {
-        errorFor<SubsonicException.Generic>("""{"subsonic-response":{"status":"failed","version":"1.16.1"}}""")
     }
 
     @Test

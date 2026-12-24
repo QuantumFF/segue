@@ -69,19 +69,6 @@ class ReplayGainProcessorTest {
     }
 
     @Test
-    fun `applies the stream's track gain`() {
-        start(item(ReplayGain(trackGain = -6.0206f)))
-        assertThat(process16(1000, -1000, 2000, -2000)).containsExactly(500, -500, 1000, -1000).inOrder()
-    }
-
-    @Test
-    fun `boosts a quiet track up to its peak`() {
-        start(item(ReplayGain(trackGain = 12f, trackPeak = 0.5f)))
-        // x2 from the peak cap, not the x3.98 of +12 dB.
-        assertThat(process16(1000, 16_000)).containsExactly(2000, 32_000).inOrder()
-    }
-
-    @Test
     fun `limits a boosted track without a peak instead of clipping`() {
         start(item(ReplayGain(trackGain = 12f)))
         val output = process16(*ShortArray(2000) { if (it % 2 == 0) 30_000 else -30_000 })

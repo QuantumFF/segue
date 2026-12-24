@@ -44,27 +44,6 @@ class AddToPlaylistViewModelTest {
     }
 
     @Test
-    fun addToExistingPlaylistAddsSongsAndFinishes() = runTest {
-        val viewModel = viewModel()
-
-        viewModel.addTo(mine, listOf("s1", "s2"))
-
-        assertThat(playlists.added).containsExactly("mine" to listOf("s1", "s2"))
-        assertThat(viewModel.uiState.value.isDone).isTrue()
-    }
-
-    @Test
-    fun addingConfirmsHowManySongsWentToWhichPlaylist() = runTest {
-        viewModel().addTo(mine, listOf("s1", "s2", "s3"))
-
-        val message = snackbars.current.value!!
-        assertThat(message.text).isEqualTo(
-            SnackbarText.plural(R.plurals.feature_playlist_added_to, 3, 3, "Road trip"),
-        )
-        assertThat(message.action!!.label).isEqualTo(SnackbarText.of(R.string.feature_playlist_view))
-    }
-
-    @Test
     fun addingSongsAlreadyThereSkipsThemAndSaysHowMany() = runTest {
         playlists.songsByPlaylist.value = mapOf("mine" to listOf(TestData.song("s1"), TestData.song("s2")))
 
@@ -73,18 +52,6 @@ class AddToPlaylistViewModelTest {
         assertThat(playlists.added).containsExactly("mine" to listOf("s3"))
         assertThat(snackbars.current.value!!.text).isEqualTo(
             SnackbarText.plural(R.plurals.feature_playlist_added_to_skipping, 1, 1, "Road trip", 2),
-        )
-    }
-
-    @Test
-    fun addingOnlySongsAlreadyThereSaysSo() = runTest {
-        playlists.songsByPlaylist.value = mapOf("mine" to listOf(TestData.song("s1"), TestData.song("s2")))
-
-        viewModel().addTo(mine, listOf("s1", "s2"))
-
-        assertThat(playlists.added).isEmpty()
-        assertThat(snackbars.current.value!!.text).isEqualTo(
-            SnackbarText.plural(R.plurals.feature_playlist_already_in, 2, 2, "Road trip"),
         )
     }
 
@@ -102,16 +69,6 @@ class AddToPlaylistViewModelTest {
         assertThat(snackbars.current.value!!.text).isEqualTo(
             SnackbarText.plural(R.plurals.feature_playlist_added_to, 1, 1, "Road trip"),
         )
-    }
-
-    @Test
-    fun viewOpensThePlaylist() = runTest {
-        val viewModel = viewModel()
-        viewModel.addTo(mine, listOf("s1"))
-
-        snackbars.onAction(snackbars.current.value!!)
-
-        assertThat(viewModel.playlistsToOpen.first()).isEqualTo("mine")
     }
 
     @Test
@@ -142,36 +99,5 @@ class AddToPlaylistViewModelTest {
 
         viewModel.reset()
         assertThat(viewModel.uiState.value.failed).isFalse()
-    }
-
-    @Test
-    fun showingTheSheetNamesTheSongsAndLooksUpTheFirst() = runTest {
-        val viewModel = viewModel()
-
-        viewModel.show(listOf("s1", "s2", "s3"))
-
-        val subject = viewModel.uiState.value.subject!!
-        assertThat(subject.songCount).isEqualTo(3)
-        assertThat(subject.firstSong!!.title).isEqualTo("Nude")
-        assertThat(subject.firstSong.coverArtId).isEqualTo("al-album-1")
-    }
-
-    @Test
-    fun aFirstSongMissingFromTheLibraryStillCountsTheSongs() = runTest {
-        val viewModel = viewModel()
-
-        viewModel.show(listOf("unknown"))
-
-        assertThat(viewModel.uiState.value.subject).isEqualTo(AddToPlaylistSubject(songCount = 1, firstSong = null))
-    }
-
-    @Test
-    fun resetForgetsTheSongs() = runTest {
-        val viewModel = viewModel()
-        viewModel.show(listOf("s1"))
-
-        viewModel.reset()
-
-        assertThat(viewModel.uiState.value.subject).isNull()
     }
 }

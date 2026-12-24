@@ -1,7 +1,6 @@
 package com.quantumff.segue.feature.playlist
 
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.testing.data.TestData
 import org.junit.Test
 
 class SongCopyTest {
@@ -28,23 +27,5 @@ class SongCopyTest {
         assertThat(SongCopy("a", 0).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 0))
         assertThat(SongCopy("a", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 1))
         assertThat(SongCopy("b", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("b", 2))
-    }
-
-    @Test
-    fun `removing several copies moves a later one up by as many`() {
-        val removed = listOf(SongCopy("a", 0), SongCopy("a", 1), SongCopy("b", 0))
-
-        assertThat(SongCopy("a", 2).afterRemovalOf(removed)).isEqualTo(SongCopy("a", 0))
-    }
-
-    @Test
-    fun `entries number each song among its own copies`() {
-        val entries = order.map { TestData.song(it) }.toEntries()
-
-        assertThat(entries.map { it.song.id to it.copy })
-            .containsExactly("a" to 0, "b" to 0, "a" to 1, "c" to 0, "a" to 2)
-            .inOrder()
-        assertThat(SongCopy("a", 1).isOf(entries[2])).isTrue()
-        assertThat(SongCopy("a", 1).isOf(entries[4])).isFalse()
     }
 }

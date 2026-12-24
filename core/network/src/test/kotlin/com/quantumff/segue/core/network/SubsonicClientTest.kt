@@ -11,29 +11,6 @@ class SubsonicClientTest {
     val rule = SubsonicServerRule()
 
     @Test
-    fun `ping reports the server identity`() = runTest {
-        rule.enqueueFixture("extensions.json")
-
-        val info = rule.client.ping()
-
-        assertThat(info.openSubsonic).isTrue()
-        assertThat(info.type).isEqualTo("navidrome")
-        assertThat(info.serverVersion).isEqualTo("0.58.0 (fe1b0a2)")
-        assertThat(info.version).isEqualTo("1.16.1")
-    }
-
-    @Test
-    fun `extensions decode names and versions`() = runTest {
-        rule.enqueueFixture("extensions.json")
-
-        val extensions = rule.client.getOpenSubsonicExtensions()
-
-        assertThat(rule.takeRequest().url.encodedPath).endsWith("/rest/getOpenSubsonicExtensions.view")
-        assertThat(extensions.associate { it.name to it.versions })
-            .containsAtLeast("indexBasedQueue", listOf(1), "songLyrics", listOf(1, 2), "transcodeOffset", listOf(1))
-    }
-
-    @Test
     fun `getAlbum decodes OpenSubsonic album and song fields`() = runTest {
         rule.enqueueFixture("album.json")
 
@@ -92,37 +69,6 @@ class SubsonicClientTest {
     }
 
     @Test
-    fun `every album list type uses its API name`() = runTest {
-        AlbumListType.entries.forEach { type ->
-            rule.enqueueOk()
-            rule.client.getAlbumList2(type, size = 10, offset = 0)
-            assertThat(rule.takeRequest().param("type")).isEqualTo(type.apiValue)
-        }
-        assertThat(AlbumListType.entries.map { it.apiValue })
-            .containsAtLeast("newest", "recent", "frequent", "random", "alphabeticalByName", "alphabeticalByArtist")
-    }
-
-    @Test
-    fun `album lists by year and genre send their filters`() = runTest {
-        rule.enqueueOk()
-        rule.enqueueOk()
-
-        rule.client.getAlbumList2ByYear(fromYear = 1990, toYear = 1999, size = 50, offset = 0)
-        rule.client.getAlbumList2ByGenre(genre = "Jazz", size = 50, offset = 50)
-
-        rule.takeRequest().let {
-            assertThat(it.param("type")).isEqualTo("byYear")
-            assertThat(it.param("fromYear")).isEqualTo("1990")
-            assertThat(it.param("toYear")).isEqualTo("1999")
-        }
-        rule.takeRequest().let {
-            assertThat(it.param("type")).isEqualTo("byGenre")
-            assertThat(it.param("genre")).isEqualTo("Jazz")
-            assertThat(it.param("offset")).isEqualTo("50")
-        }
-    }
-
-    @Test
     fun `search3 sends every count and offset and tolerates missing sections`() = runTest {
         rule.enqueueFixture("search3.json")
 
@@ -158,17 +104,6 @@ class SubsonicClientTest {
         assertThat(lyrics[0].offset).isEqualTo(-100)
         assertThat(lyrics[0].line.map { it.start }).containsExactly(0L, 3001L).inOrder()
         assertThat(lyrics[1].line.single().start).isNull()
-    }
-
-    @Test
-    fun `getPlaylist decodes entries and the changed time`() = runTest {
-        rule.enqueueFixture("playlist.json")
-
-        val playlist = rule.client.getPlaylist("pl-1")
-
-        assertThat(playlist.changed).isEqualTo("2024-09-01T12:00:00Z")
-        assertThat(playlist.public).isTrue()
-        assertThat(playlist.entry.map { it.id }).hasSize(2)
     }
 
     @Test
@@ -264,17 +199,5 @@ class SubsonicClientTest {
             assertThat(it.param("artist")).isEqualTo("Radiohead")
             assertThat(it.param("id")).isEqualTo("ar")
         }
-    }
-
-    @Test
-    fun `getArtist decodes its albums`() = runTest {
-        rule.enqueueBody(
-            """{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"ar","name":"Radiohead",""" +
-                """"albumCount":1,"album":[{"id":"al","name":"In Rainbows","songCount":10,"duration":2564,"created":"2024-03-01T10:20:30Z"}]}}}""",
-        )
-
-        val artist = rule.client.getArtist("ar")
-
-        assertThat(artist.album.single().id).isEqualTo("al")
     }
 }

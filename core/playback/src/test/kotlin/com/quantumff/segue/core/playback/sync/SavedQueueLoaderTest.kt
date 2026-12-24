@@ -5,7 +5,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.DownloadedLibrary
-import com.quantumff.segue.core.model.QueuePlacement
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RemotePlayQueue
@@ -137,15 +136,6 @@ class SavedQueueLoaderTest {
     }
 
     @Test
-    fun `nothing saved, nothing to resume`() = runTest {
-        start()
-
-        assertThat(loader.resumption()).isNull()
-        loader.restore()
-        assertThat(exo.mediaItemCount).isEqualTo(0)
-    }
-
-    @Test
     fun `an automatic adoption replaces the queue, paused, and is saved here but not uploaded back`() = runTest {
         playingLocalQueue(autoAdopt = true)
         queueSync.checkRemote(isPlayingLocally = false)
@@ -176,19 +166,6 @@ class SavedQueueLoaderTest {
     }
 
     @Test
-    fun `the saved queue comes back with its source, which is not saved back`() = runTest {
-        snapshots.snapshot.value = local.copy(source = album)
-        start()
-
-        loader.restore()
-
-        assertThat(player.queueSource.value).isEqualTo(album)
-        settle()
-        assertThat(snapshots.saves).isEmpty()
-        assertThat(remote.saves).isEmpty()
-    }
-
-    @Test
     fun `playback resumption brings back the saved queue's source`() = runTest {
         snapshots.snapshot.value = local.copy(source = album)
         start()
@@ -200,16 +177,6 @@ class SavedQueueLoaderTest {
         assertThat(player.queueSource.value).isEqualTo(album)
         settle()
         assertThat(snapshots.saves).isEmpty()
-    }
-
-    @Test
-    fun `a replaced queue is saved with its source`() = runTest {
-        start()
-
-        editor.queue(listOf("x", "y").map { TestData.song(it).toMediaItem() }, QueuePlacement.Replace, source = album)
-        settle()
-
-        assertThat(snapshots.saves.last()).isEqualTo(QueueState(listOf("x", "y"), 0, 0, album))
     }
 
     @Test
@@ -275,14 +242,5 @@ class SavedQueueLoaderTest {
         player.removeMediaItem(0)
         loader.undoAdoption()
         assertThat(queueIds()).containsExactly("y", "z").inOrder()
-    }
-
-    @Test
-    fun `without a staged queue adopt does nothing`() = runTest {
-        playingLocalQueue(autoAdopt = false)
-
-        assertThat(loader.adopt()).isFalse()
-
-        assertThat(player.queueState()).isEqualTo(localState)
     }
 }

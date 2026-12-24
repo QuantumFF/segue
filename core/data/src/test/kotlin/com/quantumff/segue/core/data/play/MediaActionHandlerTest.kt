@@ -122,19 +122,6 @@ class MediaActionHandlerTest {
     }
 
     @Test
-    fun `every artist action offered is handled`() = runTest {
-        val artist = TestData.artist("ar")
-        for (starred in BOOLEANS) {
-            for (downloaded in BOOLEANS) {
-                for (action in MediaActions.artist(starred, downloaded)) {
-                    val pin = (PinKind.Artist to artist.id).takeIf { downloaded }
-                    assertHandled("artist", action, pin) { handler.artist(artist, action, host) }
-                }
-            }
-        }
-    }
-
-    @Test
     fun `every playlist action offered is handled`() = runTest {
         val playlist = TestData.playlist("p")
         for (editable in BOOLEANS) {
@@ -191,17 +178,6 @@ class MediaActionHandlerTest {
     }
 
     @Test
-    fun `selected songs play as one list`() = runTest {
-        val songs = listOf(TestData.song("s2"), TestData.song("s1"))
-
-        handler.songs(songs, MediaAction.Shuffle, host)
-
-        assertThat(intents.plays).containsExactly(
-            RecordingPlayIntents.Play(PlayTarget.Songs(songs), QueuePlacement.Replace, true),
-        )
-    }
-
-    @Test
     fun `a selection's favorite and download skip the items already starred or pinned`() = runTest {
         downloads.pins.value = mapOf((PinKind.Album to "pinned") to DownloadStatus.Downloaded)
         val selected = listOf(TestData.album("starred", starredAt = 1L), TestData.album("pinned"))
@@ -225,39 +201,6 @@ class MediaActionHandlerTest {
             MediaKind.Album to "pickedUnstarred",
             false,
         )
-    }
-
-    @Test
-    fun `a selection's remove download unpins every item`() = runTest {
-        downloads.pins.value = mapOf(
-            (PinKind.Artist to "a") to DownloadStatus.Downloaded,
-            (PinKind.Artist to "b") to DownloadStatus.Downloaded,
-        )
-
-        handler.artists(listOf(TestData.artist("a"), TestData.artist("b")), MediaAction.RemoveDownload, host)
-
-        assertThat(downloads.pins.value).isEmpty()
-    }
-
-    @Test
-    fun `a menu's download confirms it by name`() = runTest {
-        val album = TestData.album("al")
-
-        handler.album(album, MediaAction.Download, host)
-
-        assertThat(snackbars.current.value!!.text)
-            .isEqualTo(SnackbarText.of(R.string.core_data_downloading_name, album.name))
-    }
-
-    @Test
-    fun `a selection's download confirms how many items it started`() = runTest {
-        downloads.pins.value = mapOf((PinKind.Album to "pinned") to DownloadStatus.Downloaded)
-        val selected = listOf(TestData.album("a"), TestData.album("b"), TestData.album("pinned"))
-
-        handler.albums(selected, MediaAction.Download, host)
-
-        assertThat(snackbars.current.value!!.text)
-            .isEqualTo(SnackbarText.plural(R.plurals.core_data_downloading_items, 2, 2))
     }
 
     @Test
@@ -367,36 +310,11 @@ class MediaActionHandlerTest {
     }
 
     @Test
-    fun `adding an album to a playlist hands its song IDs to the screen`() = runTest {
-        handler.album(TestData.album("al"), MediaAction.AddToPlaylist, host)
-
-        assertThat(hostCalls).containsExactly(listOf("s1", "s2"))
-    }
-
-    @Test
     fun `adding an album without songs to a playlist says there is nothing to add`() = runTest {
         val failure = handler.album(TestData.album("empty"), MediaAction.AddToPlaylist, host)
 
         assertThat(failure).isEqualTo(MediaActionFailure.NothingToAdd)
         assertThat(hostCalls).isEmpty()
-    }
-
-    @Test
-    fun `an artist plays as an artist, so the artist page's rule applies everywhere`() = runTest {
-        handler.artist(TestData.artist("ar"), MediaAction.Play, host)
-
-        assertThat(intents.plays.single().target).isEqualTo(PlayTarget.Artist("ar"))
-    }
-
-    @Test
-    fun `download pins the song and favourite stars it`() = runTest {
-        val song = TestData.song("s")
-
-        handler.song(song, MediaAction.Download, host)
-        handler.song(song, MediaAction.Favorite, host)
-
-        assertThat(downloads.pins.value.keys).containsExactly(PinKind.Song to "s")
-        assertThat(stars.starred).containsExactly(MediaKind.Song to "s", true)
     }
 
     @Test

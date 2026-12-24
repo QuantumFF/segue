@@ -47,7 +47,6 @@ class FakeAlbumRepository : AlbumRepository {
     val albumsState = MutableStateFlow<List<Album>>(emptyList())
     val songsByAlbum = MutableStateFlow<Map<String, List<Song>>>(emptyMap())
     val lists = MutableStateFlow<Map<AlbumListType, List<Album>>>(emptyMap())
-    val refreshedAlbums = mutableListOf<String>()
     val refreshedLists = mutableListOf<AlbumListType>()
 
     /** Thrown by refresh calls when set. */
@@ -98,7 +97,6 @@ class FakeAlbumRepository : AlbumRepository {
         albumsState.map { all -> all.filter { it.isStarred }.toImmutableList() }
 
     override suspend fun refreshAlbum(id: String) {
-        refreshedAlbums += id
         refreshError?.let { throw it }
     }
 
@@ -290,15 +288,12 @@ class FakeSearchRepository : SearchRepository {
     /** Emissions per query; queries without an entry emit [SearchResult.Empty]. */
     val results = mutableMapOf<String, List<SearchResult>>()
     val queries = mutableListOf<String>()
-    val localQueries = mutableListOf<String>()
 
     /** Local-only results per query; falls back to the first emission in [results]. */
     val localResults = mutableMapOf<String, SearchResult>()
 
-    override fun searchLocal(query: String): Flow<SearchResult> {
-        localQueries += query
-        return flowOf(localResults[query] ?: results[query]?.firstOrNull() ?: SearchResult.Empty)
-    }
+    override fun searchLocal(query: String): Flow<SearchResult> =
+        flowOf(localResults[query] ?: results[query]?.firstOrNull() ?: SearchResult.Empty)
 
     override fun search(query: String): Flow<SearchResult> {
         queries += query

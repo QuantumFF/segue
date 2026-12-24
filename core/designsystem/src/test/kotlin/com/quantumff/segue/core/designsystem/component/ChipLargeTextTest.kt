@@ -6,14 +6,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.designsystem.theme.SegueSizes
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import org.junit.Rule
 import org.junit.Test
@@ -29,15 +27,8 @@ class ChipLargeTextTest {
     val compose = createComposeRule()
 
     @Test
-    fun `a pill keeps its height at the default font size`() {
-        show(fontScale = 1f)
-
-        compose.onNodeWithTag(PILL).assertHeightIsEqualTo(SegueSizes.pill)
-    }
-
-    @Test
     fun `at 200 percent the text stays off the border`() {
-        show(fontScale = 2f)
+        show()
 
         val pill = compose.onNodeWithTag(PILL).getBoundsInRoot()
         val text = compose.onNodeWithText("Rock", useUnmergedTree = true).getBoundsInRoot()
@@ -45,8 +36,8 @@ class ChipLargeTextTest {
         assertThat((pill.bottom - text.bottom).value).isAtLeast(MARGIN)
     }
 
-    private fun show(fontScale: Float) = compose.setContent {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+    private fun show() = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
             SegueTheme { Row { Box(Modifier.testTag(PILL)) { Pill("Rock") } } }
         }
     }

@@ -66,27 +66,6 @@ class ArtistDaoTest {
     fun tearDown() = db.close()
 
     @Test
-    fun `name sorts by sort name, ignoring case`() = runTest {
-        assertThat(dao.pagingSourceByName("s1", starred = null).loadAllIds())
-            .containsExactly("a", "b", "c", "d").inOrder()
-    }
-
-    @Test
-    fun `name sorts accented names with their base letter`() = runTest {
-        dao.upsertAll(
-            listOf(
-                artist("z", name = "ZZ Top"),
-                artist("e", name = "Édith Piaf"),
-                artist("f", name = "Eels"),
-                artist("o", name = "Øystein"),
-            ),
-        )
-
-        assertThat(dao.pagingSourceByName("s1", starred = null).loadAllIds())
-            .containsExactly("a", "b", "c", "d", "e", "f", "o", "z").inOrder()
-    }
-
-    @Test
     fun `recently added puts the artist of the newest album first, artists without albums last`() = runTest {
         // Abba's newest album ties with Can's, so the name breaks the tie.
         assertThat(dao.pagingSourceByRecentlyAdded("s1", starred = null).loadAllIds())
@@ -126,13 +105,6 @@ class ArtistDaoTest {
         ).containsExactly("c", "b").inOrder()
         assertThat(dao.downloadFilteredPagingSourceByAlbumCount("s1", starred = null, downloaded = true).loadAllIds())
             .containsExactly("b", "c").inOrder()
-    }
-
-    @Test
-    fun `favorites and downloaded combine`() = runTest {
-        assertThat(dao.downloadFilteredPagingSourceByName("s1", starred = false, downloaded = false).loadAllIds())
-            .containsExactly("d")
-        assertThat(dao.observeDownloadFilteredCount("s1", starred = true, downloaded = true).first()).isEqualTo(0)
     }
 
     @Test

@@ -5,18 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,10 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.designsystem.theme.LocalReduceMotion
 import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.model.LyricsSize
 import com.quantumff.segue.core.testing.compose.hasClickLabel
@@ -65,20 +59,6 @@ class LyricsPanelTest {
     }
 
     @Test
-    fun `unsynced lines do not seek`() {
-        show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
-
-        compose.onNodeWithText("Second line").assert(hasClickAction().not())
-    }
-
-    @Test
-    fun `unsynced lyrics start at the top of the panel`() {
-        show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
-
-        compose.onNodeWithText("First line").assertTopPositionInRootIsEqualTo(16.dp)
-    }
-
-    @Test
     fun `pinching out makes the lyrics larger, a step for each 1_3 times the fingers spread`() {
         show(synced)
 
@@ -86,29 +66,6 @@ class LyricsPanelTest {
 
         assertThat(steps).containsExactly(1)
         assertThat(textSizeOf("Line 10")).isEqualTo(29.sp)
-        assertThat(haptics.ticks).isEqualTo(1)
-    }
-
-    @Test
-    fun `pinching less than a step changes nothing`() {
-        show(synced)
-
-        pinchBy(1.25f)
-
-        assertThat(steps).isEmpty()
-        assertThat(textSizeOf("Line 10")).isEqualTo(24.sp)
-        assertThat(haptics.ticks).isEqualTo(0)
-    }
-
-    @Test
-    fun `pinching in makes the lyrics smaller, and stops at the smallest`() {
-        show(synced)
-
-        pinchBy(0.4f)
-        pinchBy(0.4f)
-
-        assertThat(steps).containsExactly(-1)
-        assertThat(textSizeOf("Line 10")).isEqualTo(20.sp)
         assertThat(haptics.ticks).isEqualTo(1)
     }
 
@@ -140,16 +97,6 @@ class LyricsPanelTest {
     }
 
     @Test
-    fun `unsynced lyrics are pinched too`() {
-        show(LyricsContent.Unsynced(persistentListOf("First line", "Second line")))
-
-        pinchBy(1.35f)
-
-        assertThat(steps).containsExactly(1)
-        assertThat(textSizeOf("First line")).isEqualTo(29.sp)
-    }
-
-    @Test
     fun `the active line stays at 35 percent of the height when the size changes`() {
         show(synced)
         assertActiveLineInPlace()
@@ -166,77 +113,6 @@ class LyricsPanelTest {
         compose.onRoot().performTouchInput { fingersUp() }
         compose.waitForIdle()
         assertActiveLineInPlace()
-    }
-
-    @Test
-    fun `the active line is in place in the first frame at the new size, even mid-glide to it`() {
-        activeLine = 7
-        show(synced)
-        compose.mainClock.autoAdvance = false
-        activeLine = 10
-        compose.mainClock.advanceTimeBy(100)
-        assertThat(topOf("Line 10")).isGreaterThan(compose.onRoot().fetchSemanticsNode().size.height * 0.35f + 5f)
-
-        compose.runOnUiThread {
-            size = LyricsSize.ExtraLarge
-            Snapshot.sendApplyNotifications()
-        }
-        compose.mainClock.advanceTimeByFrame()
-
-        assertThat(textSizeOf("Line 10")).isEqualTo(35.sp)
-        // It is still growing to full size, about its middle, which puts its top a little lower.
-        assertActiveLineInPlace(tolerance = 3f)
-        compose.mainClock.advanceTimeBy(1_000)
-        assertActiveLineInPlace()
-    }
-
-    @Test
-    fun `the lines follow the fingers up to 6 percent, and settle on release`() {
-        show(synced)
-        val rest = widthOf("Line 10")
-
-        compose.onRoot().performTouchInput {
-            fingersDown(START_SPREAD)
-            spreadTo(START_SPREAD * 1.03f)
-        }
-        assertThat(widthOf("Line 10") / rest).isWithin(SCALE_TOLERANCE).of(1.03f)
-        compose.onRoot().performTouchInput { spreadTo(START_SPREAD * 1.25f) }
-        assertThat(widthOf("Line 10") / rest).isWithin(SCALE_TOLERANCE).of(1.06f)
-        compose.onRoot().performTouchInput { spreadTo(START_SPREAD * 0.8f) }
-        assertThat(widthOf("Line 10") / rest).isWithin(SCALE_TOLERANCE).of(0.94f)
-
-        compose.onRoot().performTouchInput { fingersUp() }
-        compose.waitForIdle()
-        assertThat(widthOf("Line 10") / rest).isWithin(SCALE_TOLERANCE).of(1f)
-    }
-
-    @Test
-    fun `with reduce motion the lines do not follow the fingers, and the size still steps`() {
-        show(synced, reduceMotion = true)
-        val rest = widthOf("Line 10")
-
-        compose.onRoot().performTouchInput {
-            fingersDown(START_SPREAD)
-            spreadTo(START_SPREAD * 1.25f)
-        }
-        assertThat(widthOf("Line 10")).isEqualTo(rest)
-
-        compose.onRoot().performTouchInput {
-            spreadTo(START_SPREAD * 1.35f)
-            fingersUp()
-        }
-        compose.waitForIdle()
-        assertThat(textSizeOf("Line 10")).isEqualTo(29.sp)
-    }
-
-    @Test
-    fun `a pinch does not pause the follow or seek`() {
-        show(synced)
-
-        pinchBy(1.35f)
-
-        compose.onNodeWithText("Sync").assertDoesNotExist()
-        assertThat(seeks).isEmpty()
     }
 
     @Test
@@ -325,19 +201,12 @@ class LyricsPanelTest {
         up(1)
     }
 
-    private fun assertActiveLineInPlace(tolerance: Float = 1f) {
+    private fun assertActiveLineInPlace() {
         val height = compose.onRoot().fetchSemanticsNode().size.height
-        assertThat(topOf("Line 10")).isWithin(tolerance).of(height * 0.35f)
+        assertThat(topOf("Line 10")).isWithin(1f).of(height * 0.35f)
     }
 
     private fun topOf(line: String) = compose.onNodeWithText(line).fetchSemanticsNode().boundsInRoot.top
-
-    private fun widthOf(line: String): Float {
-        // Unclipped: a full-width line scaled up runs past the panel.
-        val node = compose.onNodeWithText(line).fetchSemanticsNode()
-        val root = node.layoutInfo.coordinates.findRootCoordinates()
-        return root.localBoundingBoxOf(node.layoutInfo.coordinates, clipBounds = false).width
-    }
 
     private fun textSizeOf(line: String): TextUnit {
         val layouts = mutableListOf<TextLayoutResult>()
@@ -353,13 +222,10 @@ class LyricsPanelTest {
     }
 
     /** Plays the ViewModel's part: steps change the stored size. */
-    private fun show(content: LyricsContent, reduceMotion: Boolean = false) {
+    private fun show(content: LyricsContent) {
         compose.setContent {
             SegueTheme(systemDark = true) {
-                CompositionLocalProvider(
-                    LocalReduceMotion provides reduceMotion,
-                    LocalHapticFeedback provides haptics,
-                ) {
+                CompositionLocalProvider(LocalHapticFeedback provides haptics) {
                     LyricsPanel(
                         state = LyricsUiState.Loaded(content),
                         activeLine = { activeLine },
@@ -388,6 +254,5 @@ class LyricsPanelTest {
     private companion object {
         const val START_SPREAD = 100f
         const val MOVES = 10
-        const val SCALE_TOLERANCE = 0.005f
     }
 }

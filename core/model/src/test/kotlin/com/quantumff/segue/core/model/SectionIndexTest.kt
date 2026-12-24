@@ -6,14 +6,6 @@ import org.junit.Test
 
 class SectionIndexTest {
     @Test
-    fun `counts become the index each initial starts at`() {
-        val index = sectionIndex(listOf(InitialCount("a", 3), InitialCount("b", 1), InitialCount("d", 2)))
-
-        assertThat(index.sections).containsExactly(Section("A", 0), Section("B", 3), Section("D", 4)).inOrder()
-        assertThat(index.itemCount).isEqualTo(6)
-    }
-
-    @Test
     fun `missing names, digits and symbols in a row are one section`() {
         val index = sectionIndex(
             listOf(

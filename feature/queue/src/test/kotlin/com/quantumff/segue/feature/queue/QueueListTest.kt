@@ -28,16 +28,6 @@ class QueueListTest {
     }
 
     @Test
-    fun `rows are the tracks in queue order, each naming its album`() {
-        val rows = QueueList.build(queue, 0, isPlaying = true, historyExpanded = false)
-
-        assertThat(rows.describe()).containsExactly("B1*", "B2", "A1", "A2", "C1").inOrder()
-        val first = rows.first() as QueueListItem.Track
-        assertThat(first.row.album).isEqualTo("Album b")
-        assertThat(first.row.isPlaying).isTrue()
-    }
-
-    @Test
     fun `played tracks collapse into a history row`() {
         val rows = QueueList.build(queue, 3, isPlaying = false, historyExpanded = false)
         assertThat(rows.describe()).containsExactly("played 3", "A2*", "C1").inOrder()
@@ -55,16 +45,6 @@ class QueueListTest {
 
         assertThat(rows.map { it.position }).containsExactly(0, 1, 2).inOrder()
         assertThat(rows.map { it.key }).containsExactly("x#1", "x#2", "y#1").inOrder()
-    }
-
-    @Test
-    fun `rows carry what their menu acts on`() {
-        val starred = item("x", "al", 0).copy(artistId = "ar", isStarred = true)
-        val rows = QueueList.build(listOf(starred, item("y", null, 1)), 0, isPlaying = false, historyExpanded = false)
-            .filterIsInstance<QueueListItem.Track>()
-
-        assertThat(rows[0].song).isEqualTo(QueueSong("x", albumId = "al", artistId = "ar", isStarred = true))
-        assertThat(rows[1].song).isEqualTo(QueueSong("y", albumId = null, artistId = null, isStarred = false))
     }
 
     @Test

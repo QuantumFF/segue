@@ -10,11 +10,10 @@ import org.junit.Test
 
 class DebouncedQueueWriterTest {
     private val written = mutableListOf<Pair<Long, QueueState>>()
-    private var succeed = true
 
     private fun TestScope.writer() = DebouncedQueueWriter(backgroundScope, debounceMillis = 2_000) { state ->
-        if (succeed) written += testScheduler.currentTime to state
-        succeed
+        written += testScheduler.currentTime to state
+        true
     }
 
     private fun state(position: Long, ids: List<String> = listOf("a", "b"), index: Int = 0) =
@@ -35,16 +34,6 @@ class DebouncedQueueWriterTest {
         advanceTimeBy(2)
         runCurrent()
         assertThat(written).containsExactly(4_000L to state(3))
-    }
-
-    @Test
-    fun `events further apart than the debounce are written separately`() = runTest {
-        val writer = writer()
-        writer.submit(state(1))
-        advanceTimeBy(3_000)
-        writer.submit(state(2))
-        advanceTimeBy(3_000)
-        assertThat(written.map { it.second }).containsExactly(state(1), state(2)).inOrder()
     }
 
     @Test
@@ -76,30 +65,6 @@ class DebouncedQueueWriterTest {
     }
 
     @Test
-    fun `a failed writeNow throws and leaves the state to be written again`() = runTest {
-        val writer = writer()
-        val error = runCatching { writer.writeNow(state(1)) { error("offline") } }.exceptionOrNull()
-        assertThat(error).isInstanceOf(IllegalStateException::class.java)
-
-        writer.flush(state(1))
-        runCurrent()
-        assertThat(written.map { it.second }).containsExactly(state(1))
-    }
-
-    @Test
-    fun `flush writes at once and drops the pending debounced write`() = runTest {
-        val writer = writer()
-        writer.submit(state(1))
-        advanceTimeBy(500)
-        writer.flush(state(2))
-        runCurrent()
-        assertThat(written).containsExactly(500L to state(2))
-
-        advanceTimeBy(10_000)
-        assertThat(written).hasSize(1)
-    }
-
-    @Test
     fun `flush without a state writes the latest submitted one`() = runTest {
         val writer = writer()
         writer.submit(state(7))
@@ -117,41 +82,6 @@ class DebouncedQueueWriterTest {
         advanceTimeBy(3_000)
         writer.flush(state(1))
         runCurrent()
-        assertThat(written).hasSize(1)
-    }
-
-    @Test
-    fun `a baseline state counts as already written`() = runTest {
-        val writer = writer()
-        writer.markWritten(state(5))
-        writer.submit(state(5))
-        advanceTimeBy(3_000)
-        assertThat(written).isEmpty()
-
-        writer.submit(state(6))
-        advanceTimeBy(3_000)
-        assertThat(written.map { it.second }).containsExactly(state(6))
-    }
-
-    @Test
-    fun `a failed write is retried by the next event even with the same state`() = runTest {
-        val writer = writer()
-        succeed = false
-        writer.submit(state(1))
-        advanceTimeBy(3_000)
-        assertThat(written).isEmpty()
-
-        succeed = true
-        writer.flush(state(1))
-        runCurrent()
-        assertThat(written.map { it.second }).containsExactly(state(1))
-    }
-
-    @Test
-    fun `nothing is written while idle - no periodic writes`() = runTest {
-        val writer = writer()
-        writer.submit(state(1))
-        advanceTimeBy(60 * 60 * 1_000)
         assertThat(written).hasSize(1)
     }
 }

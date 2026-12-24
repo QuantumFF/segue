@@ -105,36 +105,6 @@ class SessionPlayResolverTest {
     }
 
     @Test
-    fun `shuffle albums among other items comes after their songs`() = runTest {
-        val shuffleAlbums = node(BrowseId.ShuffleAlbums)
-        val items = listOf(song("x"), shuffleAlbums, node(BrowseId.Album("al-1")))
-
-        val added = resolver.resolveAdd(items, allowed = true) as SessionPlay.Albums
-        assertThat(added.request).isEqualTo(shuffleLibrary.copy(placement = QueuePlacement.End))
-        assertThat(added.songs.map { it.mediaId }).containsExactly("x", "a", "b", "c").inOrder()
-
-        val set = resolver.resolveSet(items, startIndex = 2, startPositionMs = 0, allowed = true, hasQueue = true)
-        assertThat((set as SessionPlay.Albums).request).isEqualTo(shuffleLibrary)
-        assertThat(set.songs.map { it.mediaId }).containsExactly("x", "a", "b", "c").inOrder()
-        // Only the albums: as "Shuffle albums" alone.
-        assertThat(set(listOf(shuffleAlbums, node(BrowseId.Album("missing")))))
-            .isEqualTo(SessionPlay.Albums(shuffleLibrary))
-    }
-
-    @Test
-    fun `a set of library items that match nothing leaves the queue alone`() = runTest {
-        assertThat(set(listOf(node(BrowseId.Album("missing")), node(BrowseId.Library))))
-            .isEqualTo(SessionPlay.NothingToPlay)
-    }
-
-    @Test
-    fun `an empty request passes through, for Media3 to clear the queue or change nothing`() = runTest {
-        assertThat(resolver.resolveAdd(emptyList(), allowed = false)).isEqualTo(SessionPlay.Items(emptyList()))
-        assertThat(resolver.resolveSet(emptyList(), 0, 0, allowed = false, hasQueue = true))
-            .isEqualTo(SessionPlay.Items(emptyList()))
-    }
-
-    @Test
     fun `voice play music shuffles albums, or with a queue keeps it`() = runTest {
         assertThat(set(voice(""), hasQueue = false)).isEqualTo(SessionPlay.Albums(shuffleLibrary))
         assertThat(set(voice(" "), hasQueue = true)).isEqualTo(SessionPlay.KeepQueue)

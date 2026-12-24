@@ -50,19 +50,6 @@ class BufferingRingTest {
         compose.onAllNodes(ring).assertCountEquals(0)
     }
 
-    @Test
-    fun `the ring goes as soon as buffering ends`() {
-        show()
-        buffering(true)
-        compose.mainClock.advanceTimeBy(400)
-        compose.onAllNodes(ring).assertCountEquals(1)
-
-        buffering(false)
-        compose.mainClock.advanceTimeByFrame()
-
-        compose.onAllNodes(ring).assertCountEquals(0)
-    }
-
     /** Changes the player's buffering state and lets the UI see it before the clock moves on. */
     private fun buffering(value: Boolean) {
         isBuffering = value

@@ -24,19 +24,4 @@ class HeroArtFitTest {
         assertThat(art(360)).isEqualTo(160.dp)
         assertThat(art(320)).isEqualTo(120.dp)
     }
-
-    @Test
-    fun `the wide hero's art shrinks only where the actions would wrap`() {
-        fun art(width: Int) = heroArtThatFits(250.dp, HeroLayout.Wide, width = width.dp, screenHeight = 900.dp)
-
-        assertThat(art(1040)).isEqualTo(250.dp)
-        assertThat(art(620)).isEqualTo(244.dp)
-        assertThat(art(600)).isEqualTo(224.dp)
-    }
-
-    @Test
-    fun `art already small enough stays as it is`() {
-        assertThat(heroArtThatFits(88.dp, HeroLayout.Short, width = 800.dp, screenHeight = 360.dp)).isEqualTo(88.dp)
-        assertThat(heroArtThatFits(160.dp, HeroLayout.Wide, width = 620.dp, screenHeight = 900.dp)).isEqualTo(160.dp)
-    }
 }

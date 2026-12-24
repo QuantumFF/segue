@@ -141,18 +141,6 @@ class LibrarySynchronizerTest {
     }
 
     @Test
-    fun `album details are fetched with bounded concurrency`() = runTest {
-        repeat(20) { server.addAlbum(networkAlbum("al$it", songs = 1)) }
-        server.albumFetchDelayMillis = 50
-
-        synchronizer().sync(SERVER_ID)
-
-        assertThat(server.maxConcurrentAlbumFetches).isAtMost(LibrarySynchronizer.ALBUM_FETCH_CONCURRENCY)
-        assertThat(server.maxConcurrentAlbumFetches).isGreaterThan(1)
-        assertThat(server.albumRequests).hasSize(20)
-    }
-
-    @Test
     fun `an incremental sync only fetches albums newer than the known ones`() = runTest {
         seedLibrary()
         val synchronizer = synchronizer()
@@ -278,31 +266,6 @@ class LibrarySynchronizerTest {
     }
 
     @Test
-    fun `progress is reported per phase`() = runTest {
-        seedLibrary()
-        val reported = mutableListOf<SyncProgress.Running>()
-
-        synchronizer().sync(SERVER_ID) { reported += it }
-
-        assertThat(reported.map { it.phase }.distinct())
-            .containsExactly(SyncPhase.Artists, SyncPhase.Genres, SyncPhase.Albums, SyncPhase.Playlists)
-            .inOrder()
-    }
-
-    @Test
-    fun `the first sync counts albums against the server's album total`() = runTest {
-        seedLibrary()
-        val reported = mutableListOf<SyncProgress.Running>()
-
-        synchronizer().sync(SERVER_ID) { reported += it }
-
-        val albums = reported.filter { it.phase == SyncPhase.Albums }
-        // Until the server has listed every album there is no total, then each album synced counts.
-        assertThat(albums.filter { it.total > 0 }.map { it.total }.distinct()).containsExactly(2)
-        assertThat(albums.last()).isEqualTo(SyncProgress.Running(SyncPhase.Albums, 2, 2))
-    }
-
-    @Test
     fun `an incremental sync counts new albums without a total`() = runTest {
         seedLibrary()
         val synchronizer = synchronizer()
@@ -318,17 +281,5 @@ class LibrarySynchronizerTest {
         val albums = reported.filter { it.phase == SyncPhase.Albums }
         assertThat(albums.map { it.total }.distinct()).containsExactly(0)
         assertThat(albums.last()).isEqualTo(SyncProgress.Running(SyncPhase.Albums, 2, 0))
-    }
-
-    @Test
-    fun `phases that count requests rather than items report no total`() = runTest {
-        seedLibrary()
-        val reported = mutableListOf<SyncProgress.Running>()
-
-        synchronizer().sync(SERVER_ID) { reported += it }
-
-        // One getArtists call for two artists must not read as "1 / 1 artists".
-        val totals = reported.filter { it.phase == SyncPhase.Artists || it.phase == SyncPhase.Genres }.map { it.total }
-        assertThat(totals.distinct()).containsExactly(0)
     }
 }

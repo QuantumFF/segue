@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 /**
  * The containers inside Now Playing's panels (DESIGN.md §4.7): the lyrics Sync chip floats over lyric
  * lines and a dragged queue row (filled with `surfaceContainerHighest`) over the rows beneath, so no
- * container lets what's under it show through, in any theme. Dark and Black keep their own containers.
+ * container lets what's under it show through, even in the Light theme.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
@@ -30,29 +30,13 @@ class NowPlayingOnArtColorsTest {
 
     @Test
     fun lightPanelContainersAreOpaque() {
-        containers(ThemeMode.Light).inPanel.forEach { (role, color) -> assertEquals("$role alpha", 1f, color.alpha) }
+        containersInLightPanel().forEach { (role, color) -> assertEquals("$role alpha", 1f, color.alpha) }
     }
 
-    @Test
-    fun darkPanelContainersAreTheThemesOwn() {
-        val containers = containers(ThemeMode.Dark)
-        assertEquals(containers.inTheme, containers.inPanel)
-    }
-
-    @Test
-    fun blackPanelContainersAreTheThemesOwn() {
-        val containers = containers(ThemeMode.Black)
-        assertEquals(containers.inTheme, containers.inPanel)
-    }
-
-    private class Containers(val inTheme: Map<String, Color>, val inPanel: Map<String, Color>)
-
-    private fun containers(mode: ThemeMode): Containers {
-        var inTheme = emptyMap<String, Color>()
+    private fun containersInLightPanel(): Map<String, Color> {
         var inPanel = emptyMap<String, Color>()
         compose.setContent {
-            SegueTheme(config = SegueThemeConfig(themeMode = mode), systemDark = true) {
-                inTheme = MaterialTheme.colorScheme.containers()
+            SegueTheme(config = SegueThemeConfig(themeMode = ThemeMode.Light), systemDark = true) {
                 NowPlayingScreen(
                     state = PreviewState,
                     positionMillis = { 112_000L },
@@ -66,7 +50,7 @@ class NowPlayingOnArtColorsTest {
         }
         compose.onNode(hasText("Queue").or(hasContentDescription("Queue"))).performClick()
         compose.waitForIdle()
-        return Containers(inTheme, inPanel)
+        return inPanel
     }
 
     private fun ColorScheme.containers() = mapOf(

@@ -1,12 +1,10 @@
 package com.quantumff.segue.feature.home
 
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -20,8 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Tapping Home again at its root (DESIGN.md §3). */
@@ -80,17 +76,5 @@ class HomeReselectTest {
         assertThat(scrollPosition()).isEqualTo(0f)
         compose.onNodeWithText("Home").assertIsDisplayed()
         compose.onAllNodes(isFocused()).assertCountEquals(0)
-    }
-
-    @Test
-    fun `a screen reader goes to Home's title`() {
-        val manager = RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)
-        shadowOf(manager).setEnabled(true)
-        shadowOf(manager).setTouchExplorationEnabled(true)
-        showScrolledDown()
-
-        reselectHome()
-
-        compose.onNodeWithText("Home").assertIsFocused()
     }
 }

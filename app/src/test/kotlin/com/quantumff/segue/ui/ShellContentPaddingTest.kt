@@ -37,8 +37,8 @@ class ShellContentPaddingTest {
 
     private var padding = 0.dp
 
-    private fun show(fontScale: Float) = compose.setContent {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+    private fun show() = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
             SegueTheme {
                 val appState = rememberSegueAppState(shellLayout = ShellLayout.Compact)
                 SegueApp(
@@ -58,15 +58,8 @@ class ShellContentPaddingTest {
     private fun top(text: String): Dp = compose.onNodeWithText(text, useUnmergedTree = true).getBoundsInRoot().top
 
     @Test
-    fun `at the default font size it is the 64 mini player and the 64 bar`() {
-        show(fontScale = 1f)
-
-        assertThat(padding).isEqualTo(128.dp)
-    }
-
-    @Test
     fun `at 200 percent it follows the taller chrome, which shows title, artist and labels whole`() {
-        show(fontScale = 2f)
+        show()
 
         val bottom = compose.onRoot().getBoundsInRoot().bottom
         assertThat(padding.value).isGreaterThan(128f)

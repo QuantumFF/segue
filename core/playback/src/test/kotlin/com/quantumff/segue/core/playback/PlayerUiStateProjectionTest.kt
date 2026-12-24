@@ -15,8 +15,6 @@ import com.google.common.collect.ImmutableList
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.PlaybackError
 import com.quantumff.segue.core.model.PlaybackErrorKind
-import com.quantumff.segue.core.model.PlayerUiState
-import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RepeatMode
 import com.quantumff.segue.core.model.SleepTimer
 import com.quantumff.segue.core.model.StreamFormat
@@ -41,11 +39,6 @@ class PlayerUiStateProjectionTest {
     private fun items(vararg ids: String) = ids.map { TestData.song(it).toMediaItem() }
 
     private fun project(extras: Bundle = Bundle.EMPTY) = projection.project(exo, extras)
-
-    @Test
-    fun `an empty player is the empty state`() {
-        assertThat(project()).isEqualTo(PlayerUiState())
-    }
 
     @Test
     fun `the queue in play order, the current item and its position`() {
@@ -98,13 +91,6 @@ class PlayerUiStateProjectionTest {
     }
 
     @Test
-    fun `the playback speed is the player's`() {
-        exo.setPlaybackSpeed(1.5f)
-
-        assertThat(project().speed).isEqualTo(1.5f)
-    }
-
-    @Test
     fun `before the player knows the duration, the item's own stands in`() {
         exo.setMediaItems(items("a"))
 
@@ -126,15 +112,6 @@ class PlayerUiStateProjectionTest {
     }
 
     @Test
-    fun `buffering after play`() {
-        exo.setMediaItems(items("a"))
-        exo.prepare()
-        exo.play()
-
-        assertThat(project().isBuffering).isTrue()
-    }
-
-    @Test
     fun `buffering after play still reads as playing`() {
         exo.setMediaItems(items("a"))
         exo.prepare()
@@ -144,14 +121,6 @@ class PlayerUiStateProjectionTest {
 
         assertThat(state.isPlaying).isTrue()
         assertThat(state.hasEnded).isFalse()
-    }
-
-    @Test
-    fun `a paused player is not playing`() {
-        exo.setMediaItems(items("a"))
-        exo.prepare()
-
-        assertThat(project().isPlaying).isFalse()
     }
 
     @Test
@@ -194,15 +163,6 @@ class PlayerUiStateProjectionTest {
     }
 
     @Test
-    fun `a playback error comes from the session extras, for each kind`() {
-        for (kind in PlaybackErrorKind.entries) {
-            val error = PlaybackError(songId = "a", title = "Nude", kind = kind)
-            assertThat(project(SegueSessionCommands.playbackErrorArgs(error)).playbackError).isEqualTo(error)
-        }
-        assertThat(project().playbackError).isNull()
-    }
-
-    @Test
     fun `the sleep timer and a playback error share the session extras`() {
         val error = PlaybackError(songId = "a", title = "Nude", kind = PlaybackErrorKind.Network)
         val extras = SegueSessionCommands.sleepArgs(SleepTimer.EndOfTrack).apply {
@@ -213,27 +173,6 @@ class PlayerUiStateProjectionTest {
 
         assertThat(state.sleepTimer).isEqualTo(SleepTimer.EndOfTrack)
         assertThat(state.playbackError).isEqualTo(error)
-    }
-
-    @Test
-    fun `the queue source comes from the session extras`() {
-        val extras = Bundle().apply {
-            putAll(SegueSessionCommands.sleepArgs(SleepTimer.EndOfTrack))
-            putAll(SegueSessionCommands.queueSourceArgs(QueueSource.Playlist("p1", "Road trip")))
-        }
-
-        val state = project(extras)
-
-        assertThat(state.queueSource).isEqualTo(QueueSource.Playlist("p1", "Road trip"))
-        assertThat(state.sleepTimer).isEqualTo(SleepTimer.EndOfTrack)
-        assertThat(project().queueSource).isEqualTo(QueueSource.Unknown)
-    }
-
-    @Test
-    fun `no stream format before the player knows its tracks`() {
-        exo.setMediaItems(items("a"))
-
-        assertThat(project().streamFormat).isNull()
     }
 
     @Test

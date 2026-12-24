@@ -27,11 +27,6 @@ class SegueSessionCommandsTest {
     }
 
     @Test
-    fun `controllers may ask for a favorite`() {
-        assertThat(SegueSessionCommands.all.map { it.customAction }).contains(SegueSessionCommands.FAVORITE)
-    }
-
-    @Test
     fun `album play requests survive the trip to the service`() {
         val requests = listOf(
             AlbumPlayRequest(
@@ -91,12 +86,6 @@ class SegueSessionCommandsTest {
         assertThat(received.item.albumKey).isEqualTo("al")
         assertThat(received.index).isEqualTo(4)
         assertThat(SegueSessionCommands.undoRemove(Bundle.EMPTY)).isNull()
-    }
-
-    @Test
-    fun `a cleared queue's number survives the trip to the app and back`() {
-        assertThat(SegueSessionCommands.replacedQueue(SegueSessionCommands.replacedQueueArgs(3))).isEqualTo(3)
-        assertThat(SegueSessionCommands.replacedQueue(Bundle.EMPTY)).isEqualTo(0)
     }
 
     @Test

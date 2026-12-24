@@ -11,7 +11,4 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
-
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
 }

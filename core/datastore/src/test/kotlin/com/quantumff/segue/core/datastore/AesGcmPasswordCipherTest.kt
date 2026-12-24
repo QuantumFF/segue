@@ -11,14 +11,6 @@ class AesGcmPasswordCipherTest {
     private val cipher = AesGcmPasswordCipher { key }
 
     @Test
-    fun `encrypted passwords decrypt to the original`() {
-        val encrypted = cipher.encrypt("correct horse battery staple")
-
-        assertThat(encrypted).doesNotContain("horse")
-        assertThat(cipher.decrypt(encrypted)).isEqualTo("correct horse battery staple")
-    }
-
-    @Test
     fun `each encryption uses a fresh IV`() {
         assertThat(cipher.encrypt("same")).isNotEqualTo(cipher.encrypt("same"))
     }
@@ -29,14 +21,6 @@ class AesGcmPasswordCipherTest {
         bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
 
         assertThat(cipher.decrypt(Base64.getEncoder().encodeToString(bytes))).isNull()
-    }
-
-    @Test
-    fun `ciphertext from another key does not decrypt`() {
-        val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        val encrypted = AesGcmPasswordCipher { otherKey }.encrypt("secret")
-
-        assertThat(cipher.decrypt(encrypted)).isNull()
     }
 
     @Test

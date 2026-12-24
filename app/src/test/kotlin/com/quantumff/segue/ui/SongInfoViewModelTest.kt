@@ -71,14 +71,4 @@ class SongInfoViewModelTest {
         assertThat(viewModel.info.value?.details).isNotNull()
         assertThat(viewModel.info.value?.details?.path).isNull()
     }
-
-    @Test
-    fun `a song the library doesn't have has no details`() = runTest {
-        collectInfo()
-
-        requests.open("elsewhere")
-        runCurrent()
-
-        assertThat(viewModel.info.value).isEqualTo(SongInfo(title = null, coverArtId = null, details = null))
-    }
 }

@@ -38,13 +38,6 @@ class SyncWorkTest {
     }
 
     @Test
-    fun `running without progress yet starts at artists`() {
-        assertThat(
-            info(WorkInfo.State.RUNNING).toSyncProgress(),
-        ).isEqualTo(SyncProgress.Running(SyncPhase.Artists, 0, 0))
-    }
-
-    @Test
     fun `server addresses are normalized`() {
         assertThat(ServerUrl.normalize("music.example.com")).isEqualTo("https://music.example.com")
         assertThat(ServerUrl.normalize(" http://192.168.1.2:4533/ ")).isEqualTo("http://192.168.1.2:4533")

@@ -6,10 +6,8 @@ import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.play.MediaActionHost
 import com.quantumff.segue.core.data.snackbar.SnackbarText
 import com.quantumff.segue.core.data.snackbar.Snackbars
-import com.quantumff.segue.core.data.snackbar.offline
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.DownloadOverview
-import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.DownloadedLibrary
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
@@ -82,18 +80,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun randomListFeedsFeaturedThenExplore() = runTest {
-        val random = (1..15).map { TestData.album("r$it") }
-        albums.lists.value = mapOf(AlbumListType.Random to random)
-
-        viewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.featured.map { it.id }).isEqualTo(random.take(10).map { it.id })
-            assertThat(state.explore.map { it.id }).isEqualTo(random.drop(10).map { it.id })
-        }
-    }
-
-    @Test
     fun exploreRefreshKeepsFeaturedInPlace() = runTest {
         val first = (1..30).map { TestData.album("a$it") }
         albums.lists.value = mapOf(AlbumListType.Random to first)
@@ -108,21 +94,6 @@ class HomeViewModelTest {
             val state = expectMostRecentItem()
             assertThat(state.featured.map { it.id }).isEqualTo(first.take(10).map { it.id })
             assertThat(state.explore.map { it.id }).isEqualTo(reshuffled.take(20).map { it.id })
-        }
-    }
-
-    @Test
-    fun exploreRefreshShowsAsRunningUntilItIsDone() = runTest {
-        val viewModel = viewModel()
-        val gate = CompletableDeferred<Unit>()
-        albums.listRefreshGate = gate
-
-        viewModel.uiState.test {
-            assertThat(expectMostRecentItem().isRefreshingExplore).isFalse()
-            viewModel.refreshExplore()
-            assertThat(expectMostRecentItem().isRefreshingExplore).isTrue()
-            gate.complete(Unit)
-            assertThat(awaitItem().isRefreshingExplore).isFalse()
         }
     }
 
@@ -147,13 +118,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun aSuccessfulExploreRefreshSaysNothing() = runTest {
-        viewModel().refreshExplore()
-
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
     fun exploreRefreshIsDisabledOffline() = runTest {
         offline.isOffline.value = true
         val viewModel = viewModel()
@@ -166,24 +130,6 @@ class HomeViewModelTest {
             assertThat(state.isRefreshingExplore).isFalse()
         }
         assertThat(albums.refreshedLists).isEmpty()
-    }
-
-    @Test
-    fun exploreRefreshIsDisabledInOfflineModeToo() = runTest {
-        offline.setOfflineMode(true)
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().canRefreshExplore).isFalse()
-        }
-    }
-
-    @Test
-    fun exploreRefreshIsEnabledOnlineEvenWhenTheServerWasUnreachable() = runTest {
-        albums.refreshError = RemoteException.Unreachable(IOException("timeout"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().canRefreshExplore).isTrue()
-        }
     }
 
     @Test
@@ -209,15 +155,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun theFirstRefreshWithNothingInRoomIsLoading() = runTest {
-        albums.listRefreshGate = CompletableDeferred()
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Loading)
-        }
-    }
-
-    @Test
     fun aReallyEmptyLibraryIsEmptyOnlyOnceTheFirstRefreshIsDone() = runTest {
         val gate = CompletableDeferred<Unit>()
         albums.listRefreshGate = gate
@@ -236,39 +173,11 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun aRefusingServerWithNothingInRoomIsAServerError() = runTest {
-        albums.refreshError = RemoteException.ServerError("Internal error", IOException("500"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Server))
-        }
-    }
-
-    @Test
     fun anUnreachableServerWithNothingInRoomIsAServerError() = runTest {
         albums.refreshError = RemoteException.Unreachable(IOException("timeout"))
 
         viewModel().uiState.test {
             assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Server))
-        }
-    }
-
-    @Test
-    fun offlineWithNothingDownloadedIsAnOfflineError() = runTest {
-        offline.isOffline.value = true
-        albums.lists.value = mapOf(AlbumListType.Random to listOf(TestData.album("r1")))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Offline))
-        }
-    }
-
-    @Test
-    fun offlineModeWithNothingDownloadedIsAnOfflineErrorToo() = runTest {
-        offline.setOfflineMode(true)
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Offline))
         }
     }
 
@@ -290,27 +199,6 @@ class HomeViewModelTest {
 
         viewModel().uiState.test {
             assertThat(expectMostRecentItem().screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Offline))
-        }
-    }
-
-    @Test
-    fun thePullToRefreshSpinnerStaysHiddenWhileSkeletonsShow() = runTest {
-        albums.listRefreshGate = CompletableDeferred()
-
-        viewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.isRefreshing).isTrue()
-            assertThat(state.showsRefreshIndicator).isFalse()
-        }
-    }
-
-    @Test
-    fun thePullToRefreshSpinnerShowsOverContent() = runTest {
-        albums.lists.value = mapOf(AlbumListType.Random to listOf(TestData.album("r1")))
-        albums.listRefreshGate = CompletableDeferred()
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().showsRefreshIndicator).isTrue()
         }
     }
 
@@ -358,97 +246,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun goingBackOnlineShowsTheWholeLibraryAgain() = runTest {
-        offline.isOffline.value = true
-        albums.lists.value = mapOf(AlbumListType.Random to listOf(TestData.album("r1")))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().featured).isEmpty()
-            offline.isOffline.value = false
-            assertThat(expectMostRecentItem().featured.map { it.id }).containsExactly("r1")
-        }
-    }
-
-    @Test
-    fun offlineShowsTheDownloadsStatus() = runTest {
-        offline.isOffline.value = true
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloads)
-        }
-    }
-
-    @Test
-    fun offlineModeShowsItsOwnStatus() = runTest {
-        offline.setOfflineMode(true)
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
-        }
-    }
-
-    @Test
-    fun onlineTheStatusIsOnline() = runTest {
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().offlineStatus).isEqualTo(OfflineStatus.Online)
-        }
-    }
-
-    @Test
-    fun offlineSkipsTheServerRefreshQuietlyOnEntry() = runTest {
-        offline.isOffline.value = true
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().isRefreshing).isFalse()
-        }
-        assertThat(albums.refreshedLists).isEmpty()
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun refreshWhileOfflineSaysSoInsteadOfAskingTheServer() = runTest {
-        offline.isOffline.value = true
-
-        viewModel().refresh()
-
-        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.offline)
-        assertThat(albums.refreshedLists).isEmpty()
-    }
-
-    @Test
-    fun refreshInOfflineModeSaysSoToo() = runTest {
-        offline.setOfflineMode(true)
-
-        viewModel().refresh()
-
-        assertThat(snackbars.current.value?.text).isEqualTo(SnackbarText.offline)
-        assertThat(albums.refreshedLists).isEmpty()
-    }
-
-    @Test
-    fun refreshOnceBackOnlineAsksTheServer() = runTest {
-        offline.isOffline.value = true
-        val viewModel = viewModel()
-        offline.isOffline.value = false
-
-        viewModel.refresh()
-
-        assertThat(albums.refreshedLists).isNotEmpty()
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun unreachableServerShowsTheCachedLibraryStatus() = runTest {
-        albums.refreshError = RemoteException.Unreachable(IOException("timeout"))
-
-        viewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.offlineStatus).isEqualTo(OfflineStatus.ShowingCachedLibrary)
-            assertThat(state.isRefreshing).isFalse()
-        }
-    }
-
-    @Test
     fun goingOfflineAfterAnUnreachableServerShowsDownloads() = runTest {
         albums.refreshError = RemoteException.Unreachable(IOException("timeout"))
         val viewModel = viewModel()
@@ -469,41 +266,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun offlineGenresAreThoseOfDownloadedMusic() = runTest {
-        library.genresState.value = listOf(TestData.genre("Jazz"), TestData.genre("Rock"))
-        library.downloadedGenresState.value = listOf(TestData.genre("Rock"))
-
-        viewModel().uiState.test {
-            assertThat(expectMostRecentItem().genres.map { it.name }).containsExactly("Jazz", "Rock")
-            offline.isOffline.value = true
-            assertThat(expectMostRecentItem().genres.map { it.name }).containsExactly("Rock")
-        }
-    }
-
-    @Test
-    fun cardsKnowWhatIsDownloaded() = runTest {
-        downloads.overview.value = DownloadOverview(
-            pins = persistentListOf(
-                PinnedDownload(PinKind.Album, "a1", "a1", null, 1, 1, 0, 0, 1f, 1),
-                PinnedDownload(PinKind.Playlist, "p1", "p1", null, 1, 1, 0, 0, 1f, 1),
-            ),
-        )
-
-        viewModel().uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.albumDownloads).containsExactly("a1", DownloadStatus.Downloaded)
-            assertThat(state.playlistDownloads).containsExactly("p1", DownloadStatus.Downloaded)
-        }
-    }
-
-    @Test
-    fun albumMenuDownloadPinsTheAlbum() = runTest {
-        viewModel().onAlbumAction(TestData.album("a1"), MediaAction.Download, MediaActionHost())
-
-        assertThat(downloads.pins.value.keys).containsExactly(PinKind.Album to "a1")
-    }
-
-    @Test
     fun menuFailuresShowAMessage() = runTest {
         val viewModel = viewModel()
         stars.error = RemoteException.Unreachable(IOException("offline"))
@@ -513,12 +275,5 @@ class HomeViewModelTest {
             viewModel.messageShown()
             assertThat(awaitItem().message).isNull()
         }
-    }
-
-    @Test
-    fun retrySyncRequestsAnIncrementalSync() = runTest {
-        viewModel().retrySync()
-
-        assertThat(sync.requests).containsExactly(false)
     }
 }

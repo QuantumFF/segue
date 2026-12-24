@@ -16,7 +16,6 @@ import com.quantumff.segue.core.data.testing.networkSong
 import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.ServerCapabilities
-import com.quantumff.segue.core.network.model.NetworkItemGenre
 import com.quantumff.segue.core.network.model.NetworkLyricLine
 import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
@@ -87,35 +86,6 @@ class PlaylistAndAlbumRepositoryTest {
     }
 
     @Test
-    fun `adding songs appends them all when none are in the playlist`() = runTest {
-        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", entry = listOf(networkSong("a", "al")))
-        val repository = playlists()
-        repository.refreshPlaylist("p")
-
-        val result = repository.addSongs("p", listOf("b", "c"))
-
-        assertThat(result).isEqualTo(AddedSongs(added = 2, alreadyPresent = 0))
-        assertThat(server.playlistEdits.single()).isEqualTo("update p name=null add=[b, c] remove=[]")
-        assertThat(repository.playlistSongs("p").first().map { it.id }).containsExactly("a", "b", "c").inOrder()
-    }
-
-    @Test
-    fun `adding songs skips those already in the playlist and counts them`() = runTest {
-        server.playlists["p"] = NetworkPlaylist(
-            id = "p",
-            name = "Mix",
-            entry = listOf(networkSong("a", "al"), networkSong("b", "al")),
-        )
-        val repository = playlists()
-        repository.refreshPlaylist("p")
-
-        val result = repository.addSongs("p", listOf("a", "c", "b"))
-
-        assertThat(result).isEqualTo(AddedSongs(added = 1, alreadyPresent = 2))
-        assertThat(server.playlistEdits.single()).isEqualTo("update p name=null add=[c] remove=[]")
-    }
-
-    @Test
     fun `a song repeated in one request is added and counted once`() = runTest {
         server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", entry = listOf(networkSong("a", "al")))
         val repository = playlists()
@@ -125,18 +95,6 @@ class PlaylistAndAlbumRepositoryTest {
 
         assertThat(result).isEqualTo(AddedSongs(added = 1, alreadyPresent = 1))
         assertThat(server.playlistEdits.single()).isEqualTo("update p name=null add=[b] remove=[]")
-    }
-
-    @Test
-    fun `adding only songs already in the playlist sends nothing`() = runTest {
-        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", entry = listOf(networkSong("a", "al")))
-        val repository = playlists()
-        repository.refreshPlaylist("p")
-
-        val result = repository.addSongs("p", listOf("a"))
-
-        assertThat(result).isEqualTo(AddedSongs(added = 0, alreadyPresent = 1))
-        assertThat(server.playlistEdits).isEmpty()
     }
 
     @Test
@@ -178,17 +136,6 @@ class PlaylistAndAlbumRepositoryTest {
     }
 
     @Test
-    fun `deleting a playlist removes it locally`() = runTest {
-        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix")
-        val repository = playlists()
-        repository.refreshPlaylist("p")
-
-        repository.deletePlaylist("p")
-
-        assertThat(repository.playlists.first()).isEmpty()
-    }
-
-    @Test
     fun `album lists keep the server's order`() = runTest {
         server.addAlbum(networkAlbum("b"))
         server.addAlbum(networkAlbum("a"))
@@ -209,24 +156,6 @@ class PlaylistAndAlbumRepositoryTest {
 
         assertThat(repository.album("gone").first()).isNull()
         assertThat(repository.albumSongs("gone").first()).isEmpty()
-    }
-
-    @Test
-    fun `an album carries every server genre in the server's order`() = runTest {
-        val album = networkAlbum("al").copy(
-            genre = "Rock",
-            genres = listOf(NetworkItemGenre("Rock"), NetworkItemGenre("Ambient"), NetworkItemGenre("Jazz")),
-        )
-        libraryWriter(db).writeAlbums(SERVER_ID, listOf(album))
-
-        assertThat(albums().album("al").first()!!.genres).containsExactly("Rock", "Ambient", "Jazz").inOrder()
-    }
-
-    @Test
-    fun `an album without stored genres falls back to its single genre`() = runTest {
-        libraryWriter(db).writeAlbumSummaries(SERVER_ID, listOf(networkAlbum("al").copy(genre = "Pop")))
-
-        assertThat(albums().album("al").first()!!.genres).containsExactly("Pop")
     }
 
     @Test

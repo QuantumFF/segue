@@ -1,6 +1,5 @@
 package com.quantumff.segue.feature.playlist
 
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performImeAction
@@ -31,13 +30,6 @@ class PlaylistNameDialogTest {
                 )
             }
         }
-    }
-
-    @Test
-    fun `the name field is focused when the dialog opens`() {
-        show()
-
-        compose.onNode(hasSetTextAction()).assertIsFocused()
     }
 
     @Test

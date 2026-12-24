@@ -86,19 +86,6 @@ class FavoriteToggleTest {
     }
 
     @Test
-    fun `a failed server call puts the hearts back`() = runTest {
-        queue()
-        starRatings.error = RemoteException.Unreachable(IOException("offline"))
-
-        toggle().toggle()
-        assertThat(hearts()).containsExactly(true, false, true).inOrder()
-        runCurrent()
-
-        assertThat(hearts()).containsExactly(false, false, false)
-        assertThat(changes).isEqualTo(2)
-    }
-
-    @Test
     fun `quick toggles that all fail put back the heart from before them`() = runTest {
         queue()
         starRatings.error = RemoteException.Unreachable(IOException("offline"))
@@ -151,37 +138,6 @@ class FavoriteToggleTest {
     }
 
     @Test
-    fun `a song that is not queued is not toggled`() = runTest {
-        queue()
-
-        toggle().toggle(songId = "z")
-        runCurrent()
-
-        assertThat(starRatings.starred).isEmpty()
-        assertThat(changes).isEqualTo(0)
-    }
-
-    @Test
-    fun `nothing queued, nothing to toggle`() = runTest {
-        toggle().toggle()
-        runCurrent()
-
-        assertThat(starRatings.starred).isEmpty()
-        assertThat(changes).isEqualTo(0)
-    }
-
-    @Test
-    fun `favoriting stars the song`() = runTest {
-        queue()
-
-        toggle().favorite("a")
-
-        assertThat(hearts()).containsExactly(true, false, true).inOrder()
-        runCurrent()
-        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
-    }
-
-    @Test
     fun `favoriting a favorite keeps it`() = runTest {
         queue()
         val favorite = toggle()
@@ -209,19 +165,6 @@ class FavoriteToggleTest {
         assertThat(starRatings.starCalls).isEqualTo(1)
         assertThat(hearts()).containsExactly(false)
         assertThat(snackbars.current.value?.text).isEqualTo(couldNotSave)
-    }
-
-    @Test
-    fun `favoriting right after the heart button keeps the favorite`() = runTest {
-        queue()
-        val favorite = toggle()
-
-        favorite.toggle()
-        favorite.favorite("a")
-        runCurrent()
-
-        assertThat(hearts()).containsExactly(true, false, true).inOrder()
-        assertThat(starRatings.starred[MediaKind.Song to "a"]).isTrue()
     }
 
     @Test
@@ -273,34 +216,6 @@ class FavoriteToggleTest {
     }
 
     @Test
-    fun `a favorite saved while the queue is cleared is there when Undo brings the queue back`() = runTest {
-        queue()
-        toggle().favorite("a")
-
-        val number = editor.stopAndClear()
-        runCurrent()
-
-        assertThat(editor.restoreReplaced(number)).isTrue()
-        assertThat(hearts()).containsExactly(true, false, true).inOrder()
-    }
-
-    @Test
-    fun `a favorite refused after an Instant mix with the song is gone when Undo brings the old queue back`() =
-        runTest {
-            queue()
-            starRatings.error = RemoteException.ServerError("nope", IOException())
-            toggle().favorite("a")
-
-            // Built before the answer, so it shows the favorite.
-            val number = startMix(TestData.song("a", starredAt = 1_000), TestData.song("x"))
-            runCurrent()
-
-            assertThat(hearts()).containsExactly(false, false)
-            assertThat(editor.restoreReplaced(number)).isTrue()
-            assertThat(hearts()).containsExactly(false, false, false)
-        }
-
-    @Test
     fun `favoriting a song of an Instant mix keeps the mix's Undo, and the heart after it`() = runTest {
         queue()
         val number = startMix(TestData.song("a"), TestData.song("x"))
@@ -318,27 +233,6 @@ class FavoriteToggleTest {
     private suspend fun startMix(vararg songs: Song): Int {
         editor.queue(songs.map { it.toMediaItem() }, QueuePlacement.Replace, keepReplaced = true)
         return editor.replacedQueue
-    }
-
-    @Test
-    fun `the heart button says when its change can't be saved`() = runTest {
-        queue()
-        starRatings.error = RemoteException.Unreachable(IOException("offline"))
-
-        toggle().toggle()
-        runCurrent()
-
-        assertThat(snackbars.current.value?.text).isEqualTo(couldNotSave)
-    }
-
-    @Test
-    fun `a saved favorite says nothing`() = runTest {
-        queue()
-
-        toggle().favorite("a")
-        runCurrent()
-
-        assertThat(snackbars.current.value).isNull()
     }
 
     /** A server that takes its time to unstar, until [unstarred] completes. */

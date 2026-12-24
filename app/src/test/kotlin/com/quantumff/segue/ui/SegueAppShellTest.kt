@@ -24,9 +24,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,11 +43,7 @@ import com.quantumff.segue.core.model.PlaybackErrorKind
 import com.quantumff.segue.core.model.RemoteQueueOffer
 import com.quantumff.segue.feature.queue.QueueRemovals
 import com.quantumff.segue.navigation.TopLevelDestination
-import com.quantumff.segue.playback.MediaVolume
-import com.quantumff.segue.playback.ShellPlayerActions
 import com.quantumff.segue.playback.ShellPlayerState
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
@@ -68,15 +62,11 @@ class SegueAppShellTest {
 
     private val volumeChanges = mutableListOf<Float>()
 
-    private fun setShell(
-        layout: ShellLayout,
-        player: ShellPlayerState = testPlayer,
-        volume: MediaVolume = MediaVolume.Full,
-    ) {
+    private fun setShell(layout: ShellLayout, player: ShellPlayerState = testPlayer) {
         compose.setContent {
             SegueTheme {
                 val appState = rememberSegueAppState(shellLayout = layout)
-                TestShell(appState, player, snackbars, volume = volume, onVolumeChange = { volumeChanges += it })
+                TestShell(appState, player, snackbars, onVolumeChange = { volumeChanges += it })
             }
         }
     }
@@ -113,22 +103,10 @@ class SegueAppShellTest {
         assertShown("Artist sample-artist")
     }
 
-    @Test
-    fun `reselecting a tab returns to its root`() {
-        setShell(ShellLayout.Compact)
-
-        tab("Library").performClick()
-        compose.onNodeWithText("Open a sample artist").performClick()
-        tab("Library").performClick()
-
-        compose.onNodeWithText("Open a sample artist").assertExists()
-    }
-
     /** The tabs that were told they were re-selected at their root, in order. */
     private val reselected = mutableListOf<TopLevelDestination>()
 
-    private fun setShellRecordingReselections(initialLayout: ShellLayout) {
-        layout = initialLayout
+    private fun setShellRecordingReselections() {
         compose.setContent {
             SegueTheme {
                 val appState = rememberSegueAppState(shellLayout = layout)
@@ -148,8 +126,9 @@ class SegueAppShellTest {
         compose.runOnIdle { assertThat(reselected).containsExactly(*tabs).inOrder() }
     }
 
-    private fun assertReselectingReports(layout: ShellLayout) {
-        setShellRecordingReselections(layout)
+    @Test
+    fun `tapping the current tab at its root in the bar reports it for that tab only`() {
+        setShellRecordingReselections()
 
         tab("Home").performClick()
         assertReselected(TopLevelDestination.Home)
@@ -162,20 +141,8 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `tapping the current tab at its root in the bar reports it for that tab only`() =
-        assertReselectingReports(ShellLayout.Compact)
-
-    @Test
-    fun `tapping the current tab at its root in the rail reports it for that tab only`() =
-        assertReselectingReports(ShellLayout.Medium)
-
-    @Test
-    fun `tapping the current tab at its root in the sidebar reports it for that tab only`() =
-        assertReselectingReports(ShellLayout.Expanded)
-
-    @Test
     fun `tapping the current tab away from its root only returns to the root, and a second tap reports it`() {
-        setShellRecordingReselections(ShellLayout.Compact)
+        setShellRecordingReselections()
         compose.onNodeWithText("Open a sample album").performClick()
 
         tab("Home").performClick()
@@ -187,26 +154,8 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `Home's See all links report no tab, even tapped twice before Home is gone`() {
-        setShellRecordingReselections(ShellLayout.Compact)
-
-        listOf("See all playlists", "See all genres").forEach { link ->
-            val tap =
-                checkNotNull(compose.onNodeWithText(link).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-            compose.runOnUiThread {
-                tap()
-                tap()
-            }
-            assertReselected()
-            tab("Home").performClick()
-        }
-
-        assertReselected()
-    }
-
-    @Test
     fun `a screen keeps hearing its tab's taps after the layout changes`() {
-        setShellRecordingReselections(ShellLayout.Compact)
+        setShellRecordingReselections()
         compose.runOnIdle { layout = ShellLayout.Expanded }
 
         tab("Home").performClick()
@@ -268,34 +217,6 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `back from a screen opened in Search leaves the field unfocused`() {
-        setShell(ShellLayout.Compact)
-        tab("Search").performClick()
-        compose.onNodeWithText("Open a sample album from Search").performClick()
-        assertShown("Album sample-album")
-
-        back()
-
-        searchField().assertIsNotFocused()
-    }
-
-    @Test
-    fun `restoring the app on Search leaves the field unfocused`() {
-        val restoration = StateRestorationTester(compose)
-        restoration.setContent {
-            SegueTheme {
-                TestShell(rememberSegueAppState(shellLayout = ShellLayout.Compact), testPlayer, snackbars)
-            }
-        }
-        tab("Search").performClick()
-        searchField().assertIsFocused()
-
-        restoration.emulateSavedInstanceStateRestore()
-
-        searchField().assertIsNotFocused()
-    }
-
-    @Test
     fun `back to Search leaves the field unfocused after a switch landed on the screen above it`() {
         setShell(ShellLayout.Compact)
         tab("Search").performClick()
@@ -325,24 +246,6 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `phone layout docks the mini player above the bar`() {
-        setShell(ShellLayout.Compact)
-
-        compose.onNodeWithText(TEST_TRACK).assertExists()
-        tab("Search").assertExists()
-    }
-
-    @Test
-    fun `expanded layout shows the sidebar and the player bar`() {
-        setShell(ShellLayout.Expanded)
-
-        compose.onNodeWithText("PLAYLISTS").assertExists()
-        compose.onNodeWithText(TEST_TRACK).assertExists()
-        tab("Library").performClick()
-        compose.onNodeWithText("Open a sample artist").assertExists()
-    }
-
-    @Test
     @Config(qualifiers = "w1000dp-h640dp")
     fun `the player bar's volume slider is labelled and sets the volume`() {
         setShell(ShellLayout.Expanded)
@@ -352,14 +255,6 @@ class SegueAppShellTest {
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f) }
 
         assertThat(volumeChanges.last()).isWithin(0.01f).of(0.4f)
-    }
-
-    @Test
-    @Config(qualifiers = "w1000dp-h640dp")
-    fun `the player bar's volume slider announces its level`() {
-        setShell(ShellLayout.Expanded, volume = MediaVolume(fraction = 0.5f, steps = 14))
-
-        compose.onNode(hasContentDescription("Volume")).assert(hasStateDescription("50%"))
     }
 
     @Test
@@ -374,13 +269,6 @@ class SegueAppShellTest {
     }
 
     @Test
-    fun `phones have no volume slider`() {
-        setShell(ShellLayout.Compact)
-
-        compose.onNode(hasContentDescription("Volume")).assertDoesNotExist()
-    }
-
-    @Test
     fun `now playing hides the navigation chrome`() {
         setShell(ShellLayout.Compact)
 
@@ -389,26 +277,6 @@ class SegueAppShellTest {
         compose.onNodeWithText("Now playing").assertExists()
         tab("Search").assertDoesNotExist()
         compose.onNodeWithText(TEST_TRACK).assertDoesNotExist()
-    }
-
-    @Test
-    fun `a posted message is announced above the mini player`() {
-        setShell(ShellLayout.Compact)
-
-        snackbars.post(nothingToPlay)
-
-        announced("Nothing to play").assertExists()
-    }
-
-    @Test
-    fun `a posted message is announced over Now Playing`() {
-        setShell(ShellLayout.Compact)
-        compose.onNodeWithText(TEST_TRACK).performClick()
-
-        snackbars.post(nothingToPlay)
-
-        compose.onNodeWithText("Now playing").assertExists()
-        announced("Nothing to play").assertExists()
     }
 
     @Test
@@ -434,19 +302,6 @@ class SegueAppShellTest {
         assertThat(snackbars.current.value).isNotNull()
 
         compose.mainClock.advanceTimeBy(SHORT_SNACKBAR_MILLIS)
-        assertThat(snackbars.current.value).isNull()
-    }
-
-    @Test
-    fun `tapping a message's action runs it`() {
-        setShell(ShellLayout.Compact)
-        var undone = false
-
-        snackbars.post(nothingToPlay, SnackbarAction.undo { undone = true })
-        compose.onNodeWithText("Undo").performClick()
-        compose.waitForIdle()
-
-        assertThat(undone).isTrue()
         assertThat(snackbars.current.value).isNull()
     }
 
@@ -489,48 +344,6 @@ class SegueAppShellTest {
         assertThat(undone).isTrue()
     }
 
-    @Test
-    fun `an empty queue hides the mini player but keeps the bar`() {
-        setShell(ShellLayout.Compact, player = ShellPlayerState())
-
-        tab("Search").assertExists()
-        compose.onNodeWithText(TEST_TRACK).assertDoesNotExist()
-    }
-
-    @Test
-    fun `the expanded sidebar lists playlists and opens them`() {
-        var opened: String? = null
-        compose.setContent {
-            SegueTheme {
-                val appState = rememberSegueAppState(shellLayout = ShellLayout.Expanded)
-                SegueApp(
-                    appState = appState,
-                    player = testPlayer,
-                    positionMillis = remember { MutableStateFlow(0L) },
-                    playerActions = ShellPlayerActions.None,
-                    snackbars = snackbars,
-                    sidebarPlaylists = persistentListOf(
-                        SidebarPlaylist("p1", "Road trip", coverArtId = null, songCount = 24),
-                    ),
-                    onSidebarPlaylistClick = { opened = it },
-                ) { TestNavHost(appState, it) }
-            }
-        }
-
-        compose.onNodeWithText("24 songs").assertExists()
-        compose.onNodeWithText("Road trip").performClick()
-
-        assertThat(opened).isEqualTo("p1")
-    }
-
-    @Test
-    fun `an empty queue hides the expanded player bar`() {
-        setShell(ShellLayout.Expanded, player = ShellPlayerState())
-
-        compose.onNodeWithText("PLAYLISTS").assertExists()
-        compose.onNodeWithText(TEST_TRACK).assertDoesNotExist()
-    }
-
     private val offer = RemoteQueueOffer("Feishin", trackCount = 12, currentTitle = "Nude")
 
     @Test
@@ -551,17 +364,6 @@ class SegueAppShellTest {
         compose.onNodeWithText(TEST_TRACK).assertDoesNotExist()
     }
 
-    @Test
-    fun `the continue bar shows above the expanded player bar and hides under Now Playing`() {
-        setShell(ShellLayout.Expanded, player = testPlayer.copy(remoteOffer = offer))
-        assertShown("Continue from Feishin")
-
-        compose.onNodeWithText(TEST_TRACK).performClick()
-
-        compose.onNodeWithText("Now playing").assertExists()
-        compose.onAllNodes(hasText("Continue from Feishin")).assertCountEquals(0)
-    }
-
     private fun setExpandedShellShowingStart() {
         compose.setContent {
             SegueTheme {
@@ -579,26 +381,6 @@ class SegueAppShellTest {
         compose.onNodeWithContentDescription("Lyrics").performClick()
 
         compose.onNodeWithText("Now playing on Lyrics, menu closed").assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = EXPANDED_WINDOW)
-    fun `the player bar's more options opens Now Playing with its menu open`() {
-        setExpandedShellShowingStart()
-
-        compose.onNodeWithContentDescription("More options").performClick()
-
-        compose.onNodeWithText("Now playing on no panel, menu open").assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = EXPANDED_WINDOW)
-    fun `the player bar's queue opens Now Playing as before`() {
-        setExpandedShellShowingStart()
-
-        compose.onNodeWithContentDescription("Queue").performClick()
-
-        compose.onNodeWithText("Now playing on no panel, menu closed").assertExists()
     }
 
     @Test

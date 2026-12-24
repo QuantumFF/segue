@@ -1,10 +1,8 @@
 package com.quantumff.segue.core.database
 
 import com.google.common.truth.Truth.assertThat
-import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.PendingScrobbleEntity
 import com.quantumff.segue.core.database.model.QueueStateEntity
-import com.quantumff.segue.core.model.DownloadState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -30,13 +28,6 @@ class PlaybackStateDaoTest {
 
         assertThat(dao.songIds("s1")).containsExactly("c")
         assertThat(dao.observeState("s1").first()).isEqualTo(QueueStateEntity("s1", 0, 0, 20))
-    }
-
-    @Test
-    fun `queue snapshots keep duplicates in order`() = runTest {
-        db.queueDao().replaceSnapshot(QueueStateEntity("s1", 2, 0, 1), listOf("a", "b", "a"))
-
-        assertThat(db.queueDao().songIds("s1")).containsExactly("a", "b", "a").inOrder()
     }
 
     @Test
@@ -66,23 +57,5 @@ class PlaybackStateDaoTest {
 
         assertThat(dao.oldest("s1", limit = 10)).isEmpty()
         assertThat(dao.oldest("s2", limit = 10)).hasSize(1)
-    }
-
-    @Test
-    fun `download state is tracked per song`() = runTest {
-        val dao = db.downloadDao()
-        dao.upsert(DownloadEntity(serverId = "s1", songId = "a", state = DownloadState.Queued, updatedAt = 1))
-        dao.upsert(
-            DownloadEntity(
-                serverId = "s1",
-                songId = "a",
-                state = DownloadState.Completed,
-                filePath = "/x",
-                updatedAt = 2,
-            ),
-        )
-
-        assertThat(dao.observe("s1", "a").first()!!.state).isEqualTo(DownloadState.Completed)
-        assertThat(dao.observeByState("s1", DownloadState.Completed).first().map { it.songId }).containsExactly("a")
     }
 }

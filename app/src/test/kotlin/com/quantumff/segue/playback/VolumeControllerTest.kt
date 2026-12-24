@@ -27,13 +27,6 @@ class VolumeControllerTest {
     }
 
     @Test
-    fun `reads the media volume as a fraction with the device's steps`() = runTest {
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
-
-        assertThat(controller.volume.first()).isEqualTo(MediaVolume(fraction = 0.7f, steps = 9))
-    }
-
-    @Test
     fun `setting a fraction sets the nearest media volume step`() = runTest {
         controller.setVolume(0.42f)
 

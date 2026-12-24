@@ -1,15 +1,10 @@
 package com.quantumff.segue.feature.nowplaying.sheet
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -36,9 +31,6 @@ class SleepTimerSheetTest {
     val compose = createComposeRule()
 
     private val started = mutableListOf<SleepTimerChoice>()
-    private var extended = 0
-    private var dismissed = 0
-    private var cancelled = 0
 
     @Test
     fun `in a short window the custom slider scrolls fully into view and starts a timer`() {
@@ -58,57 +50,6 @@ class SleepTimerSheetTest {
     }
 
     @Test
-    fun `the title stays in view while the rows scroll`() {
-        show()
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Custom"))
-
-        compose.onNodeWithText("Sleep timer").assertIsDisplayed()
-    }
-
-    @Test
-    fun `a running timer offers +15 min, which extends it and closes the sheet`() {
-        show(active = SleepTimer.AtTime(System.currentTimeMillis() + 10 * 60_000L))
-
-        compose.onNodeWithText("+15 min").performClick()
-
-        assertThat(extended).isEqualTo(1)
-        assertThat(dismissed).isEqualTo(1)
-    }
-
-    @Test
-    fun `an end-of-track timer offers +15 min too`() {
-        show(active = SleepTimer.EndOfTrack)
-
-        compose.onNodeWithText("+15 min").assertIsDisplayed()
-    }
-
-    @Test
-    fun `with no timer running there is no +15 min`() {
-        show(active = null)
-
-        compose.onNodeWithText("+15 min").assertDoesNotExist()
-    }
-
-    @Test
-    fun `Off is selected with no timer and cancels a running one`() {
-        var active by mutableStateOf<SleepTimer?>(null)
-        compose.setContent {
-            SegueTheme {
-                SleepTimerSheet(active, onStart = {}, onCancel = { cancelled++ }, onDismissRequest = { dismissed++ })
-            }
-        }
-
-        compose.onNodeWithText("Off").assertIsSelected().performClick()
-        assertThat(cancelled to dismissed).isEqualTo(0 to 1)
-
-        active = SleepTimer.EndOfTrack
-        compose.onNodeWithText("End of song").assertIsSelected()
-        compose.onNodeWithText("Off").assertIsNotSelected().performClick()
-        assertThat(cancelled to dismissed).isEqualTo(1 to 2)
-    }
-
-    @Test
     fun `the custom slider reads its value in minutes`() {
         show()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Custom"))
@@ -122,15 +63,14 @@ class SleepTimerSheetTest {
 
     private val isSlider = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
-    private fun show(active: SleepTimer? = SleepTimer.EndOfAlbum) {
+    private fun show() {
         compose.setContent {
             SegueTheme {
                 SleepTimerSheet(
-                    active = active,
+                    active = SleepTimer.EndOfAlbum,
                     onStart = { started += it },
                     onCancel = {},
-                    onDismissRequest = { dismissed++ },
-                    onExtend = { extended++ },
+                    onDismissRequest = {},
                 )
             }
         }

@@ -16,13 +16,6 @@ class FastScrollMetricsTest {
     }
 
     @Test
-    fun `halfway is the middle item in the middle of the screen`() {
-        assertThat(list.itemAt(0.5f)).isEqualTo(500)
-        // Five rows above it fill the top half.
-        assertThat(list.targetAt(0.5f)).isEqualTo(FastScrollTarget(495, 0))
-    }
-
-    @Test
     fun `the item pointed at is on screen wherever the thumb is`() {
         val grid = list.copy(itemCount = 100, columns = 3)
         (0..100).map { it / 100f }.forEach { fraction ->

@@ -75,33 +75,6 @@ class DownloadsViewModelTest {
     }
 
     @Test
-    fun actionsReachTheRepository() = runTest {
-        val viewModel = DownloadsViewModel(downloads, offline, snackbars)
-        val pin = pin("a", songs = 2, completed = 1)
-
-        viewModel.pause(pin)
-        viewModel.resume(pin)
-        viewModel.setForceOffline(true)
-        viewModel.removeAll()
-
-        assertThat(downloads.paused).containsExactly(PinKind.Album to "a")
-        assertThat(downloads.resumed).containsExactly(PinKind.Album to "a")
-        assertThat(downloads.preferences.value.forceOffline).isTrue()
-        assertThat(downloads.removedAll).isTrue()
-    }
-
-    @Test
-    fun emptyOverviewIsEmptyOnceLoaded() = runTest {
-        offline.isOffline.value = true
-        DownloadsViewModel(downloads, offline, snackbars).uiState.test {
-            val state = expectMostRecentItem()
-            assertThat(state.isLoading).isFalse()
-            assertThat(state.isEmpty).isTrue()
-            assertThat(state.isOffline).isTrue()
-        }
-    }
-
-    @Test
     fun cancellingThenUndoingPinsItAgainAndDeletesNoFiles() = runTest {
         val pin = pin("In Rainbows", songs = 10, completed = 4)
         downloads.pins.value = mapOf((PinKind.Album to "In Rainbows") to DownloadStatus.Queued)

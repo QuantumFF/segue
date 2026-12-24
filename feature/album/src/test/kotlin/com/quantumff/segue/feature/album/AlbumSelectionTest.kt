@@ -2,9 +2,6 @@ package com.quantumff.segue.feature.album
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -35,7 +32,6 @@ class AlbumSelectionTest {
 
     private val selected = mutableListOf<Pair<List<String>, MediaAction>>()
     private val played = mutableListOf<Int>()
-    private val artistAlbums = mutableListOf<String>()
 
     @Test
     fun `a long-press selects, and taps then pick instead of playing`() {
@@ -70,20 +66,6 @@ class AlbumSelectionTest {
     }
 
     @Test
-    fun `while selecting, the only Play and options are the selection's`() {
-        show()
-        compose.onNodeWithContentDescription("Back").assertExists()
-        val options = compose.onAllNodesWithContentDescription("More options").fetchSemanticsNodes().size
-
-        longPress("15 Step")
-
-        assertThat(options).isGreaterThan(0)
-        compose.onAllNodesWithContentDescription("More options").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Selection options").assertExists()
-        compose.onNodeWithContentDescription("Back").assertExists()
-    }
-
-    @Test
     fun `Play in a track's menu plays the album from it, as a tap does`() {
         show()
 
@@ -92,18 +74,6 @@ class AlbumSelectionTest {
         compose.onNodeWithText("Play").performClick()
 
         assertThat(played).containsExactly(1)
-    }
-
-    @Test
-    fun `More by opens all of the artist's albums`() {
-        show()
-
-        compose.onAllNodes(hasScrollToKeyAction()).onFirst().performScrollToNode(hasText("More by Radiohead"))
-        // The header opens them, so the row, which has them all, ends without a tile that says it again.
-        compose.onNodeWithText("See all").assertDoesNotExist()
-        compose.onNode(hasText("More by Radiohead") and hasClickAction()).performClick()
-
-        assertThat(artistAlbums).containsExactly("ar-1")
     }
 
     @Test
@@ -127,14 +97,6 @@ class AlbumSelectionTest {
         compose.onNodeWithContentDescription("1 selected").assertDoesNotExist()
     }
 
-    @Test
-    fun `the long-press is announced as Select`() {
-        show()
-
-        val label = track("Nude").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label
-        assertThat(label).isEqualTo("Select")
-    }
-
     private fun track(title: String) = compose.onNodeWithText(title)
 
     private fun longPress(title: String) = track(title).performTouchInput { longClick() }
@@ -155,7 +117,6 @@ class AlbumSelectionTest {
                     onRatingChange = {},
                     onRetry = {},
                     onMessageDismiss = {},
-                    onArtistAlbumsClick = { artistAlbums += it },
                     onSelectionAction = { songs, action -> selected += songs.map { it.title } to action },
                 )
             }

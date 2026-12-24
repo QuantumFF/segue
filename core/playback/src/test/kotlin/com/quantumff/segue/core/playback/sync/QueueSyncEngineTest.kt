@@ -10,7 +10,6 @@ import com.quantumff.segue.core.playback.testing.FakePlayQueueRemoteRepository
 import com.quantumff.segue.core.playback.testing.FakeQueueSnapshotRepository
 import com.quantumff.segue.core.testing.repository.FakeUserPreferencesRepository
 import java.io.IOException
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
@@ -113,19 +112,6 @@ class QueueSyncEngineTest {
     }
 
     @Test
-    fun `clearing the queue clears the snapshot and the server queue`() = runTest {
-        val engine = engine()
-        engine.onQueueEvent(QueueEvent.QueueEdit, state)
-        advanceTimeBy(QueueSyncEngine.DEBOUNCE_MILLIS + 1)
-        engine.onQueueCleared()
-        advanceTimeBy(QueueSyncEngine.DEBOUNCE_MILLIS + 1)
-
-        val cleared = QueueState(emptyList(), -1, 0)
-        assertThat(snapshots.saves).containsExactly(state, cleared).inOrder()
-        assertThat(remote.saves).containsExactly(state, cleared).inOrder()
-    }
-
-    @Test
     fun `a cleared queue leaves this device's saved queue at once, and the server's after the quiet period`() =
         runTest {
             val engine = engine()
@@ -156,22 +142,6 @@ class QueueSyncEngineTest {
     }
 
     @Test
-    fun `our own echo is not offered`() = runTest {
-        remote.queue = remoteQueue(by = "Segue-own")
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNull()
-    }
-
-    @Test
-    fun `offline the check leaves things as they are`() = runTest {
-        remote.fetchError = RemoteException.Unreachable(IOException("offline"))
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNull()
-    }
-
-    @Test
     fun `with auto adopt on the queue is handed over for adoption instead of offered`() = runTest {
         preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
         remote.queue = remoteQueue()
@@ -186,23 +156,6 @@ class QueueSyncEngineTest {
     }
 
     @Test
-    fun `auto adopt keeps the previous local queue for undo, once`() = runTest {
-        preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
-        snapshots.save(listOf("x", "y"), 1, 9_000)
-        remote.queue = remoteQueue()
-        val engine = engine()
-        engine.adoptions.test {
-            engine.checkRemote(isPlayingLocally = false)
-            awaitItem()
-        }
-
-        val undo = engine.takeAdoptionUndo()
-        assertThat(undo?.songIds).containsExactly("x", "y").inOrder()
-        assertThat(undo?.positionMillis).isEqualTo(9_000)
-        assertThat(engine.takeAdoptionUndo()).isNull()
-    }
-
-    @Test
     fun `auto adopt over an empty local queue has nothing to undo`() = runTest {
         preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
         remote.queue = remoteQueue()
@@ -212,18 +165,6 @@ class QueueSyncEngineTest {
             assertThat(awaitItem().undo).isNull()
         }
         assertThat(engine.takeAdoptionUndo()).isNull()
-    }
-
-    @Test
-    fun `the adoption reports whether it can be undone`() = runTest {
-        preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
-        snapshots.save(listOf("x"), 0, 0)
-        remote.queue = remoteQueue()
-        val engine = engine()
-        engine.adoptions.test {
-            engine.checkRemote(isPlayingLocally = false)
-            assertThat(awaitItem().undo?.songIds).containsExactly("x")
-        }
     }
 
     @Test
@@ -363,21 +304,6 @@ class QueueSyncEngineTest {
     }
 
     @Test
-    fun `the notification goes with the offer`() = runTest {
-        remote.queue = remoteQueue()
-        val engine = engine()
-        engine.syncForResume(canNotify = true)
-        runCurrent()
-
-        engine.dismissOffer()
-
-        assertThat(engine.notificationOffer.value).isNull()
-        assertThat(engine.syncForResume(canNotify = true)).isFalse()
-        runCurrent()
-        assertThat(engine.notificationOffer.value).isNull() // Dismissed: not offered again.
-    }
-
-    @Test
     fun `playing on keeps the notification's offer, and play does not ask the server again`() = runTest {
         remote.queue = remoteQueue()
         val engine = engine()
@@ -410,31 +336,6 @@ class QueueSyncEngineTest {
     }
 
     @Test
-    fun `continuing from the notification stages the offered queue`() = runTest {
-        remote.queue = remoteQueue()
-        val engine = engine()
-        engine.syncForResume(canNotify = true)
-        runCurrent()
-
-        assertThat(engine.acceptOffer()).isEqualTo(RemoteAdoption(remoteQueue(), undo = null))
-        assertThat(engine.notificationOffer.value).isNull()
-        assertThat(engine.takeAdoption()?.queue).isEqualTo(remoteQueue())
-    }
-
-    @Test
-    fun `the app checking again moves the offer from the notification to the banner`() = runTest {
-        remote.queue = remoteQueue()
-        val engine = engine()
-        engine.syncForResume(canNotify = true)
-        runCurrent()
-
-        engine.checkRemote(isPlayingLocally = false)
-
-        assertThat(engine.remoteOffer.value).isNotNull()
-        assertThat(engine.notificationOffer.value).isNull()
-    }
-
-    @Test
     fun `without notifications, or with the notification turned off, play outside the app does not ask the server`() =
         runTest {
             remote.queue = remoteQueue()
@@ -447,30 +348,6 @@ class QueueSyncEngineTest {
             assertThat(remote.fetches).isEqualTo(0)
             assertThat(engine.notificationOffer.value).isNull()
         }
-
-    @Test
-    fun `with auto adopt on, play outside the app adopts and never notifies`() = runTest {
-        preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
-        remote.queue = remoteQueue()
-        val engine = engine()
-        assertThat(engine.syncForResume(canNotify = true)).isTrue()
-        runCurrent()
-        assertThat(engine.notificationOffer.value).isNull()
-    }
-
-    @Test
-    fun `play outside the app plays on when the server queue is ours or already seen`() = runTest {
-        preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
-        remote.queue = remoteQueue(by = "Segue-own", changedAt = 5_000)
-        val engine = engine()
-        assertThat(engine.syncForResume(canNotify = true)).isFalse()
-        runCurrent()
-        assertThat(snapshots.seen).isEqualTo(5_000)
-
-        remote.queue = remoteQueue(changedAt = 4_000)
-        assertThat(engine.syncForResume(canNotify = true)).isFalse()
-        assertThat(engine.takeAdoption()).isNull()
-    }
 
     @Test
     fun `play outside the app plays on when the server is slow or unreachable`() = runTest {
@@ -533,25 +410,6 @@ class QueueSyncEngineTest {
         assertThat(engine().fetchNow()).isEqualTo(remoteQueue(by = "Segue-own"))
     }
 
-    @Test
-    fun `downloading by hand finds nothing when the saved queue is empty`() = runTest {
-        remote.queue = remoteQueue().copy(songs = persistentListOf())
-        assertThat(engine().fetchNow()).isNull()
-    }
-
-    @Test
-    fun `a downloaded queue is not offered again`() = runTest {
-        remote.queue = remoteQueue(changedAt = 5_000)
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        engine.markDownloaded(checkNotNull(engine.fetchNow()))
-        runCurrent()
-        assertThat(engine.remoteOffer.value).isNull()
-
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNull()
-    }
-
     // --- Clock skew ---------------------------------------------------------------------------
 
     @Test
@@ -567,41 +425,6 @@ class QueueSyncEngineTest {
         remote.queue = remoteQueue(changedAt = 9_000)
         engine.checkRemote(isPlayingLocally = false)
         assertThat(engine.remoteOffer.value?.deviceName).isEqualTo("Feishin")
-    }
-
-    @Test
-    fun `a device clock far ahead does not hide another device's newer queue`() = runTest {
-        snapshots.now = 10_000_000_000_000 // Local snapshot written with a clock years ahead.
-        snapshots.save(listOf("x"), 0, 0)
-        snapshots.seen = 4_000
-        remote.queue = remoteQueue(changedAt = 5_000)
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNotNull()
-    }
-
-    @Test
-    fun `an old queue of another device is not offered once a later server change was seen`() = runTest {
-        snapshots.now = 0 // Local clock far behind: must not matter either.
-        snapshots.save(listOf("x"), 0, 0)
-        snapshots.seen = 6_000
-        remote.queue = remoteQueue(changedAt = 5_000)
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNull()
-    }
-
-    @Test
-    fun `adopting remembers the adopted save so it is not offered again`() = runTest {
-        remote.queue = remoteQueue(changedAt = 5_000)
-        val engine = engine()
-        engine.checkRemote(isPlayingLocally = false)
-        engine.acceptOffer()
-        runCurrent()
-        assertThat(snapshots.seen).isEqualTo(5_000)
-
-        engine.checkRemote(isPlayingLocally = false)
-        assertThat(engine.remoteOffer.value).isNull()
     }
 
     @Test

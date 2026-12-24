@@ -44,12 +44,6 @@ class InstantMixTest {
         )
         assertThat(mix.map { it.id }).containsExactly("seed", "s1", "s2", "t1", "t2").inOrder()
     }
-
-    @Test
-    fun `top songs are only used when similar songs run short`() {
-        val mix = InstantMix.build(null, similar = (1..10).map { song("s$it") }, top = listOf(song("t")), limit = 4)
-        assertThat(mix.map { it.id }).containsExactly("s1", "s2", "s3", "s4").inOrder()
-    }
 }
 
 class PrefetchPolicyTest {

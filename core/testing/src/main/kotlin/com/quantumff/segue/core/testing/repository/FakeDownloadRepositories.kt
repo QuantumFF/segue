@@ -42,7 +42,6 @@ class FakeDownloadRepository : DownloadRepository {
 
     /** Pins whose files were deleted: by [unpin] at once, by [unpinUndoably] once committed. */
     val deleted = mutableListOf<Pair<PinKind, String>>()
-    var removedAll = false
     var pausedAll = false
     var cancelledAll = false
 
@@ -84,7 +83,6 @@ class FakeDownloadRepository : DownloadRepository {
     }
 
     override suspend fun removeAll() {
-        removedAll = true
         pins.value = emptyMap()
     }
 

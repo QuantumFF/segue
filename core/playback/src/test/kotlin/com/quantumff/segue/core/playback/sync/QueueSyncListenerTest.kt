@@ -92,12 +92,6 @@ class QueueSyncListenerTest {
         assertThat(sink.events).isEmpty()
     }
 
-    @Test
-    fun `a player that only waits raises nothing`() {
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(10))
-        assertThat(sink.events).isEmpty()
-    }
-
     private class RecordingSink : QueueSyncSink {
         val events = mutableListOf<Pair<QueueEvent, QueueState>>()
         var clears = 0

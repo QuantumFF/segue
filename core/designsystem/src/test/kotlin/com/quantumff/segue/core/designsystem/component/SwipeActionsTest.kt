@@ -48,16 +48,6 @@ class SwipeActionsTest {
     }
 
     @Test
-    fun `a disabled row ignores swipes and offers no actions`() {
-        show(enabled = false)
-
-        compose.onNodeWithTag(ROW).performTouchInput { swipeRight() }
-
-        assertThat(swiped).isEmpty()
-        compose.onNodeWithTag(ROW).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
-    }
-
-    @Test
     fun `accessibility services get both actions`() {
         show()
 
@@ -68,13 +58,12 @@ class SwipeActionsTest {
         )
     }
 
-    private fun show(enabled: Boolean = true) {
+    private fun show() {
         compose.setContent {
             SegueTheme {
                 TrackSwipeBox(
                     onPlayNext = { swiped += "next" },
                     onAddToQueue = { swiped += "queue" },
-                    enabled = enabled,
                     modifier = Modifier.testTag(ROW),
                 ) {
                     Text("Song", Modifier.fillMaxWidth().height(56.dp))

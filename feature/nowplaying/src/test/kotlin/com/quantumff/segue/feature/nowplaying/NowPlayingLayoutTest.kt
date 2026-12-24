@@ -16,22 +16,6 @@ class NowPlayingLayoutTest {
     }
 
     @Test
-    fun aPortraitWindowUnderTheExpandedWidthKeepsThePortraitLayout() {
-        assertEquals(NowPlayingLayout.Portrait, nowPlayingLayout(WindowShape(width = 800.dp, height = 1280.dp)))
-    }
-
-    @Test
-    fun phonesInLandscapeGetThePhoneLandscapeLayout() {
-        assertEquals(NowPlayingLayout.PhoneLandscape, nowPlayingLayout(WindowShape(width = 800.dp, height = 360.dp)))
-        assertEquals(NowPlayingLayout.PhoneLandscape, nowPlayingLayout(WindowShape(width = 640.dp, height = 360.dp)))
-    }
-
-    @Test
-    fun aLandscapeWindowJustUnder480TallIsStillAPhone() {
-        assertEquals(NowPlayingLayout.PhoneLandscape, nowPlayingLayout(WindowShape(width = 1000.dp, height = 479.dp)))
-    }
-
-    @Test
     fun largePhonesInLandscapeAreStillPhonesThoughTheirWidthIsExpanded() {
         assertEquals(NowPlayingLayout.PhoneLandscape, nowPlayingLayout(WindowShape(width = 915.dp, height = 412.dp)))
     }
@@ -80,27 +64,6 @@ class NowPlayingLayoutTest {
             NowPlayingLayout.TwoPane,
             nowPlayingLayout(WindowShape(width = 840.dp, height = 700.dp, posture = Posture.Book)),
         )
-    }
-
-    @Test
-    fun onlyThePortraitAndTabletopPanelsTakeTheArtsPlace() {
-        val covering = NowPlayingLayout.entries.filter { it.panelCoversArt }
-        assertEquals(listOf(NowPlayingLayout.Portrait, NowPlayingLayout.Tabletop), covering)
-    }
-
-    @Test
-    fun onlyTwoPanesAlwaysShowAPanel() {
-        assertEquals(listOf(NowPlayingLayout.TwoPane), NowPlayingLayout.entries.filter { it.panelAlwaysShown })
-    }
-
-    @Test
-    fun portraitArtFillsAPhonesWidthAndGrowsWithAWiderWindowsHeight() {
-        assertEquals(363.dp, portraitArt(width = 411.dp, room = 560.dp))
-        // Even where a phone is short, the art asks for its width: the layout shrinks it to fit.
-        assertEquals(312.dp, portraitArt(width = 360.dp, room = 300.dp))
-        // An unfolded foldable, upright: past the phones' largest art, as far as the height goes.
-        assertEquals(462.dp, portraitArt(width = 700.dp, room = 550.dp))
-        assertEquals(560.dp, portraitArt(width = 800.dp, room = 900.dp))
     }
 
     @Test

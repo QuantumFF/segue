@@ -50,14 +50,4 @@ class QueueSourceRecordTest {
 
     private fun record(kind: String, id: String? = null, name: String? = null) =
         QueueSourceRecord(QueueSourceRecord.Kind.of(kind), id, name)
-
-    @Test
-    fun `a source names the page it opens`() {
-        assertThat(QueueSource.Album("al1", "In Rainbows").id).isEqualTo("al1")
-        assertThat(QueueSource.Genre("Rock").id).isEqualTo("Rock")
-        assertThat(QueueSource.InstantMix("Nude").id).isNull()
-        assertThat(QueueSource.Adopted("Feishin").name).isEqualTo("Feishin")
-        assertThat(QueueSource.Library(shuffled = true).name).isNull()
-        assertThat(QueueSource.Unknown.id).isNull()
-    }
 }

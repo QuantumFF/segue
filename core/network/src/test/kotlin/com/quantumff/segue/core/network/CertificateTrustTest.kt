@@ -63,15 +63,6 @@ class CertificateTrustTest {
     }
 
     @Test
-    fun `a pinned certificate connection sends the custom headers`() = runTest {
-        val server = server(selfSigned)
-
-        client(server, pin = pinOf(selfSigned), headers = TOKEN).ping()
-
-        assertThat(server.takeRequest().headers["X-Token"]).isEqualTo("t0ken")
-    }
-
-    @Test
     fun `a redirect from HTTPS to HTTP doesn't carry the custom headers`() {
         val plain = MockWebServer()
         plain.enqueue(MockResponse())

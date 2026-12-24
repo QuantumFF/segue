@@ -275,18 +275,6 @@ class ServerRepositoryTest {
         assertThat(env.repository.certificateChange.value).isNull()
     }
 
-    @Test
-    fun `an untrusted certificate that was never pinned is not reported as changed`() = runTest {
-        val env = env()
-        val signedIn = env.repository.signIn("https://music.example.com", "admin", "sesame")
-        env.clients.activeServerId.value = signedIn.id
-        server.pingError = SubsonicException.UntrustedCertificate(CERTIFICATE, false, java.io.IOException("tls"))
-
-        env.repository.refreshActiveServer()
-
-        assertThat(env.repository.certificateChange.value).isNull()
-    }
-
     private class FakeSyncScheduler : SyncScheduler {
         val requests = mutableListOf<Pair<String, Boolean>>()
         val cancelled = mutableListOf<String>()

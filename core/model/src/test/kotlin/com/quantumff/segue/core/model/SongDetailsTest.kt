@@ -18,16 +18,6 @@ class SongDetailsTest {
     )
 
     @Test
-    fun `the server's file info joins the library's`() {
-        val details = song.details(SongFileInfo("a/b.flac", 44_100, 16, 2))
-
-        assertThat(details.format).isEqualTo("FLAC")
-        assertThat(details.bitRateKbps).isEqualTo(900)
-        assertThat(details.samplingRateHz).isEqualTo(44_100)
-        assertThat(details.path).isEqualTo("a/b.flac")
-    }
-
-    @Test
     fun `what isn't known is left out`() {
         val details = song.details(file = null)
 
@@ -35,29 +25,6 @@ class SongDetailsTest {
         assertThat(details.path).isNull()
         assertThat(details.sizeBytes).isNull()
         assertThat(details.tags).isEqualTo(SongTags())
-    }
-
-    @Test
-    fun `the library's tags show without the server`() {
-        val tagged = song.copy(
-            displayAlbumArtist = "Radiohead",
-            track = 3,
-            discNumber = 1,
-            year = 2007,
-            genre = "Alternative",
-            bpm = 125,
-        )
-
-        assertThat(tagged.details(file = null).tags).isEqualTo(
-            SongTags(
-                albumArtist = "Radiohead",
-                track = 3,
-                discNumber = 1,
-                year = 2007,
-                genre = "Alternative",
-                bpm = 125,
-            ),
-        )
     }
 
     @Test

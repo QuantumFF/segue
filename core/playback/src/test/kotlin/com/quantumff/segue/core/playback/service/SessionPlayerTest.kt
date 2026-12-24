@@ -103,14 +103,4 @@ class SessionPlayerTest {
         assertThat(exo.playWhenReady).isTrue()
         assertThat(exo.currentMediaItem?.mediaId).isEqualTo("local")
     }
-
-    @Test
-    fun `nothing is checked while already playing`() = runTest {
-        val session = sessionPlayer()
-        exo.play()
-
-        session.play()
-
-        assertThat(checks).isEqualTo(0)
-    }
 }

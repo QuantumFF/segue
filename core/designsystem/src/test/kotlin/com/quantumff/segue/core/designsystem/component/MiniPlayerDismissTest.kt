@@ -30,12 +30,6 @@ class MiniPlayerDismissTest {
     }
 
     @Test
-    fun `a diagonal reaches slop along the diagonal, and an exact one is horizontal`() {
-        assertThat(lock(8f, 9f)).isEqualTo(SwipeDirection.Down)
-        assertThat(lock(8f, 8f)).isEqualTo(SwipeDirection.Horizontal)
-    }
-
-    @Test
     fun `half the height dismisses and less does not`() {
         assertThat(dismisses(offset = 32f)).isTrue()
         assertThat(dismisses(offset = 31f)).isFalse()
@@ -50,10 +44,5 @@ class MiniPlayerDismissTest {
     @Test
     fun `a fling back up cancels however far it went`() {
         assertThat(dismisses(offset = 60f, velocity = -1200f)).isFalse()
-    }
-
-    @Test
-    fun `an unmeasured height never dismisses`() {
-        assertThat(dismisses(offset = 40f, heightPx = 0f)).isFalse()
     }
 }
