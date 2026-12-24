@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.os.Bundle
 import android.os.Looper
 import androidx.lifecycle.Lifecycle
@@ -18,6 +20,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.model.RemotePlayQueue
+import com.quantumff.segue.core.playback.cache.NetworkMonitor
 import com.quantumff.segue.core.playback.media.toMediaItem
 import com.quantumff.segue.core.playback.service.PlaybackServiceBridge
 import com.quantumff.segue.core.playback.service.QueueEditor
@@ -25,6 +30,7 @@ import com.quantumff.segue.core.playback.service.SeguePlayer
 import com.quantumff.segue.core.playback.service.SegueSessionCommands
 import com.quantumff.segue.core.playback.service.StopAndClear
 import com.quantumff.segue.core.playback.sleep.SleepTimerController
+import com.quantumff.segue.core.playback.sync.QueueEvent
 import com.quantumff.segue.core.playback.sync.QueueState
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.playback.sync.QueueSyncListener
@@ -35,22 +41,27 @@ import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeArtistRepository
 import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakeUserPreferencesRepository
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetwork
 
-/** The app leaving the foreground, with the real [PlaybackController] connected to a playback service. */
+/** The app leaving the foreground and the network changing, with the real [PlaybackController] connected to a playback service. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PlaybackInitializerTest {
@@ -75,17 +86,7 @@ class PlaybackInitializerTest {
             ComponentName(context, SeguePlaybackService::class.java),
             service.get().onBind(Intent(MediaSessionService.SERVICE_INTERFACE)),
         )
-        PlaybackInitializer(
-            queueSync,
-            PlaybackServiceBridge(),
-            controller,
-            RemoteQueueNotifier(context, queueSync, scope),
-            FakeOfflineModeRepository(),
-            streamCache = { error("No stream cache") },
-            scope,
-            Dispatchers.Main,
-            Dispatchers.Main,
-        ).start()
+        startInitializer()
         val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
         process.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val clearing = scope.async { controller.stopAndClearQueue() }
@@ -101,6 +102,71 @@ class PlaybackInitializerTest {
 
         assertThat(remote.saves).containsExactly(QueueState(emptyList(), currentIndex = -1, positionMillis = 0))
         assertThat(canUndo.last()).isFalse()
+    }
+
+    @Test
+    fun `a VPN connecting while the app is showing repeats a check the server missed`() {
+        service.get().start(queueSync, scope)
+        val connectivity = shadowOf(context.getSystemService(ConnectivityManager::class.java))
+        val before = connectivity.networkCallbacks.toSet()
+        startInitializer()
+        val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        remote.fetchError = RemoteException.Unreachable(IOException("no VPN"))
+        process.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        settle()
+        remote.fetchError = null
+        remote.queue = feishinQueue
+
+        (connectivity.networkCallbacks - before).forEach {
+            it.onLinkPropertiesChanged(ShadowNetwork.newInstance(1), LinkProperties())
+        }
+        settle()
+
+        assertThat(queueSync.remoteOffer.value?.deviceName).isEqualTo("Feishin")
+        process.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+    }
+
+    @Test
+    fun `loading the server's queue that is cancelled before the player answers does not stop later uploads`() {
+        service.get().start(queueSync, scope)
+        shadowOf(context as Application).setComponentNameAndServiceForBindService(
+            ComponentName(context, SeguePlaybackService::class.java),
+            service.get().onBind(Intent(MediaSessionService.SERVICE_INTERFACE)),
+        )
+        val loading = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.adoptDownloadedQueue(feishinQueue)
+        }
+        loading.cancel()
+        settle()
+        val state = QueueState(listOf("a"), currentIndex = 0, positionMillis = 0)
+
+        queueSync.onQueueEvent(QueueEvent.QueueEdit, state)
+        settle()
+
+        assertThat(remote.saves).containsExactly(state)
+    }
+
+    private val feishinQueue = RemotePlayQueue(
+        songs = persistentListOf(TestData.song("r1")),
+        currentIndex = 0,
+        positionMillis = 0,
+        changedAt = 5_000,
+        changedBy = "Feishin",
+    )
+
+    private fun startInitializer() {
+        PlaybackInitializer(
+            queueSync,
+            PlaybackServiceBridge(),
+            controller,
+            RemoteQueueNotifier(context, queueSync, scope),
+            FakeOfflineModeRepository(),
+            NetworkMonitor(context),
+            streamCache = { error("No stream cache") },
+            scope,
+            Dispatchers.Main,
+            Dispatchers.Main,
+        ).start()
     }
 
     /** Longer than queue sync's quiet period. */

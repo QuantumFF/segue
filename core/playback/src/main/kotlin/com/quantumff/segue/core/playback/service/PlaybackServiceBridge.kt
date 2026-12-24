@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.playback.service
 
+import androidx.media3.common.Player
 import com.quantumff.segue.core.playback.sync.QueueState
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,5 +27,6 @@ class PlaybackServiceBridge @Inject constructor() {
 
     fun queueState(): QueueState? = player?.takeIf { it.mediaItemCount > 0 }?.queueState()
 
-    fun isPlaying(): Boolean = player?.isPlaying == true
+    /** Also while a song the user started is still loading, or failed to load. */
+    fun isPlaying(): Boolean = player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
 }

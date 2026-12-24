@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -52,9 +54,15 @@ data class RemoteAdoption(val queue: RemotePlayQueue, val undo: QueueSnapshot?)
  *   otherwise it offers it in a notification ([notificationOffer]).
  *   Only server timestamps are compared (see [RemoteQueuePolicy]), so a skewed device clock does
  *   not matter.
+ * - **Missed check**: when the server could not be reached for a check, another client's queue may be
+ *   there unseen. The check is made up for before the next upload, or by [retryMissedCheck] when the
+ *   network changes, and a newer queue it finds is offered and not uploaded over until the user
+ *   answers.
  * - **Adoption**: an accepted offer ([acceptOffer]) or an automatic adoption is staged for the
  *   player, which takes it with [takeAdoption] ([SavedQueueLoader]). Whatever the player loads
- *   from a saved queue it reports through [markRestored] or [markAdopted].
+ *   from a saved queue it reports through [markRestored] or [markAdopted]. Until then the remote queue
+ *   is not accounted for and nothing is uploaded; if the player could not take it ([adoptionFailed]),
+ *   that counts as a missed check, so the queue is offered again.
  * - **By hand**, from the queue screen: [uploadNow] and [fetchNow] skip the debounce, the checks
  *   and the queue sync setting, because the user asked for exactly that. A fetched queue is
  *   staged for the player like an accepted offer ([stageDownload]).
@@ -69,13 +77,23 @@ class QueueSyncEngine @Inject constructor(
     private val uploader = DebouncedQueueWriter(scope, DEBOUNCE_MILLIS, ::upload)
     private val snapshotWriter = DebouncedQueueWriter(scope, DEBOUNCE_MILLIS, ::saveSnapshot)
 
-    private val offeredQueue = MutableStateFlow<RemotePlayQueue?>(null)
+    /**
+     * The queue in [offer]. [declinedByPlay]: starting local playback answers it, as it was found with
+     * nothing playing. [holdsUploads]: it was found by making up for a missed check, so nothing is
+     * uploaded over it until it is answered.
+     */
+    private class Offered(val queue: RemotePlayQueue, val declinedByPlay: Boolean, val holdsUploads: Boolean)
+
+    private val offered = AtomicReference<Offered?>(null)
     private val offer = MutableStateFlow<RemoteQueueOffer?>(null)
     private val offerToNotify = MutableStateFlow<RemoteQueueOffer?>(null)
     private val adoptionRequests = Channel<RemoteAdoption>(Channel.BUFFERED)
 
     /** The remote queue to put in the player next: the accepted offer or the latest automatic adoption. */
     private val pendingAdoption = AtomicReference<RemoteAdoption?>(null)
+
+    /** The latest staged adoption until the player has its queue, or failed to take it. */
+    private val adopting = AtomicReference<RemoteAdoption?>(null)
 
     /** The local queue an automatic adoption replaced, until undone or played over. */
     private val adoptionUndo = AtomicReference<QueueSnapshot?>(null)
@@ -84,12 +102,20 @@ class QueueSyncEngine @Inject constructor(
     @Volatile
     private var seenInMemory: Long? = null
 
+    /** One check at a time; an upload waits for the check in flight. */
+    private val checks = Mutex()
+
+    /** The last check got no answer from the server, or the queue it found could not be adopted. */
+    @Volatile
+    private var checkMissed = false
+
     /** A newer queue from another device, for the "Continue from <device>" banner. */
     val remoteOffer: StateFlow<RemoteQueueOffer?> = offer.asStateFlow()
 
     /**
-     * [remoteOffer] while it was found by play pressed outside the app ([syncForResume]), for the
-     * "Continue from <device>" notification. Null once the offer is gone, or the app checked again.
+     * [remoteOffer] while it was found by play pressed outside the app ([syncForResume]) or by an
+     * upload making up for a missed check, for the "Continue from <device>" notification. Null once
+     * the offer is gone, or the app checked again.
      */
     val notificationOffer: StateFlow<RemoteQueueOffer?> = offerToNotify.asStateFlow()
 
@@ -169,11 +195,11 @@ class QueueSyncEngine @Inject constructor(
     /**
      * Local playback started: the banner goes (DESIGN.md §4.8), and the offered queue counts as
      * declined. This device's next upload replaces it on the server anyway. The notification's
-     * offer stays: it was found with the local queue already playing, so playing on declines
-     * nothing.
+     * offer stays, and so does one found late while playing: the local queue was already playing
+     * then, so playing on declines nothing.
      */
     override fun onLocalPlaybackStarted() {
-        if (offerToNotify.value == null) offeredQueue.value?.let(::clearOffer)
+        offered.get()?.takeIf { it.declinedByPlay }?.let { clearOffer(it.queue) }
         // Playing on means keeping the adopted queue: Undo no longer applies.
         adoptionUndo.set(null)
     }
@@ -187,14 +213,35 @@ class QueueSyncEngine @Inject constructor(
         uploader.flush(state)
     }
 
-    /** Fetches the server's queue and decides whether to offer or adopt it. Offline does nothing. */
-    suspend fun checkRemote(isPlayingLocally: Boolean) {
+    /**
+     * Fetches the server's queue and decides whether to offer or adopt it. Without an answer from the
+     * server it only remembers that the check was missed.
+     */
+    suspend fun checkRemote(isPlayingLocally: Boolean) = checks.withLock { check(isPlayingLocally) }
+
+    /**
+     * The network changed while the app is showing, such as a VPN that leads to the server coming up:
+     * [checkRemote] if the last check was missed. [isPlayingLocally] is asked in the caller's context,
+     * once a check in flight is done: that one can take until it times out.
+     */
+    suspend fun retryMissedCheck(isPlayingLocally: () -> Boolean) = checks.withLock {
+        if (checkMissed) check(isPlayingLocally())
+    }
+
+    private suspend fun check(isPlayingLocally: Boolean) {
         val prefs = preferences.preferences.first()
         if (!prefs.queueSyncEnabled) return
-        val (queue, decision) = fetchDecision(prefs.adoptRemoteQueueAutomatically, isPlayingLocally) ?: return
+        val (queue, decision, late) =
+            fetchDecision(prefs.adoptRemoteQueueAutomatically, isPlayingLocally) ?: return
         when (decision) {
             // The app shows it as the banner, so the notification goes.
-            RemoteQueueDecision.Offer -> showOffer(checkNotNull(queue), inNotification = false)
+            RemoteQueueDecision.Offer -> showOffer(
+                checkNotNull(queue),
+                inNotification = false,
+                // Found again after a pause, it is still the offer that playing on did not decline.
+                declinedByPlay = !(late && (isPlayingLocally || offered.get()?.declinedByPlay == false)),
+                holdsUploads = late,
+            )
 
             RemoteQueueDecision.Adopt -> {
                 // The snapshot is the local queue: it is flushed when the app leaves the foreground.
@@ -203,12 +250,12 @@ class QueueSyncEngine @Inject constructor(
             }
 
             is RemoteQueueDecision.Ignore -> {
-                val unanswered = offeredQueue.value?.takeIf { offerToNotify.value != null }
+                val unanswered = offered.get()?.queue?.takeIf { offerToNotify.value != null }
                 if (unanswered != null && decision.reason == RemoteQueueDecision.IgnoreReason.OwnSave) {
                     // Playing on since the notification saved this device's queue over it, but the
                     // user has not answered yet: the banner asks instead.
                     markSeen(RemoteQueuePolicy.seenKey(checkNotNull(queue)))
-                    showOffer(unanswered, inNotification = false)
+                    showOffer(unanswered, inNotification = false, declinedByPlay = true, holdsUploads = false)
                 } else {
                     ignore(queue, decision)
                 }
@@ -236,7 +283,7 @@ class QueueSyncEngine @Inject constructor(
             return false
         }
         val (queue, decision) = withTimeoutOrNull(RESUME_CHECK_TIMEOUT_MILLIS) {
-            fetchDecision(autoAdopt = true, isPlayingLocally = false)
+            checks.withLock { fetchDecision(autoAdopt = true, isPlayingLocally = false) }
         } ?: return false
         when (decision) {
             RemoteQueueDecision.Adopt -> {
@@ -252,20 +299,54 @@ class QueueSyncEngine @Inject constructor(
     }
 
     /** The local queue is playing by now, so a newer queue can only be offered. */
-    private suspend fun offerInNotification() {
-        val (queue, decision) = fetchDecision(autoAdopt = false, isPlayingLocally = true) ?: return
+    private suspend fun offerInNotification() = checks.withLock {
+        val (queue, decision, late) = fetchDecision(autoAdopt = false, isPlayingLocally = true) ?: return@withLock
         when (decision) {
-            RemoteQueueDecision.Offer -> showOffer(checkNotNull(queue), inNotification = true)
+            RemoteQueueDecision.Offer ->
+                showOffer(checkNotNull(queue), inNotification = true, declinedByPlay = false, holdsUploads = late)
+
             is RemoteQueueDecision.Ignore -> ignore(queue, decision)
+
             RemoteQueueDecision.Adopt -> Unit // Not without auto adopt.
         }
     }
 
-    /** The server's queue and what to do with it. */
-    private data class RemoteCheck(val queue: RemotePlayQueue?, val decision: RemoteQueueDecision)
+    /**
+     * Whether an upload may replace the server's queue. After a missed check this asks the server
+     * first, and offers another client's newer queue instead. That never adopts: the local queue
+     * has been in use since. False while such an offer is unanswered, while a queue is being
+     * adopted, and while the server still cannot be reached.
+     */
+    private suspend fun mayUpload(offerInNotification: Boolean): Boolean = checks.withLock {
+        if (checkMissed) {
+            val (queue, decision) = fetchDecision(autoAdopt = false, isPlayingLocally = true) ?: return@withLock false
+            when (decision) {
+                RemoteQueueDecision.Offer -> showOffer(
+                    checkNotNull(queue),
+                    inNotification = offerInNotification,
+                    declinedByPlay = false,
+                    holdsUploads = true,
+                )
 
-    /** Null when the server cannot be reached. */
+                is RemoteQueueDecision.Ignore -> markAccountedFor(queue, decision)
+
+                RemoteQueueDecision.Adopt -> Unit // Not without auto adopt.
+            }
+        }
+        offered.get()?.holdsUploads != true && adopting.get() == null
+    }
+
+    /** The server's queue and what to do with it. [late]: found after a missed check, or still held since one. */
+    private data class RemoteCheck(val queue: RemotePlayQueue?, val decision: RemoteQueueDecision, val late: Boolean)
+
+    /**
+     * Null when the server cannot be reached; the check then counts as missed, as when cancelled. Null
+     * too while a queue is being adopted, which answers the check. Call in [checks].
+     */
     private suspend fun fetchDecision(autoAdopt: Boolean, isPlayingLocally: Boolean): RemoteCheck? {
+        if (adopting.get() != null) return null
+        val late = checkMissed || offered.get()?.holdsUploads == true
+        checkMissed = true
         val (queue, ownName, seen) = try {
             Triple(remote.fetch(), remote.deviceClientName(), maxOrNull(snapshots.seenRemoteChange(), seenInMemory))
         } catch (_: RemoteException) {
@@ -279,25 +360,42 @@ class QueueSyncEngine @Inject constructor(
             isPlayingLocally = isPlayingLocally,
             seen = seen,
         )
-        return RemoteCheck(queue, decision)
+        checkMissed = false
+        return RemoteCheck(queue, decision, late)
     }
 
     /** Stages [adopted] for the player ([takeAdoption]), with [undo] for the snackbar's Undo. */
     private fun stageAutomaticAdoption(adopted: RemotePlayQueue, undo: QueueSnapshot?): RemoteAdoption {
-        clearOffer(handled = adopted)
         adoptionUndo.set(undo)
-        return RemoteAdoption(adopted, undo).also(pendingAdoption::set)
+        return stage(RemoteAdoption(adopted, undo))
+    }
+
+    /** Hands [adoption] to the player, instead of an offer. Staged first, so that no upload slips in between. */
+    private fun stage(adoption: RemoteAdoption): RemoteAdoption {
+        adopting.set(adoption)
+        pendingAdoption.set(adoption)
+        withdrawOffer()
+        return adoption
     }
 
     private suspend fun ignore(queue: RemotePlayQueue?, decision: RemoteQueueDecision.Ignore) {
-        // Our own save, or the queue we already have: the server state is accounted for.
-        val accountedFor = decision.reason == RemoteQueueDecision.IgnoreReason.OwnSave ||
-            decision.reason == RemoteQueueDecision.IgnoreReason.SameQueue
-        if (accountedFor) markSeen(RemoteQueuePolicy.seenKey(checkNotNull(queue)))
+        markAccountedFor(queue, decision)
         withdrawOffer()
     }
 
-    private fun showOffer(queue: RemotePlayQueue, inNotification: Boolean) {
+    /** Our own save, or the queue we already have: the server state is accounted for. */
+    private suspend fun markAccountedFor(queue: RemotePlayQueue?, decision: RemoteQueueDecision.Ignore) {
+        val accountedFor = decision.reason == RemoteQueueDecision.IgnoreReason.OwnSave ||
+            decision.reason == RemoteQueueDecision.IgnoreReason.SameQueue
+        if (accountedFor) markSeen(RemoteQueuePolicy.seenKey(checkNotNull(queue)))
+    }
+
+    private fun showOffer(
+        queue: RemotePlayQueue,
+        inNotification: Boolean,
+        declinedByPlay: Boolean,
+        holdsUploads: Boolean,
+    ) {
         val current = queue.songs.getOrNull(queue.currentIndex)
         val shown = RemoteQueueOffer(
             deviceName = queue.deviceName,
@@ -307,13 +405,13 @@ class QueueSyncEngine @Inject constructor(
             changedAt = queue.changedAt,
             currentArtist = current?.artist,
         )
-        offeredQueue.value = queue
+        offered.set(Offered(queue, declinedByPlay, holdsUploads))
         offer.value = shown
         offerToNotify.value = shown.takeIf { inNotification }
     }
 
     private fun withdrawOffer() {
-        offeredQueue.value = null
+        offered.set(null)
         offer.value = null
         offerToNotify.value = null
     }
@@ -323,9 +421,8 @@ class QueueSyncEngine @Inject constructor(
      * player ([takeAdoption]), and returns it. Null if there is none.
      */
     fun acceptOffer(): RemoteAdoption? {
-        val queue = offeredQueue.value ?: return null
-        clearOffer(queue)
-        return RemoteAdoption(queue, undo = null).also(pendingAdoption::set)
+        val queue = offered.get()?.queue ?: return null
+        return stage(RemoteAdoption(queue, undo = null))
     }
 
     /** The remote queue staged for the player to adopt, once; null if none. */
@@ -333,12 +430,21 @@ class QueueSyncEngine @Inject constructor(
 
     /**
      * [adoption] never reached the player (asking the service failed): it is no longer staged, and
-     * an automatic one has nothing to undo since nothing was replaced. Once the player took it
-     * ([takeAdoption]) this does nothing; the player settles undo itself.
+     * [adoptionFailed]. Once the player took it ([takeAdoption]) this does nothing; the player
+     * reports how it went itself.
      */
     internal fun abandonAdoption(adoption: RemoteAdoption) {
-        if (!pendingAdoption.compareAndSet(adoption, null)) return
+        if (pendingAdoption.compareAndSet(adoption, null)) adoptionFailed(adoption)
+    }
+
+    /**
+     * The player did not get [adoption]'s queue. Nothing was replaced, so an automatic one has nothing
+     * to undo, and the queue is still only on the server: the next check offers it again.
+     */
+    internal fun adoptionFailed(adoption: RemoteAdoption) {
         if (adoption.undo != null) adoptionUndo.compareAndSet(adoption.undo, null)
+        checkMissed = true
+        adopting.compareAndSet(adoption, null)
     }
 
     /** The local queue the last automatic adoption replaced, to restore it; null if none. Only once. */
@@ -346,7 +452,7 @@ class QueueSyncEngine @Inject constructor(
 
     /** Keeps the local queue. The dismissed save is remembered, so it stays dismissed after a restart too. */
     fun dismissOffer() {
-        offeredQueue.value?.let(::clearOffer)
+        offered.get()?.let { clearOffer(it.queue) }
     }
 
     /**
@@ -356,22 +462,17 @@ class QueueSyncEngine @Inject constructor(
      */
     suspend fun uploadNow(state: QueueState) {
         uploader.writeNow(state) { remote.save(it.songIds, it.currentIndex, it.positionMillis) }
-        offeredQueue.value?.let(::clearOffer)
+        offered.get()?.let { clearOffer(it.queue) }
     }
 
     /**
      * "Load queue from server": the queue saved on the server, whoever saved it and whatever the queue
-     * sync setting; null when nothing is saved. Once adopted, report it to [markDownloaded].
-     * Throws RemoteException.
+     * sync setting; null when nothing is saved. Throws RemoteException.
      */
     suspend fun fetchNow(): RemotePlayQueue? = remote.fetch()?.takeIf { it.songs.isNotEmpty() }
 
     /** Stages [queue] from [fetchNow] for the player ([takeAdoption]), with nothing to undo. */
-    internal fun stageDownload(queue: RemotePlayQueue): RemoteAdoption =
-        RemoteAdoption(queue, undo = null).also(pendingAdoption::set)
-
-    /** [queue] from [fetchNow] was adopted: it is accounted for, so it is not offered again. */
-    fun markDownloaded(queue: RemotePlayQueue) = clearOffer(handled = queue)
+    internal fun stageDownload(queue: RemotePlayQueue): RemoteAdoption = stage(RemoteAdoption(queue, undo = null))
 
     /** The player was restored from the local snapshot: that state is already saved everywhere. */
     internal fun markRestored(state: QueueState) {
@@ -379,9 +480,14 @@ class QueueSyncEngine @Inject constructor(
         uploader.markWritten(state)
     }
 
-    /** The player adopted a remote queue: do not upload it straight back. The snapshot still saves it. */
-    internal fun markAdopted(state: QueueState) {
+    /**
+     * The player holds [adoption]'s queue as [state]: do not upload it straight back, and do not offer
+     * it again. The snapshot still saves it.
+     */
+    internal fun markAdopted(adoption: RemoteAdoption, state: QueueState) {
         uploader.markWritten(state)
+        clearOffer(handled = adoption.queue)
+        adopting.compareAndSet(adoption, null)
     }
 
     private fun clearOffer(handled: RemotePlayQueue) {
@@ -401,7 +507,8 @@ class QueueSyncEngine @Inject constructor(
     }
 
     private suspend fun upload(state: QueueState): Boolean {
-        if (!preferences.preferences.first().queueSyncEnabled) return false
+        val prefs = preferences.preferences.first()
+        if (!prefs.queueSyncEnabled || !mayUpload(prefs.offerRemoteQueueInNotification)) return false
         return try {
             remote.save(state.songIds, state.currentIndex, state.positionMillis)
             true

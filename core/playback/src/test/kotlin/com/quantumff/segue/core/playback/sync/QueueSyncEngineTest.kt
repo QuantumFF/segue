@@ -285,9 +285,12 @@ class QueueSyncEngineTest {
         }
         runCurrent()
 
-        assertThat(engine.takeAdoption()).isEqualTo(RemoteAdoption(remoteQueue(changedAt = 5_000), undo = null))
+        val adoption = RemoteAdoption(remoteQueue(changedAt = 5_000), undo = null)
+        assertThat(engine.takeAdoption()).isEqualTo(adoption)
         assertThat(engine.takeAdoptionUndo()).isNull()
         assertThat(engine.remoteOffer.value).isNull()
+        engine.markAdopted(adoption, state)
+        runCurrent()
         assertThat(snapshots.seen).isEqualTo(5_000)
     }
 
@@ -362,6 +365,164 @@ class QueueSyncEngineTest {
         remote.fetchError = RemoteException.Unreachable(IOException("offline"))
         assertThat(engine.syncForResume(canNotify = true)).isFalse()
         assertThat(engine.takeAdoption()).isNull()
+    }
+
+    // --- A check the server missed --------------------------------------------------------------
+
+    private val unreachable = RemoteException.Unreachable(IOException("no VPN"))
+
+    /** The app started while the server could not be reached, with another client's queue saved there. */
+    private suspend fun TestScope.engineAfterMissedCheck(): QueueSyncEngine {
+        remote.queue = remoteQueue(changedAt = 5_000)
+        remote.fetchError = unreachable
+        remote.saveError = unreachable
+        return engine().also { it.checkRemote(isPlayingLocally = false) }
+    }
+
+    private fun serverIsBack() {
+        remote.fetchError = null
+        remote.saveError = null
+    }
+
+    private fun TestScope.songChange(engine: QueueSyncEngine, state: QueueState = this@QueueSyncEngineTest.state) {
+        engine.onQueueEvent(QueueEvent.TrackTransition, state)
+        advanceTimeBy(QueueSyncEngine.DEBOUNCE_MILLIS + 1)
+    }
+
+    @Test
+    fun `after a missed check another device's queue is offered instead of overwritten`() = runTest {
+        val engine = engineAfterMissedCheck()
+        engine.onLocalPlaybackStarted()
+        songChange(engine)
+
+        serverIsBack()
+        songChange(engine, state.copy(currentIndex = 2))
+
+        assertThat(remote.saves).isEmpty()
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+        assertThat(engine.notificationOffer.value).isEqualTo(offer)
+        assertThat(engine.fetchNow()).isEqualTo(remoteQueue(changedAt = 5_000))
+    }
+
+    @Test
+    fun `an offer found after a missed check outlives playing on and leaving the app, and is not overwritten`() =
+        runTest {
+            val engine = engineAfterMissedCheck()
+            serverIsBack()
+            engine.checkRemote(isPlayingLocally = true)
+            engine.onLocalPlaybackStarted()
+            songChange(engine)
+            engine.flush(state)
+            runCurrent()
+            engine.checkRemote(isPlayingLocally = true)
+            songChange(engine, state.copy(currentIndex = 2))
+
+            assertThat(engine.remoteOffer.value).isEqualTo(offer)
+            assertThat(remote.saves).isEmpty()
+        }
+
+    @Test
+    fun `an offer found while playing outlives a pause, a return to the app and playing on`() = runTest {
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        songChange(engine)
+        engine.checkRemote(isPlayingLocally = false)
+        engine.onLocalPlaybackStarted()
+        songChange(engine, state.copy(currentIndex = 2))
+
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+        assertThat(remote.saves).isEmpty()
+    }
+
+    @Test
+    fun `dismissing the offer found after a missed check lets this device's queue upload again`() = runTest {
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        songChange(engine)
+        engine.dismissOffer()
+        songChange(engine)
+
+        assertThat(remote.saves).containsExactly(state)
+        assertThat(engine.remoteOffer.value).isNull()
+    }
+
+    @Test
+    fun `playing the local queue declines an offer found after a missed check while nothing played`() = runTest {
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        engine.checkRemote(isPlayingLocally = false)
+        engine.flush(state)
+        runCurrent()
+        assertThat(remote.saves).isEmpty()
+
+        engine.onLocalPlaybackStarted()
+        songChange(engine)
+
+        assertThat(engine.remoteOffer.value).isNull()
+        assertThat(remote.saves).containsExactly(state)
+    }
+
+    @Test
+    fun `accepting the offer uploads nothing before the player has the adopted queue`() = runTest {
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        songChange(engine)
+        assertThat(engine.acceptOffer()).isNotNull()
+        engine.flush(state)
+        runCurrent()
+
+        assertThat(remote.saves).isEmpty()
+    }
+
+    @Test
+    fun `after a missed check this device's own queue is uploaded, asking the server only once`() = runTest {
+        val engine = engineAfterMissedCheck()
+        remote.queue = remoteQueue(by = "Segue-own")
+        serverIsBack()
+        val moved = state.copy(currentIndex = 2)
+        songChange(engine)
+        songChange(engine, moved)
+
+        assertThat(remote.saves).containsExactly(state, moved).inOrder()
+        assertThat(remote.fetches).isEqualTo(2) // The missed check and its retry.
+    }
+
+    @Test
+    fun `play outside the app that gave up on a slow server does not overwrite its queue`() = runTest {
+        preferences.preferences.update { it.copy(adoptRemoteQueueAutomatically = true) }
+        remote.queue = remoteQueue()
+        remote.fetchDelayMillis = QueueSyncEngine.RESUME_CHECK_TIMEOUT_MILLIS + 1
+        val engine = engine()
+        assertThat(engine.syncForResume(canNotify = true)).isFalse()
+
+        remote.fetchDelayMillis = 0
+        songChange(engine)
+
+        assertThat(remote.saves).isEmpty()
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+    }
+
+    @Test
+    fun `with the notification turned off, a queue found after a missed check is offered only in the app`() = runTest {
+        preferences.preferences.update { it.copy(offerRemoteQueueInNotification = false) }
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        songChange(engine)
+        engine.onLocalPlaybackStarted()
+
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+        assertThat(engine.notificationOffer.value).isNull()
+    }
+
+    @Test
+    fun `a changed network asks the server again only after a missed check`() = runTest {
+        val engine = engineAfterMissedCheck()
+        serverIsBack()
+        engine.retryMissedCheck { false }
+        engine.retryMissedCheck { false }
+
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+        assertThat(remote.fetches).isEqualTo(2)
     }
 
     // --- By hand ------------------------------------------------------------------------------

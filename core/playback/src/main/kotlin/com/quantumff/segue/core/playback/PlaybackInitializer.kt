@@ -2,6 +2,7 @@ package com.quantumff.segue.core.playback
 
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.datasource.cache.Cache
@@ -9,6 +10,7 @@ import com.quantumff.segue.core.common.ApplicationScope
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.download.OfflineModeRepository
+import com.quantumff.segue.core.playback.cache.NetworkMonitor
 import com.quantumff.segue.core.playback.cache.StreamCache
 import com.quantumff.segue.core.playback.service.PlaybackServiceBridge
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
@@ -25,6 +27,8 @@ import kotlinx.coroutines.withContext
  * App-wide playback wiring. Call [start] once from `Application.onCreate`.
  *
  * - App start and return to the foreground: check the server for a newer queue.
+ * - The network changes while the app is showing (a VPN connects): repeat that check if the server could
+ *   not be reached. In the background the next queue save makes up for it.
  * - App to the background: flush queue sync at once, and end the Undo of "Stop and clear queue".
  * - Auto-adopted remote queues are handed to the player; newer queues found by play pressed
  *   outside the app are offered in a notification ([RemoteQueueNotifier]).
@@ -41,6 +45,7 @@ class PlaybackInitializer @Inject constructor(
     private val controller: PlaybackController,
     private val remoteQueueNotifier: RemoteQueueNotifier,
     private val offlineMode: OfflineModeRepository,
+    private val network: NetworkMonitor,
     @StreamCache private val streamCache: Provider<Cache>,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(SegueDispatchers.Main) private val mainDispatcher: CoroutineDispatcher,
@@ -74,6 +79,12 @@ class PlaybackInitializer @Inject constructor(
         )
         appScope.launch { queueSync.adoptions.collect { controller.adoptAutomatically(it) } }
         remoteQueueNotifier.start()
+        appScope.launch(mainDispatcher) {
+            network.networkChanges.collect {
+                val showing = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (showing) queueSync.retryMissedCheck(bridge::isPlaying)
+            }
+        }
         appScope.launch {
             var wasOffline = offlineMode.isOffline.value
             offlineMode.isOffline.collect { isOffline ->

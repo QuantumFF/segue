@@ -376,8 +376,13 @@ class PlaybackController @Inject constructor(
      * of its songs is downloaded, or the service could not be asked, and then it is unstaged.
      */
     private suspend fun adopt(adoption: RemoteAdoption, play: Boolean = false): Boolean {
-        val adopted = send(SegueSessionCommands.ADOPT_QUEUE, SegueSessionCommands.adoptArgs(play))
-        if (!adopted) queueSync.abandonAdoption(adoption)
+        var adopted = false
+        try {
+            adopted = send(SegueSessionCommands.ADOPT_QUEUE, SegueSessionCommands.adoptArgs(play))
+        } finally {
+            // Also when the caller went away meanwhile: a staged adoption holds back every upload.
+            if (!adopted) queueSync.abandonAdoption(adoption)
+        }
         return adopted
     }
 
@@ -419,8 +424,7 @@ class PlaybackController @Inject constructor(
      * Has the service replace the local queue with [queue] from [fetchRemoteQueue], paused
      * ([com.quantumff.segue.core.playback.sync.SavedQueueLoader.adopt]). False if it did not.
      */
-    override suspend fun adoptDownloadedQueue(queue: RemotePlayQueue): Boolean =
-        adopt(queueSync.stageDownload(queue)).also { adopted -> if (adopted) queueSync.markDownloaded(queue) }
+    override suspend fun adoptDownloadedQueue(queue: RemotePlayQueue): Boolean = adopt(queueSync.stageDownload(queue))
 
     // --- Generated queues ----------------------------------------------------------------------------
 

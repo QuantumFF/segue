@@ -48,7 +48,7 @@ _Avoid_: Quality (the streaming and download settings), file format
 ## Queue sync
 
 **Queue sync**:
-Saving the queue to the server when it changes, and noticing on start, on return, or on play pressed outside the app that another client saved a newer one.
+Saving the queue to the server when it changes, and noticing on start, on return, or on play pressed outside the app that another client saved a newer one. When the server could not be reached to notice, that comes first once it can, before anything is saved to it.
 _Avoid_: Queue backup, polling
 
 **Saved queue**:
