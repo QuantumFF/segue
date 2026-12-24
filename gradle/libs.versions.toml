@@ -1,15 +1,13 @@
 [versions]
 # Build
-agp = "9.5.1"
-kotlin = "2.4.21"
-# Not 2.3.13: concurrent KSP runs can silently skip Hilt code (google/ksp#3286), which shipped a
-# release that crashed on launch. Move up once a release carries the fix.
-ksp = "2.3.12"
-hilt = "2.60.1"
+agp = "9.5.3"
+kotlin = "2.5.0"
+ksp = "2.3.16"
+hilt = "2.61"
 androidxHilt = "1.4.0"
 room = "2.8.5"
 baselineprofile = "1.5.0"
-spotless = "8.11.0"
+spotless = "8.12.0"
 ktlint = "1.8.0"
 composeRules = "0.6.7"
 
@@ -100,6 +98,7 @@ androidx-hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifec
 androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "androidxHilt" }
 androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "androidxHilt" }
 
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
