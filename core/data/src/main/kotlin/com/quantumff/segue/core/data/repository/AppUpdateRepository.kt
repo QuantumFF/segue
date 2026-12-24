@@ -39,6 +39,9 @@ interface AppUpdateRepository {
     /** The installed app's version name, e.g. "0.1.1". */
     val installedVersion: String
 
+    /** The newer release the last check found, automatic or not. Null when it found none, or before any. */
+    val newerRelease: StateFlow<AppRelease?>
+
     /** The latest release if it is newer than the installed version, else null. Throws RemoteException. */
     suspend fun check(): AppRelease?
 
@@ -81,6 +84,9 @@ internal class GitHubAppUpdateRepository @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : AppUpdateRepository {
+    private val mutableNewerRelease = MutableStateFlow<AppRelease?>(null)
+    override val newerRelease: StateFlow<AppRelease?> = mutableNewerRelease.asStateFlow()
+
     private val mutableInstalling = MutableStateFlow<UpdateInstall>(UpdateInstall.Idle)
     override val installing: StateFlow<UpdateInstall> = mutableInstalling.asStateFlow()
 
@@ -100,7 +106,11 @@ internal class GitHubAppUpdateRepository @Inject constructor(
             }
         }
         val version = latest.tagName.removePrefix("v")
-        return AppRelease(version, latest.htmlUrl, latest.apk()).takeIf { isNewerVersion(version, installedVersion) }
+        // A local build is signed with another key, so Android would refuse the APK after the download.
+        val apk = if (installedVersion.endsWith(LOCAL_BUILD_SUFFIX)) null else latest.apk()
+        return AppRelease(version, latest.htmlUrl, apk)
+            .takeIf { isNewerVersion(version, installedVersion) }
+            .also { mutableNewerRelease.value = it }
     }
 
     override suspend fun checkAutomatically(): AppRelease? {
@@ -121,39 +131,39 @@ internal class GitHubAppUpdateRepository @Inject constructor(
         while (true) {
             val current = mutableInstalling.value
             if (current is UpdateInstall.Downloading) return
-            if (current is UpdateInstall.Confirming) {
+            if (current == UpdateInstall.Confirming) {
                 confirmation?.let(confirmationsToStart::trySend)
                 return
             }
-            if (mutableInstalling.compareAndSet(current, UpdateInstall.Downloading(release, percent = 0))) break
+            if (mutableInstalling.compareAndSet(current, UpdateInstall.Downloading(percent = 0))) break
         }
         scope.launch {
             mutableInstalling.value = try {
                 val outcome = installer.install(
                     sizeBytes = apk.sizeBytes,
-                    write = { out -> download(release, apk, out) },
+                    write = { out -> download(apk, out) },
                     onConfirm = { intent ->
                         confirmation = intent
-                        mutableInstalling.value = UpdateInstall.Confirming(release)
+                        mutableInstalling.value = UpdateInstall.Confirming
                         confirmationsToStart.trySend(intent)
                     },
                 )
                 when (outcome) {
                     InstallOutcome.Installed, InstallOutcome.Cancelled -> UpdateInstall.Idle
-                    InstallOutcome.Refused -> UpdateInstall.Failed(release, UpdateFailure.Install)
+                    InstallOutcome.Refused -> UpdateInstall.Failed(UpdateFailure.Install)
                 }
             } catch (_: IOException) {
-                UpdateInstall.Failed(release, UpdateFailure.Download)
+                UpdateInstall.Failed(UpdateFailure.Download)
             }
             confirmation = null
         }
     }
 
-    private fun download(release: AppRelease, apk: ReleaseApk, out: OutputStream) {
+    private fun download(apk: ReleaseApk, out: OutputStream) {
         val sha256 = MessageDigest.getInstance("SHA-256")
         releases.download(apk.url, DigestOutputStream(out, sha256)) { bytes ->
             val percent = (bytes * PERCENT / apk.sizeBytes.coerceAtLeast(1)).toInt().coerceAtMost(PERCENT)
-            mutableInstalling.value = UpdateInstall.Downloading(release, percent)
+            mutableInstalling.value = UpdateInstall.Downloading(percent)
         }
         val actual = sha256.digest().joinToString("") { "%02x".format(it) }
         if (apk.sha256 != null && actual != apk.sha256) throw IOException("The APK's SHA-256 is $actual")
@@ -167,6 +177,7 @@ internal class GitHubAppUpdateRepository @Inject constructor(
 
     private companion object {
         const val PERCENT = 100
+        const val LOCAL_BUILD_SUFFIX = "-dev"
         const val SHA256_PREFIX = "sha256:"
         const val CHECK_INTERVAL_MILLIS = 24 * 60 * 60 * 1_000L
     }

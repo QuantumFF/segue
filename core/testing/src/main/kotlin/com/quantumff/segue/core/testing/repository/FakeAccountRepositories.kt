@@ -248,11 +248,13 @@ class FakeAppUpdateRepository(override val installedVersion: String = "0.1.1") :
     override suspend fun check(): AppRelease? {
         checks++
         error?.let { throw it }
+        newerRelease.value = latest
         return latest
     }
 
     override suspend fun checkAutomatically(): AppRelease? = runCatching { check() }.getOrNull()
 
+    override val newerRelease = MutableStateFlow<AppRelease?>(null)
     override val installing = MutableStateFlow<UpdateInstall>(UpdateInstall.Idle)
     override val confirmations = MutableSharedFlow<Intent>()
 

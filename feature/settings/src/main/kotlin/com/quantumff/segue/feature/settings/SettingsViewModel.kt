@@ -48,19 +48,12 @@ data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
     val downloads: DownloadPreferences = DownloadPreferences(),
     val updateCheck: UpdateCheck = UpdateCheck.Idle,
+    /** The newer release, once one is known. */
+    val newerRelease: AppRelease? = null,
     val updateInstall: UpdateInstall = UpdateInstall.Idle,
     /** The accent sources the picker offers on this device. */
     val accentSources: ImmutableList<AccentSource> = AccentSource.entries.toImmutableList(),
 ) {
-    /** The newer release, once one is known. */
-    val newerRelease: AppRelease?
-        get() = when (updateInstall) {
-            UpdateInstall.Idle -> (updateCheck as? UpdateCheck.Available)?.release
-            is UpdateInstall.Downloading -> updateInstall.release
-            is UpdateInstall.Confirming -> updateInstall.release
-            is UpdateInstall.Failed -> updateInstall.release
-        }
-
     /** What removing [server] does to the active server: the first one left takes over, as in the accounts. */
     fun removalOf(server: Server): ServerRemoval {
         if (server.id != activeServerId) return ServerRemoval.KeepsActive
@@ -81,15 +74,13 @@ sealed interface ServerRemoval {
     data object SignsOut : ServerRemoval
 }
 
-/** The "Check for updates" row, after a check from Settings. */
+/** The "Check for updates" row, after a check from Settings. A newer release is [SettingsUiState.newerRelease]. */
 sealed interface UpdateCheck {
     data object Idle : UpdateCheck
 
     data object Checking : UpdateCheck
 
     data object UpToDate : UpdateCheck
-
-    data class Available(val release: AppRelease) : UpdateCheck
 
     data object Failed : UpdateCheck
 }
@@ -169,8 +160,8 @@ class SettingsViewModel @Inject constructor(
         serverRepository.activeServer,
         preferencesRepository.preferences,
         downloadRepository.preferences,
-        combine(updateCheck, updateRepository.installing, ::Pair),
-    ) { servers, active, preferences, downloads, (updateCheck, updateInstall) ->
+        combine(updateCheck, updateRepository.newerRelease, updateRepository.installing, ::Triple),
+    ) { servers, active, preferences, downloads, (updateCheck, newerRelease, updateInstall) ->
         SettingsUiState(
             servers = servers,
             activeServerId = active?.id,
@@ -181,6 +172,7 @@ class SettingsViewModel @Inject constructor(
             },
             downloads = downloads,
             updateCheck = updateCheck,
+            newerRelease = newerRelease,
             updateInstall = updateInstall,
             accentSources = ACCENT_SOURCES,
         )
@@ -317,10 +309,7 @@ class SettingsViewModel @Inject constructor(
      * back. Before that it asks GitHub for the latest release.
      */
     fun onUpdateClick() {
-        val release = SettingsUiState(
-            updateCheck = updateCheck.value,
-            updateInstall = updateRepository.installing.value,
-        ).newerRelease
+        val release = updateRepository.newerRelease.value
         when {
             release == null -> checkForUpdates()
             release.apk == null -> releasesToOpen.trySend(release.url)
@@ -338,7 +327,7 @@ class SettingsViewModel @Inject constructor(
                     UpdateCheck.UpToDate
                 } else {
                     if (release.apk == null) releasesToOpen.send(release.url)
-                    UpdateCheck.Available(release)
+                    UpdateCheck.Idle
                 }
             } catch (_: RemoteException) {
                 UpdateCheck.Failed

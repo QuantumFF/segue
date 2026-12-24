@@ -82,7 +82,7 @@ releases are published under [Releases](https://github.com/QuantumFF/segue/relea
 
 A release build updates itself from there: **Settings › About › Check for updates** downloads the
 new APK and Android asks you to confirm. The first time, Android also asks you to allow Segue to
-install apps. A build signed with another key (a debug or local build) can't be updated this way.
+install apps. Local builds are signed with another key, so for them it opens the GitHub page instead.
 
 ## Releasing
 

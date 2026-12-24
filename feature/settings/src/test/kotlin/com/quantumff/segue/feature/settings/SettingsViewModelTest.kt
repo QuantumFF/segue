@@ -297,9 +297,10 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun anUpdateStartedElsewhereIsRetriedWithoutACheck() = runTest {
+    fun aReleaseFoundElsewhereIsInstalledWithoutACheck() = runTest {
         val release = AppRelease("0.2.0", RELEASE_PAGE, ReleaseApk("https://example.com/apk", 7, null))
-        updates.installing.value = UpdateInstall.Failed(release, UpdateFailure.Download)
+        updates.newerRelease.value = release
+        updates.installing.value = UpdateInstall.Failed(UpdateFailure.Download)
 
         viewModel.onUpdateClick()
 
@@ -316,7 +317,7 @@ class SettingsViewModelTest {
             assertThat(awaitItem()).isEqualTo(RELEASE_PAGE)
         }
         viewModel.uiState.test {
-            assertThat(expectMostRecentItem().updateCheck).isEqualTo(UpdateCheck.Available(updates.latest!!))
+            assertThat(expectMostRecentItem().newerRelease).isEqualTo(updates.latest)
         }
     }
 

@@ -136,14 +136,7 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun `a release brings its APK, and none when it has no APK attached`() = runTest {
-        server.enqueue(
-            MockResponse.Builder().body(
-                """{"tag_name":"v0.2.0","html_url":"https://example.com","assets":[
-                {"name":"segue-v0.2.0.aab","browser_download_url":"https://example.com/aab","size":9,"digest":"sha256:aa"},
-                {"name":"segue-v0.2.0.apk","browser_download_url":"https://example.com/apk","size":7,"digest":"sha256:BB"}
-                ]}""",
-            ).build(),
-        )
+        server.enqueue(releaseWithAssets())
         server.enqueue(release("v0.2.0"))
         val repository = env().repository
 
@@ -158,11 +151,11 @@ class AppUpdateRepositoryTest {
         val release = releaseWithApk()
 
         repository.install(release)
-        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Downloading(release, 0))
+        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Downloading(0))
         runCurrent()
 
         assertThat(installer.installed.toString()).isEqualTo(APK)
-        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Confirming(release))
+        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Confirming)
         assertThat(repository.confirmations.first()).isSameInstanceAs(installer.confirmation)
 
         // Asks again without a second download.
@@ -186,12 +179,12 @@ class AppUpdateRepositoryTest {
         repeat(2) {
             repository.install(release)
             runCurrent()
-            assertThat(repository.installing.value).isEqualTo(UpdateInstall.Failed(release, UpdateFailure.Download))
+            assertThat(repository.installing.value).isEqualTo(UpdateInstall.Failed(UpdateFailure.Download))
         }
 
         repository.install(release)
         runCurrent()
-        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Confirming(release))
+        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Confirming)
     }
 
     @Test
@@ -204,8 +197,40 @@ class AppUpdateRepositoryTest {
         repository.install(release)
         runCurrent()
 
-        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Failed(release, UpdateFailure.Install))
+        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Failed(UpdateFailure.Install))
     }
+
+    @Test
+    fun `a local build is not offered an APK, as Android would refuse it`() = runTest {
+        server.enqueue(releaseWithAssets())
+
+        val release = env(installed = "0.0.0-dev").repository.check()
+
+        assertThat(release?.version).isEqualTo("0.2.0")
+        assertThat(release?.apk).isNull()
+    }
+
+    @Test
+    fun `what the automatic check found is still known after the user declines it`() = runTest {
+        server.enqueue(releaseWithAssets())
+        installer.answer.complete(InstallOutcome.Cancelled)
+        val repository = env().repository
+        repository.checkAutomatically()
+
+        server.enqueue(MockResponse.Builder().body(APK).build())
+        repository.install(releaseWithApk())
+        runCurrent()
+
+        assertThat(repository.installing.value).isEqualTo(UpdateInstall.Idle)
+        assertThat(repository.newerRelease.value?.version).isEqualTo("0.2.0")
+    }
+
+    private fun releaseWithAssets() = MockResponse.Builder().body(
+        """{"tag_name":"v0.2.0","html_url":"https://example.com","assets":[
+        {"name":"segue-v0.2.0.aab","browser_download_url":"https://example.com/aab","size":9,"digest":"sha256:aa"},
+        {"name":"segue-v0.2.0.apk","browser_download_url":"https://example.com/apk","size":7,"digest":"sha256:BB"}
+        ]}""",
+    ).build()
 
     private fun releaseWithApk() = AppRelease(
         version = "0.2.0",

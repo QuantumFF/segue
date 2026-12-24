@@ -69,6 +69,7 @@ import com.quantumff.segue.core.designsystem.theme.SegueTheme
 import com.quantumff.segue.core.designsystem.util.openLink
 import com.quantumff.segue.core.model.AccentPreset
 import com.quantumff.segue.core.model.AccentSource
+import com.quantumff.segue.core.model.AppRelease
 import com.quantumff.segue.core.model.DownloadPreferences
 import com.quantumff.segue.core.model.ReplayGainMode
 import com.quantumff.segue.core.model.ReplayGainTarget
@@ -531,7 +532,7 @@ fun SettingsContent(
                     } else {
                         stringResource(R.string.feature_settings_update_to, newer.version)
                     },
-                    summary = updateLabel(uiState.updateCheck, uiState.updateInstall),
+                    summary = updateLabel(uiState.updateCheck, newer, uiState.updateInstall),
                     icon = SegueIcons.Update,
                     modifier = Modifier.clickable(
                         enabled = uiState.updateCheck != UpdateCheck.Checking &&
@@ -942,12 +943,16 @@ private fun sizeLabel(megabytes: Int): String = if (megabytes >= MB_PER_GB && me
 }
 
 @Composable
-private fun updateLabel(check: UpdateCheck, install: UpdateInstall): String = when (install) {
-    UpdateInstall.Idle -> updateCheckLabel(check)
+private fun updateLabel(check: UpdateCheck, newer: AppRelease?, install: UpdateInstall): String = when (install) {
+    UpdateInstall.Idle -> when {
+        newer == null -> updateCheckLabel(check)
+        newer.apk == null -> stringResource(R.string.feature_settings_update_on_github)
+        else -> stringResource(R.string.feature_settings_update_available)
+    }
 
     is UpdateInstall.Downloading -> stringResource(R.string.feature_settings_update_downloading, install.percent)
 
-    is UpdateInstall.Confirming -> stringResource(R.string.feature_settings_update_confirm)
+    UpdateInstall.Confirming -> stringResource(R.string.feature_settings_update_confirm)
 
     is UpdateInstall.Failed -> when (install.reason) {
         UpdateFailure.Download -> stringResource(R.string.feature_settings_update_download_failed)
@@ -958,17 +963,8 @@ private fun updateLabel(check: UpdateCheck, install: UpdateInstall): String = wh
 @Composable
 private fun updateCheckLabel(check: UpdateCheck): String = when (check) {
     UpdateCheck.Idle -> stringResource(R.string.feature_settings_check_for_updates_summary)
-
     UpdateCheck.Checking -> stringResource(R.string.feature_settings_update_checking)
-
     UpdateCheck.UpToDate -> stringResource(R.string.feature_settings_update_up_to_date)
-
-    is UpdateCheck.Available -> if (check.release.apk == null) {
-        stringResource(R.string.feature_settings_update_on_github)
-    } else {
-        stringResource(R.string.feature_settings_update_available)
-    }
-
     UpdateCheck.Failed -> stringResource(R.string.feature_settings_update_failed)
 }
 

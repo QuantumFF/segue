@@ -14,12 +14,12 @@ sealed interface UpdateInstall {
     /** Nothing is being installed. Also after the user said no to Android's confirmation. */
     data object Idle : UpdateInstall
 
-    data class Downloading(val release: AppRelease, val percent: Int) : UpdateInstall
+    data class Downloading(val percent: Int) : UpdateInstall
 
     /** Downloaded: Android asks the user to confirm. Installing then ends the app. */
-    data class Confirming(val release: AppRelease) : UpdateInstall
+    data object Confirming : UpdateInstall
 
-    data class Failed(val release: AppRelease, val reason: UpdateFailure) : UpdateInstall
+    data class Failed(val reason: UpdateFailure) : UpdateInstall
 }
 
 enum class UpdateFailure {

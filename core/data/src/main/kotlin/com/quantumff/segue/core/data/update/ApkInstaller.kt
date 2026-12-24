@@ -13,7 +13,6 @@ import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -113,8 +112,9 @@ internal class SessionApkInstaller @Inject constructor(
                 statuses[sessionId] = reports
                 session.commit(InstallStatusReceiver.pendingIntent(context, sessionId).intentSender)
             }
-        } catch (e: IOException) {
-            installer.abandonSession(sessionId)
+        } catch (e: Exception) {
+            statuses.remove(sessionId)
+            runCatching { installer.abandonSession(sessionId) }
             throw e
         }
         return sessionId
