@@ -2,6 +2,7 @@ package com.quantumff.segue.core.designsystem.component
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,7 +36,7 @@ class PlayerBarTest {
 
     private val seeks = mutableListOf<Long>()
     private val volumeChanges = mutableListOf<Float>()
-    private var volume by mutableStateOf(0.7f)
+    private var volume by mutableFloatStateOf(0.7f)
     private var repeatMode by mutableStateOf(RepeatMode.Off)
 
     @Test
