@@ -24,7 +24,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,7 +109,10 @@ internal fun FeaturedCarousel(
     modifier: Modifier = Modifier,
     margin: Dp = SegueSpacing.screenMarginCompact,
 ) {
-    val pagerState = rememberPagerState { albums.size }
+    // The pager reads its page count and its pages at different moments. Both come from one state, or a
+    // list that grows or shrinks, as when going Offline and back, has it ask for a page of the other list.
+    val pages by rememberUpdatedState(albums)
+    val pagerState = rememberPagerState { pages.size }
     val short = isShortWindow()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val cards = featuredCards(maxWidth, margin, short)
@@ -115,7 +120,7 @@ internal fun FeaturedCarousel(
         Column {
             HorizontalPager(
                 state = pagerState,
-                key = { albums[it].id },
+                key = { pages[it].id },
                 // Without a next card, as with one download while Offline, there is none to make room for.
                 contentPadding = if (albums.size > perView) {
                     featuredPadding(margin)
@@ -126,11 +131,12 @@ internal fun FeaturedCarousel(
                 pageSpacing = SegueSpacing.gutter,
                 beyondViewportPageCount = 1,
             ) { page ->
+                val album = pages.getOrNull(page) ?: return@HorizontalPager
                 FeaturedCard(
-                    album = albums[page],
+                    album = album,
                     style = cards.style,
-                    onClick = { onAlbumClick(albums[page]) },
-                    onPlayClick = { onPlayClick(albums[page]) },
+                    onClick = { onAlbumClick(album) },
+                    onPlayClick = { onPlayClick(album) },
                 )
             }
             if (perView == 1 && albums.size > 1) {
