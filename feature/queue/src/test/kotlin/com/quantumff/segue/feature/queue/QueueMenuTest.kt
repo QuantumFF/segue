@@ -89,6 +89,41 @@ class QueueMenuTest {
     }
 
     @Test
+    fun `a song that can't play offline can't be tapped, but its menu works, without Play`() {
+        val clicked = mutableListOf<String>()
+        val chosen = mutableListOf<QueueMenuAction>()
+        val items = PreviewQueue.items.map { row ->
+            if (row is QueueListItem.Track &&
+                row.key == "s3#1"
+            ) {
+                row.copy(row = row.row.copy(isAvailable = false))
+            } else {
+                row
+            }
+        }
+        compose.setContent {
+            SegueTheme {
+                QueueContent(
+                    state = PreviewQueue.copy(items = items.toImmutableList()),
+                    actions = QueueActions(
+                        onTrackClick = { clicked += it.song.id },
+                        onMenuAction = { _, action -> chosen += action },
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithText("Everything in Its Right Place").performClick()
+        assertThat(clicked).isEmpty()
+
+        compose.onAllNodesWithContentDescription("More options")[2].performClick()
+        compose.onNodeWithText("Play next").assertExists()
+        compose.onNodeWithText("Play").assertDoesNotExist()
+        compose.onNodeWithText("Remove from queue").performClick()
+        assertThat(chosen).containsExactly(QueueMenuAction.Remove)
+    }
+
+    @Test
     fun `the menu closes when its row leaves the queue`() {
         var state by mutableStateOf(PreviewQueue)
         compose.setContent {

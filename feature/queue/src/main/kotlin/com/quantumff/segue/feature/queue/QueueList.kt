@@ -42,13 +42,15 @@ data class QueueMove(val from: Int, val to: Int)
 object QueueList {
     /**
      * The rows for [queue] (in play order) with the current track at [currentPosition]: the
-     * history row, then the tracks.
+     * history row, then the tracks. Offline, songs that are not in [downloadedWhileOffline] can't be
+     * played; null is online. The current one stays as it is, since it may play from the stream cache.
      */
     fun build(
         queue: List<QueueItem>,
         currentPosition: Int,
         isPlaying: Boolean,
         historyExpanded: Boolean,
+        downloadedWhileOffline: Set<String>? = null,
     ): ImmutableList<QueueListItem> {
         if (queue.isEmpty()) return emptyList<QueueListItem>().toImmutableList()
         val current = currentPosition.coerceIn(queue.indices)
@@ -72,6 +74,9 @@ object QueueList {
                     isFavorite = item.isStarred && position != current,
                     isCurrent = position == current,
                     isPlaying = position == current && isPlaying,
+                    isAvailable = position == current ||
+                        downloadedWhileOffline == null ||
+                        item.songId in downloadedWhileOffline,
                 ),
                 song = QueueSong(item.songId, item.albumId, item.artistId, item.isStarred),
                 canPlayNext = playNextMove(queue.size, current, position) != null,
