@@ -217,6 +217,25 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun `11 to 12 keeps the downloads, with no failed attempts counted`() {
+        helper.createDatabase(DB_NAME, 11).use { db ->
+            db.execSQL(
+                "INSERT INTO downloads (serverId, songId, state, bytesDownloaded, totalBytes, filePath, " +
+                    "failureReason, updatedAt) VALUES ('s1', 'so', 'Completed', 5, 5, '/f', NULL, 7)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 12, true, SegueMigrations.MIGRATION_11_12).use { db ->
+            db.query("SELECT state, filePath, attempts FROM downloads").use { cursor ->
+                assertThat(cursor.moveToFirst()).isTrue()
+                assertThat(cursor.getString(0)).isEqualTo("Completed")
+                assertThat(cursor.getString(1)).isEqualTo("/f")
+                assertThat(cursor.getInt(2)).isEqualTo(0)
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
     }

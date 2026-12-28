@@ -99,6 +99,37 @@ class DownloadDaoTest {
     }
 
     @Test
+    fun `a claim passes over the songs it is told to`() = runTest {
+        dao.insertAll(listOf("a", "b", "c").map { download(it, DownloadState.Queued) })
+
+        assertThat(dao.claimNext(now = 1, except = setOf("s1" to "a", "s1" to "b"))?.songId).isEqualTo("c")
+        assertThat(dao.claimNext(now = 1, except = setOf("s1" to "a", "s1" to "b"))).isNull()
+        assertThat(dao.claimNext(now = 1, except = setOf("s2" to "a"))?.songId).isEqualTo("a")
+    }
+
+    @Test
+    fun `failed attempts are counted, forgiven, and forgotten when the user queues the song again`() = runTest {
+        suspend fun fail(state: DownloadState) {
+            dao.claimNext(now = 1)
+            dao.countAttempt("s1", "a")
+            dao.finishAttempt("s1", "a", state, bytes = 0, total = null, reason = "HTTP 500", now = 2)
+        }
+        dao.insertAll(listOf(download("a", DownloadState.Queued)))
+
+        fail(DownloadState.Queued)
+        fail(DownloadState.Failed)
+        assertThat(dao.get("s1", "a")?.attempts).isEqualTo(2)
+
+        dao.forgiveAttempt("s1", "a")
+        assertThat(dao.get("s1", "a")?.attempts).isEqualTo(1)
+        assertThat(dao.get("s1", "a")?.state).isEqualTo(DownloadState.Queued)
+
+        fail(DownloadState.Failed)
+        dao.transition("s1", listOf("a"), listOf(DownloadState.Failed), DownloadState.Queued, now = 3)
+        assertThat(dao.get("s1", "a")?.attempts).isEqualTo(0)
+    }
+
+    @Test
     fun `a paused download is not completed and interrupted ones are requeued`() = runTest {
         dao.insertAll(listOf(download("a", DownloadState.Queued), download("b", DownloadState.Queued)))
         dao.claimNext(now = 1)

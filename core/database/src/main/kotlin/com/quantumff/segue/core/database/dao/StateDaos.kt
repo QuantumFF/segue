@@ -218,16 +218,18 @@ abstract class DownloadDao {
     /**
      * Claims the oldest queued download of any server: marks it Downloading and returns it, or
      * returns null when nothing is queued. Atomic, so parallel downloaders never take the same row.
+     * Songs in [except] (server ID to song ID) are passed over.
      */
     @Transaction
-    open suspend fun claimNext(now: Long): DownloadEntity? {
-        val next = oldestQueued() ?: return null
+    open suspend fun claimNext(now: Long, except: Set<Pair<String, String>> = emptySet()): DownloadEntity? {
+        val next = oldestQueued(limit = except.size + 1).firstOrNull { (it.serverId to it.songId) !in except }
+            ?: return null
         setState(next.serverId, next.songId, DownloadState.Downloading, now)
         return next.copy(state = DownloadState.Downloading, updatedAt = now)
     }
 
-    @Query("SELECT * FROM downloads WHERE state = 'Queued' ORDER BY updatedAt, songId LIMIT 1")
-    protected abstract suspend fun oldestQueued(): DownloadEntity?
+    @Query("SELECT * FROM downloads WHERE state = 'Queued' ORDER BY updatedAt, songId LIMIT :limit")
+    protected abstract suspend fun oldestQueued(limit: Int): List<DownloadEntity>
 
     @Query("UPDATE downloads SET state = :state, updatedAt = :now WHERE serverId = :serverId AND songId = :songId")
     protected abstract suspend fun setState(serverId: String, songId: String, state: DownloadState, now: Long)
@@ -268,7 +270,7 @@ abstract class DownloadDao {
     @Query(
         """
         UPDATE downloads SET state = 'Completed', filePath = :path, bytesDownloaded = :bytes, totalBytes = :bytes,
-            failureReason = NULL, updatedAt = :now
+            failureReason = NULL, attempts = 0, updatedAt = :now
         WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'
         """,
     )
@@ -298,13 +300,31 @@ abstract class DownloadDao {
         now: Long,
     ): Int
 
+    /** Counts a failed attempt against a song that is still Downloading. Call before [finishAttempt]. */
+    @Query(
+        """
+        UPDATE downloads SET attempts = attempts + 1
+        WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'
+        """,
+    )
+    abstract suspend fun countAttempt(serverId: String, songId: String)
+
+    /** Takes back one [countAttempt], and the failure it may have led to. */
+    @Query(
+        """
+        UPDATE downloads SET attempts = attempts - 1, state = 'Queued'
+        WHERE serverId = :serverId AND songId = :songId AND attempts > 0 AND state IN ('Queued', 'Failed')
+        """,
+    )
+    abstract suspend fun forgiveAttempt(serverId: String, songId: String)
+
     /** Whether the row is still Downloading: false once it was paused or removed mid-download. */
     @Query(
         "SELECT COUNT(*) > 0 FROM downloads WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'",
     )
     abstract suspend fun isDownloading(serverId: String, songId: String): Boolean
 
-    /** Moves [songIds] in state [from] to [to]; for pause, resume and retry. */
+    /** Moves [songIds] in state [from] to [to]; for pause, resume and retry. Queueing forgets failed attempts. */
     @Transaction
     open suspend fun transition(
         serverId: String,
@@ -318,7 +338,8 @@ abstract class DownloadDao {
 
     @Query(
         """
-        UPDATE downloads SET state = :to, updatedAt = :now
+        UPDATE downloads SET state = :to, updatedAt = :now,
+            attempts = CASE WHEN :to = 'Queued' THEN 0 ELSE attempts END
         WHERE serverId = :serverId AND songId IN (:songIds) AND state IN (:from)
         """,
     )

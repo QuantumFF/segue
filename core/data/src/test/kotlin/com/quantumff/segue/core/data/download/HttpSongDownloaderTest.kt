@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okhttp3.Headers
 import org.junit.After
 import org.junit.Before
@@ -125,5 +126,174 @@ class HttpSongDownloaderTest {
 
         assertThat(outcome).isEqualTo(DownloadOutcome.Stopped)
         assertThat(files.partFileFor(files.fileFor(SERVER_ID, "s1", "audio")).length()).isGreaterThan(0L)
+    }
+
+    private suspend fun TestScope.download(quality: StreamingQuality = StreamingQuality.Original) =
+        downloader().download(row, quality, { _, _ -> }, { true })
+
+    /** Answers [sent] and drops the connection, though the headers promise [length] bytes. */
+    private fun cutOff(sent: String, length: Int, vararg headers: Pair<String, String>) =
+        response(200, sent, "Content-Type" to "audio/flac", *headers).newBuilder()
+            .setHeader("Content-Length", length)
+            .onResponseEnd(SocketEffect.ShutdownConnection)
+            .build()
+
+    private fun partOf(extension: String) = files.partFileFor(files.fileFor(SERVER_ID, "s1", extension))
+
+    private fun savedSongs() = files.serverDirectory(SERVER_ID).listFiles().orEmpty()
+        .filterNot { it.name.contains(DownloadFiles.PART_SUFFIX) }
+
+    @Test
+    fun `a timed out or throttled request is tried again`() = runTest {
+        server.enqueue(response(408, ""))
+        server.enqueue(response(429, "slow down"))
+
+        assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java)
+        assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java)
+    }
+
+    @Test
+    fun `a login page is never saved as the song`() = runTest {
+        val page = "\n<!DOCTYPE html><html><body>Sign in to Hotel Wi-Fi</body></html>"
+        server.enqueue(response(200, page, "Content-Type" to "text/html; charset=utf-8"))
+        server.enqueue(response(200, page, "Content-Type" to "Text/HTML"))
+        server.enqueue(response(200, page, "Content-Type" to "application/xhtml+xml"))
+        server.enqueue(response(200, page))
+        server.enqueue(response(200, page, "Content-Type" to "application/octet-stream"))
+        server.enqueue(response(200, "Please sign in", "Content-Type" to "text/plain"))
+
+        repeat(6) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
+
+        assertThat(savedSongs()).isEmpty()
+    }
+
+    @Test
+    fun `a login page leaves the partial file for later`() = runTest {
+        server.enqueue(cutOff("abc", length = 6))
+        server.enqueue(response(200, "<html>Sign in</html>", "Content-Type" to "text/html"))
+        download()
+
+        download()
+
+        assertThat(partOf("audio").readText()).isEqualTo("abc")
+    }
+
+    @Test
+    fun `a subsonic error without a telling type is not saved`() = runTest {
+        val xml = """<?xml version="1.0"?><subsonic-response status="failed"/>"""
+        server.enqueue(response(200, xml, "Content-Type" to "application/octet-stream"))
+        server.enqueue(response(200, """{"subsonic-response":{"status":"failed"}}"""))
+
+        repeat(2) { assertThat(download()).isInstanceOf(DownloadOutcome.Failed::class.java) }
+    }
+
+    @Test
+    fun `audio with a missing or odd type is saved`() = runTest {
+        val audio = "ID3\u0004\u0000\u0000audio"
+        listOf(null, "application/octet-stream", "video/mp4", "binary", "text/plain").forEach { type ->
+            files.deleteSong(SERVER_ID, "s1")
+            val headers = listOfNotNull(type?.let { "Content-Type" to it }).toTypedArray()
+            server.enqueue(response(200, audio, *headers))
+
+            assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo(audio)
+        }
+    }
+
+    @Test
+    fun `an empty answer is tried again`() = runTest {
+        server.enqueue(response(200, "", "Content-Type" to "audio/flac"))
+
+        assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java)
+        assertThat(savedSongs()).isEmpty()
+    }
+
+    @Test
+    fun `an empty file left by a power cut is downloaded again`() = runTest {
+        files.fileFor(SERVER_ID, "s1", "audio").apply { parentFile?.mkdirs() }.writeText("")
+        server.enqueue(response(200, "abc", "Content-Type" to "audio/flac"))
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("abc")
+    }
+
+    @Test
+    fun `a resumed file is asked for as it was`() = runTest {
+        server.enqueue(cutOff("abc", length = 6, "ETag" to "\"v1\""))
+        server.enqueue(response(206, "def", "Content-Range" to "bytes 3-5/6", "ETag" to "\"v1\""))
+        download()
+        server.takeRequest()
+
+        val outcome = download()
+
+        val resumed = server.takeRequest()
+        assertThat(resumed.headers["Range"]).isEqualTo("bytes=3-")
+        assertThat(resumed.headers["If-Range"]).isEqualTo("\"v1\"")
+        assertThat((outcome as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
+        assertThat(files.serverDirectory(SERVER_ID).list()).asList().containsExactly("s1.audio")
+    }
+
+    @Test
+    fun `a file that changed on the server starts over instead of being pieced together`() = runTest {
+        server.enqueue(cutOff("abc", length = 6))
+        // A server that ignores If-Range: only the size tells.
+        server.enqueue(response(206, "4567", "Content-Range" to "bytes 3-6/7"))
+        server.enqueue(response(200, "1234567", "Content-Type" to "audio/flac"))
+        download()
+
+        val outcome = download()
+
+        assertThat((outcome as DownloadOutcome.Completed).file.readText()).isEqualTo("1234567")
+    }
+
+    @Test
+    fun `a range that starts elsewhere is not appended`() = runTest {
+        server.enqueue(cutOff("abc", length = 6))
+        server.enqueue(response(206, "abcdef", "Content-Range" to "bytes 0-5/6"))
+        server.enqueue(response(200, "abcdef", "Content-Type" to "audio/flac"))
+        download()
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
+    }
+
+    @Test
+    fun `a range that stops short is not taken for the whole song`() = runTest {
+        server.enqueue(cutOff("abc", length = 9))
+        server.enqueue(response(206, "def", "Content-Range" to "bytes 3-5/9"))
+        download()
+
+        assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java)
+        assertThat(partOf("audio").readText()).isEqualTo("abcdef")
+    }
+
+    @Test
+    fun `an unsatisfiable range completes only a whole file`() = runTest {
+        partOf("audio").apply { parentFile?.mkdirs() }.writeText("abcdef")
+        server.enqueue(response(416, "", "Content-Range" to "bytes */6"))
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
+
+        files.deleteSong(SERVER_ID, "s1")
+        partOf("audio").writeText("abcdef")
+        server.enqueue(response(416, "", "Content-Range" to "bytes */4"))
+        server.enqueue(response(200, "wxyz", "Content-Type" to "audio/flac"))
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("wxyz")
+
+        files.deleteSong(SERVER_ID, "s1")
+        partOf("audio").writeText("abcdef")
+        server.enqueue(response(416, ""))
+        server.enqueue(response(200, "wxyz", "Content-Type" to "audio/flac"))
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("wxyz")
+    }
+
+    @Test
+    fun `a transcode of unknown length starts over instead of resuming`() = runTest {
+        partOf("128.opus").apply { parentFile?.mkdirs() }.writeText("abc")
+        server.enqueue(response(200, "abcdef", "Content-Type" to "audio/ogg"))
+
+        val outcome = download(StreamingQuality(128, "opus"))
+
+        assertThat(server.takeRequest().headers["Range"]).isNull()
+        assertThat((outcome as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
     }
 }
