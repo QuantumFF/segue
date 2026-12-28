@@ -60,6 +60,14 @@ class SleepTimerController(
 
     private fun setAlarm(timer: SleepTimer.AtTime) = alarm.set(timer.endsAtMillis - wallClock(), ::end)
 
+    /**
+     * The system may have dropped the alarm while the app was paused in the background. If the time
+     * passed meanwhile, the user pressing play is done with the timer.
+     */
+    private fun resume(timer: SleepTimer.AtTime) {
+        if (timer.endsAtMillis > wallClock()) setAlarm(timer) else set(null)
+    }
+
     /** A timed timer's time has come. */
     private fun end() {
         player.pause()
@@ -71,8 +79,7 @@ class SleepTimerController(
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = updatePauseAtEnd()
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        // The system may have dropped the alarm while the app was paused in the background.
-        if (playWhenReady) (timer as? SleepTimer.AtTime)?.let(::setAlarm)
+        if (playWhenReady) (timer as? SleepTimer.AtTime)?.let(::resume)
         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && timer != null) {
             set(null)
         }

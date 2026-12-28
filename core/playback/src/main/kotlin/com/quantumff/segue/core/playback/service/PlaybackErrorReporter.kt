@@ -10,14 +10,13 @@ import com.quantumff.segue.core.model.PlaybackError
 import com.quantumff.segue.core.model.PlaybackErrorKind
 
 /**
- * What happens when a song fails to play. Online, and offline for a song that can't be played
- * whatever the network does, it is the playback error the app shows ("Couldn't play <title>"), read
- * from the player's error callback, where the cause still carries the HTTP status: the song that was
- * current, and why it failed. It clears when playback moves to another item, or when a retry gets the
- * player ready or playing. [skip] is the error's Skip.
+ * What happens when a song fails to play. Online it is the playback error the app shows ("Couldn't
+ * play <title>"), read from the player's error callback, where the cause still carries the HTTP status:
+ * the song that was current, and why it failed. It clears when playback moves to another item, or when
+ * a retry gets the player ready or playing. [skip] is the error's Skip.
  *
- * Offline, a song that can't be reached, or whose downloaded file is missing, instead gives way to the
- * next downloaded song in the queue, so music queued online goes on in a pocket. Only a failure does
+ * Offline, a song that can't be reached, or whose downloaded file is missing or broken, instead gives
+ * way to the next downloaded song in the queue, so music goes on in a pocket. Only a failure does
  * that: a song still in the stream cache plays offline too. Without a downloaded song left to try, or
  * when [mayMoveOnTo] refuses it (a sleep timer that ends first), the error is reported as online.
  *
@@ -56,8 +55,7 @@ internal class PlaybackErrorReporter(
         val kind = kindOf(error)
         failed += item.mediaId
         failedAt = elapsedClock()
-        val isUnavailable = kind == PlaybackErrorKind.Network || kind == PlaybackErrorKind.NotFound
-        if (isUnavailable && moveOn()) return
+        if (moveOn()) return
         report(PlaybackError(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), kind))
     }
 

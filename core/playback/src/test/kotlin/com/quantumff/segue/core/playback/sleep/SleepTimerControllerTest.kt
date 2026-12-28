@@ -99,6 +99,21 @@ class SleepTimerControllerTest {
     }
 
     @Test
+    fun `playing after the time passed unnoticed clears the timer and keeps playing`() = runTest {
+        val controller = controller()
+        controller.set(inMinutes(30))
+        exo.pause()
+        alarm.cancel()
+        now += 40 * MINUTE
+
+        exo.play()
+
+        assertThat(controller.timer).isNull()
+        assertThat(alarm.delayMillis).isNull()
+        assertThat(exo.playWhenReady).isTrue()
+    }
+
+    @Test
     fun `the service stopping cancels the alarm`() = runTest {
         val controller = controller()
         controller.set(inMinutes(30))

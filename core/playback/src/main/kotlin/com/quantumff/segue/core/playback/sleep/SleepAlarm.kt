@@ -14,9 +14,9 @@ interface SleepAlarm {
 
 /**
  * [SleepAlarm] on [AlarmManager], as a listener alarm: it lives and dies with the app's process, and
- * needs no exact-alarm permission from Android 14 on, nor before Android 12. Between them exact alarms
- * need a permission Segue does not ask for ([exactAllowed]), so there it may come up to
- * [INEXACT_WINDOW_MILLIS] late, the shortest window those versions grant.
+ * needs no exact-alarm permission from Android 14 on, nor before Android 12. Between them it needs
+ * `SCHEDULE_EXACT_ALARM`, which those versions grant until the user takes it away ([exactAllowed]). Then
+ * it may come up to [INEXACT_WINDOW_MILLIS] late, the shortest window they allow.
  */
 internal class SystemSleepAlarm(
     private val alarms: AlarmManager,

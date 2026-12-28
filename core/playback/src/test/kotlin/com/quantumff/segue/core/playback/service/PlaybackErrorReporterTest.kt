@@ -181,15 +181,19 @@ class PlaybackErrorReporterTest {
     }
 
     @Test
-    fun `offline, a missing file is moved past, but a format the device can't play is reported`() {
+    fun `offline, a missing or broken file is moved past, and the last one is reported`() {
         playing("a", "b", "c")
         offlineWith("a", "b", "c")
         reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
         assertThat(current).isEqualTo("b")
 
+        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED))
+        assertThat(current).isEqualTo("c")
+        assertThat(reporter.error).isNull()
+
         reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
 
-        assertThat(current).isEqualTo("b")
+        assertThat(current).isEqualTo("c")
         assertThat(reporter.error?.kind).isEqualTo(PlaybackErrorKind.Unsupported)
     }
 
@@ -307,7 +311,8 @@ class PlaybackErrorReporterTest {
     fun `offline, skip goes to the next downloaded song, or stops when there is none`() {
         playing("a", "b", "c", "d")
         offlineWith("c")
-        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
+        mayMoveOn = false
+        reporter.onPlayerError(noNetwork)
 
         reporter.skip()
         assertThat(current).isEqualTo("c")
