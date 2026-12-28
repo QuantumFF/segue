@@ -98,6 +98,57 @@ class PlaybackRepositoriesTest {
     }
 
     @Test
+    fun `a play the server has no song for is dropped and the rest are sent, in order`() = runTest {
+        val repository = scrobbles()
+        repeat(60) { repository.submit("s$it", playedAtMillis = it.toLong()) }
+        server.refusedScrobbles["s3"] = SubsonicException.NotFound("no song")
+
+        ScrobbleFlusher(clients, db.scrobbleDao()).flush(SERVER_ID)
+
+        assertThat(server.scrobbles.flatMap { it.songIds }).isEqualTo((0..59).filter { it != 3 }.map { "s$it" })
+        assertThat(server.scrobbles.flatMap { it.timesMillis }).isEqualTo((0L..59L).filter { it != 3L })
+        assertThat(db.scrobbleDao().oldest(SERVER_ID, 100)).isEmpty()
+    }
+
+    @Test
+    fun `a play the server fails on is kept without holding up the rest`() = runTest {
+        val repository = scrobbles()
+        repeat(60) { repository.submit("s$it", playedAtMillis = it.toLong()) }
+        server.refusedScrobbles["s3"] = SubsonicException.Generic("Internal Server Error")
+        val flusher = ScrobbleFlusher(clients, db.scrobbleDao())
+
+        val error = runCatching { flusher.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.ServerError::class.java)
+        assertThat(db.scrobbleDao().oldest(SERVER_ID, 100).map { it.songId }).containsExactly("s3")
+        assertThat(server.scrobbles.flatMap { it.songIds }).hasSize(59)
+
+        server.refusedScrobbles.clear()
+        flusher.flush(SERVER_ID)
+        assertThat(server.scrobbles.last().songIds).containsExactly("s3")
+        assertThat(db.scrobbleDao().oldest(SERVER_ID, 100)).isEmpty()
+    }
+
+    @Test
+    fun `trouble that is not about a play keeps them all`() = runTest {
+        val repository = scrobbles()
+        repeat(3) { repository.submit("s$it", playedAtMillis = it.toLong()) }
+
+        listOf(
+            SubsonicException.Http(500),
+            SubsonicException.WrongCredentials("no"),
+            SubsonicException.NotAuthorized("no"),
+            // A Wi-Fi sign-in page.
+            SubsonicException.Malformed(IOException("<html>")),
+        ).forEach { trouble ->
+            server.nextWriteError = trouble
+            runCatching { ScrobbleFlusher(clients, db.scrobbleDao()).flush(SERVER_ID) }
+            assertThat(server.scrobbles).isEmpty()
+            assertThat(db.scrobbleDao().oldest(SERVER_ID, 10)).hasSize(3)
+        }
+    }
+
+    @Test
     fun `stream locations carry a cache key per server, song and quality`() = runTest {
         val urls = SubsonicMediaUrlRepository(clients)
         val original = urls.stream("s1", StreamingQuality.Original)
