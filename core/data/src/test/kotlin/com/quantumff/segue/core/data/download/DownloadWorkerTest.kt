@@ -23,12 +23,15 @@ import com.quantumff.segue.core.testing.repository.FakeServerCapabilitiesReposit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -59,6 +62,7 @@ class DownloadWorkerTest {
 
     /** Songs the server answers differently than with audio. */
     private val answers = ConcurrentHashMap<String, () -> MockResponse>()
+    private val run = DownloadRun()
     private val requested = CopyOnWriteArrayList<String>()
 
     @Before
@@ -123,6 +127,7 @@ class DownloadWorkerTest {
                     transactions = TestTransactionRunner(db),
                     ioDispatcher = Dispatchers.IO,
                 ),
+                run = run,
             )
         }
         return TestListenableWorkerBuilder<DownloadWorker>(ApplicationProvider.getApplicationContext())
@@ -226,6 +231,21 @@ class DownloadWorkerTest {
     }
 
     @Test
+    fun `a request during a run that ends in trouble is not left to the backoff`() = runBlocking<Unit> {
+        queue("a")
+        answers["a"] = {
+            run.ask()
+            status(503)
+        }
+
+        // The work appended for the request starts once this one succeeds.
+        assertThat(run()).isEqualTo(Result.success())
+
+        answers["a"] = { status(503) }
+        assertThat(run()).isEqualTo(Result.retry())
+    }
+
+    @Test
     fun `a song paused and resumed while it downloads is not started twice`() = runBlocking<Unit> {
         queue("a", "b")
         answers["a"] = {
@@ -241,6 +261,22 @@ class DownloadWorkerTest {
         assertThat(run()).isEqualTo(Result.success())
 
         assertThat(requested.count { it == "a" }).isEqualTo(1)
+        assertThat(stateOf("a")).isEqualTo(DownloadState.Completed)
+    }
+
+    @Test
+    fun `a stopped worker lets go of a stalled download and its successor finishes it`() = runBlocking<Unit> {
+        queue("a")
+        answers["a"] = { audio().newBuilder().headersDelay(20, TimeUnit.SECONDS).build() }
+        val stalled = launch(Dispatchers.Default) { run() }
+        while (requested.isEmpty()) delay(10)
+        answers.clear()
+
+        withTimeout(5_000) {
+            stalled.cancel()
+            assertThat(run()).isEqualTo(Result.success())
+        }
+
         assertThat(stateOf("a")).isEqualTo(DownloadState.Completed)
     }
 }

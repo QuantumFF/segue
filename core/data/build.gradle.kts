@@ -13,6 +13,7 @@ dependencies {
     api(libs.androidx.paging.common)
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.work.runtime)
     // ServerCallFactory is an OkHttp Call.Factory.
     api(libs.okhttp.core)

@@ -8,6 +8,8 @@ import android.content.pm.ServiceInfo
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -74,23 +76,88 @@ internal class DownloadProgressTracker @Inject constructor() {
 
 /** Starts the download worker. */
 internal fun interface DownloadScheduler {
-    /** [restart] replaces a running worker, so changed constraints take effect at once. */
+    /**
+     * Makes sure queued songs get downloaded. While the app is showing, the user is asking for
+     * them, so this does not wait for a backoff to pass. [restart] replaces a running worker, so
+     * changed constraints take effect at once.
+     */
     fun schedule(preferences: DownloadPreferences, restart: Boolean)
+
+    /** Tries again now, whatever backoff is left: what failed before may work by now. */
+    fun retryNow(preferences: DownloadPreferences) = schedule(preferences, restart = false)
+}
+
+/**
+ * Whether the worker is downloading at this moment, and whether somebody asked for downloads
+ * meanwhile. In memory, since the worker runs in this process: unlike WorkManager's records it is
+ * never behind, so a request cannot fall between the worker's last song and its result.
+ */
+@Singleton
+internal class DownloadRun @Inject constructor() {
+    private val turn = Mutex()
+
+    /** Both guarded by this object's monitor. */
+    private var running = false
+    private var asked = false
+
+    /**
+     * Runs one worker's [block], after a worker it replaced has let go of its songs: two of them
+     * writing the same partial file would ruin it.
+     */
+    suspend fun <T> takeTurn(block: suspend () -> T): T = turn.withLock {
+        synchronized(this) {
+            running = true
+            asked = false
+        }
+        try {
+            block()
+        } finally {
+            synchronized(this) { running = false }
+        }
+    }
+
+    /** Notes a request. True when the running worker will see to it, or leave it to one appended to it. */
+    @Synchronized
+    fun ask(): Boolean {
+        if (running) asked = true
+        return running
+    }
+
+    /**
+     * Ends the run for a backoff. False when somebody asked for downloads during it: the worker must
+     * then finish instead, so the work appended for that request starts at once.
+     */
+    @Synchronized
+    fun endForBackoff(): Boolean {
+        if (!asked) running = false
+        return !asked
+    }
 }
 
 /**
  * One unique worker drains the queue. Wi-Fi only maps to an unmetered network, charging only to
  * `requiresCharging`. A request while it runs is appended: the running worker picks up new rows
- * anyway, and the appended one ends at once if nothing is left.
+ * anyway, and the appended one ends at once if nothing is left. A request while it waits, be it for
+ * a backoff of up to five hours, replaces it. Only a request nobody is waiting for (the process
+ * started in the background, say by that very work) leaves the backoff alone, so it can grow.
  */
-internal class WorkManagerDownloadScheduler @Inject constructor(private val workManager: WorkManager) :
-    DownloadScheduler {
+internal class WorkManagerDownloadScheduler @Inject constructor(
+    private val workManager: WorkManager,
+    private val run: DownloadRun,
+) : DownloadScheduler {
     override fun schedule(preferences: DownloadPreferences, restart: Boolean) {
+        val showing = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        enqueue(preferences, replace = restart || (showing && !run.ask()))
+    }
+
+    override fun retryNow(preferences: DownloadPreferences) = enqueue(preferences, replace = !run.ask())
+
+    private fun enqueue(preferences: DownloadPreferences, replace: Boolean) {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(constraintsFor(preferences))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
-        val policy = if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE
+        val policy = if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE
         workManager.enqueueUniqueWork(WORK_NAME, policy, request)
     }
 
@@ -126,6 +193,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private val preferences: DownloadPreferencesDataSource,
     private val clock: Clock,
     private val lyrics: SubsonicLyricsRepository,
+    private val run: DownloadRun,
 ) : CoroutineWorker(context, params) {
     private val notifications = DownloadNotifications(context)
     private val finished = AtomicInteger(0)
@@ -146,7 +214,9 @@ internal class DownloadWorker @AssistedInject constructor(
     private val brokenOff = ConcurrentHashMap.newKeySet<Pair<String, String>>()
     private val claiming = Mutex()
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = run.takeTurn { drain() }
+
+    private suspend fun drain(): Result {
         dao.requeueInterrupted()
         if (dao.queuedCount() == 0 || storageLimitReached()) return Result.success()
         try {
@@ -178,7 +248,7 @@ internal class DownloadWorker @AssistedInject constructor(
             }
         }
         val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageLimitReached())
-        return if (unfinished) Result.retry() else Result.success()
+        return if (unfinished && run.endForBackoff()) Result.retry() else Result.success()
     }
 
     private suspend fun claim(): DownloadEntity? = claiming.withLock {

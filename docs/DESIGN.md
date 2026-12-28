@@ -436,6 +436,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - 16dp circle at the bottom-right of the art (cards) or after the title (rows).
   - Queued: outline `arrow-down`. In progress: ring progress. Done: filled check in `success`.
 - Queued songs download whenever the connection allows it:
+  - Pinning, resuming or retrying starts at once, even while the work is waiting out a backoff. So do opening the app and joining another network with songs still queued.
   - A song the server cannot deliver is put aside while the others carry on. It is tried again with the next attempt and becomes Failed after ten of its own failures.
   - While the server or network is out, songs stay Queued however long it lasts, with growing pauses between attempts. An outage never makes a song Failed.
   - Only a whole audio file counts as downloaded. A Wi-Fi login page is never saved as the song, and a partial file is continued only while the server still has the same file.
