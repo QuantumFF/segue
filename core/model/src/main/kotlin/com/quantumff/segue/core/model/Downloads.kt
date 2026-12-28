@@ -112,4 +112,6 @@ data class DownloadOverview(
     val storageLimit: StorageLimit = StorageLimit.None,
     /** Downloads on this device (all servers) fill [storageLimit]: queued songs wait. */
     val limitReached: Boolean = false,
+    /** The device is nearly out of space, and songs wait for that: they start once some is freed. */
+    val deviceFull: Boolean = false,
 )

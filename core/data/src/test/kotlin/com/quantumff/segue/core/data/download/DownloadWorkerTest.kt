@@ -64,6 +64,7 @@ class DownloadWorkerTest {
     private val answers = ConcurrentHashMap<String, () -> MockResponse>()
     private val run = DownloadRun()
     private var extrasRequests = 0
+    private var freeBytes = Long.MAX_VALUE
     private val requested = CopyOnWriteArrayList<String>()
 
     @Before
@@ -77,7 +78,7 @@ class DownloadWorkerTest {
         }
         server.start()
         client.streamBaseUrl = server.url("/stream/").toString()
-        files = DownloadFiles(tmp.newFolder("downloads"))
+        files = DownloadFiles(tmp.newFolder("downloads")) { freeBytes }
         preferences = DownloadPreferencesDataSource(
             PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "prefs.preferences_pb") },
         )
@@ -158,6 +159,21 @@ class DownloadWorkerTest {
         // Tried again with the next attempt, not over and over in this one.
         assertThat(requested.count { it == "bad" }).isEqualTo(1)
         assertThat(result).isEqualTo(Result.retry())
+    }
+
+    @Test
+    fun `a nearly full device starts no new song until space is freed`() = runBlocking<Unit> {
+        queue("a", "b")
+        freeBytes = DownloadFiles.RESERVED_BYTES - 1
+
+        assertThat(run()).isEqualTo(Result.success())
+        assertThat(requested).isEmpty()
+        assertThat(stateOf("a")).isEqualTo(DownloadState.Queued)
+
+        freeBytes = DownloadFiles.RESERVED_BYTES
+        run()
+        assertThat(stateOf("a")).isEqualTo(DownloadState.Completed)
+        assertThat(stateOf("b")).isEqualTo(DownloadState.Completed)
     }
 
     @Test

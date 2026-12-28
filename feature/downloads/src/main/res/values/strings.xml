@@ -7,6 +7,8 @@
     <string name="feature_downloads_storage_limit">%1$s used · limit %2$s</string>
     <string name="feature_downloads_limit_reached_title">Storage limit of %1$s reached</string>
     <string name="feature_downloads_limit_reached_message">New downloads wait until you remove some or raise the limit in Settings › Downloads &amp; storage.</string>
+    <string name="feature_downloads_device_full_title">Your phone is almost full</string>
+    <string name="feature_downloads_device_full_message">Downloads wait until at least 500 MB is free. Free up some space, then open Segue again.</string>
     <string name="feature_downloads_offline_mode">Offline mode</string>
     <string name="feature_downloads_offline_mode_on">Only downloaded music is shown and played</string>
     <string name="feature_downloads_offline_mode_off">Turn on to use only downloaded music</string>

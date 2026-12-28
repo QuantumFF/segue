@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -24,7 +23,8 @@ import kotlinx.coroutines.launch
  *
  * - Pins follow the library: whenever the songs the active server's pins cover change (a library
  *   sync rewrote a pinned playlist, an artist got a new album, an album was refreshed), the
- *   download rows are reconciled. Room notifies on writes, so this is event-driven, not polled.
+ *   download rows are reconciled. So they are when the last of the new songs has arrived, for the
+ *   songs those replace. Room notifies on writes, so this is event-driven, not polled.
  * - Covers and lyrics missing from what is already downloaded are fetched ([DownloadExtras]).
  * - Queued downloads left from the last run get their worker scheduled again.
  * - Files of servers that were signed out are deleted.
@@ -53,9 +53,8 @@ class DownloadInitializer @Inject internal constructor(
                     if (serverId == null) {
                         emptyFlow()
                     } else {
-                        dao.observePinMembership(serverId)
-                            .map { serverId to DownloadPlanner.desiredSongs(it) }
-                            .distinctUntilChanged()
+                        repository.reconcileBasis(serverId)
+                            .map { serverId to it }
                             // A sync writes in batches; reconcile once it settles.
                             .debounce(RECONCILE_DEBOUNCE_MILLIS)
                     }

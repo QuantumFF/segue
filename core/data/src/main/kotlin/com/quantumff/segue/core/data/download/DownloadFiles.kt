@@ -15,12 +15,17 @@ import javax.inject.Singleton
  * are in the server's `covers` folder ([DownloadedCovers]).
  */
 @Singleton
-internal class DownloadFiles private constructor(rootDirectory: () -> File) {
-    constructor(root: File) : this({ root })
+internal class DownloadFiles private constructor(
+    rootDirectory: () -> File,
+    private val availableBytes: (File) -> Long,
+) {
+    /** For tests: [availableBytes] is the free space, which the volume they run on does not decide. */
+    constructor(root: File, availableBytes: () -> Long = { Long.MAX_VALUE }) : this({ root }, { availableBytes() })
 
     /** Resolves `filesDir` on first use: it is built during `Application.onCreate`, on the main thread. */
     @Inject
-    constructor(@ApplicationContext context: Context) : this({ File(context.filesDir, DIRECTORY) })
+    constructor(@ApplicationContext context: Context) :
+        this({ File(context.filesDir, DIRECTORY) }, { StatFs(it.path).availableBytes })
 
     val root: File by lazy(rootDirectory)
 
@@ -75,14 +80,23 @@ internal class DownloadFiles private constructor(rootDirectory: () -> File) {
 
     fun freeBytes(): Long {
         root.mkdirs()
-        return StatFs(root.path).availableBytes
+        return availableBytes(root)
     }
+
+    /**
+     * Whether so little space is left on the volume that no new song may start. Android and other apps
+     * need some too: on a full disk nothing saves, the app's own settings and queue included.
+     */
+    fun isDeviceFull(): Boolean = freeBytes() < RESERVED_BYTES
 
     private fun safeName(value: String): String = value.replace(UNSAFE, "_")
 
     companion object {
         const val DIRECTORY = "downloads"
         const val PART_SUFFIX = ".part"
+
+        /** Free space downloads leave alone. */
+        const val RESERVED_BYTES = 500_000_000L
         private const val COVERS_DIRECTORY = "covers"
         private const val SOURCE_SUFFIX = ".source"
         private val UNSAFE = Regex("[^A-Za-z0-9._-]")

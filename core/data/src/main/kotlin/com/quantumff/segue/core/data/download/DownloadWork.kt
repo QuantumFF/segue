@@ -178,9 +178,9 @@ internal class WorkManagerDownloadScheduler @Inject constructor(
  * or the network is out, songs go back in the queue and the worker is retried later (with backoff,
  * once the constraints hold again), however often it takes. A song with trouble of its own is put
  * aside until the next attempt while the others carry on, and fails after [MAX_ATTEMPTS]. A run
- * tries each song once, so it always ends. Once the storage limit is full no new song starts: the
- * rest stay queued until space is freed or the limit is raised, which schedules the worker again. A
- * song that completes gets its lyrics kept too; covers have work of their own ([DownloadExtras]),
+ * tries each song once, so it always ends. Once the storage limit is full, or the device nearly so
+ * ([DownloadFiles.isDeviceFull]), no new song starts: the rest stay queued until space is freed or the
+ * limit is raised, which schedules the worker again, as opening the app does ([DownloadWaker]). A song that completes gets its lyrics kept too; covers have work of their own ([DownloadExtras]),
  * asked for again as a run ends.
  */
 @HiltWorker
@@ -220,7 +220,7 @@ internal class DownloadWorker @AssistedInject constructor(
 
     private suspend fun drain(): Result {
         dao.requeueInterrupted()
-        if (dao.queuedCount() == 0 || storageLimitReached()) return Result.success()
+        if (dao.queuedCount() == 0 || storageFull()) return Result.success()
         try {
             setForeground(foregroundInfo())
         } catch (e: IllegalStateException) {
@@ -233,7 +233,7 @@ internal class DownloadWorker @AssistedInject constructor(
             coroutineScope {
                 repeat(CONCURRENCY) {
                     launch {
-                        while (!out.get() && !storageLimitReached()) {
+                        while (!out.get() && !storageFull()) {
                             val row = claim() ?: break
                             downloadOne(row, quality)
                             underWay -= row.key
@@ -252,7 +252,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 extras.schedule()
             }
         }
-        val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageLimitReached())
+        val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageFull())
         return if (unfinished && run.endForBackoff()) Result.retry() else Result.success()
     }
 
@@ -263,8 +263,8 @@ internal class DownloadWorker @AssistedInject constructor(
     private val DownloadEntity.key get() = serverId to songId
 
     /** Device-wide, so a second server's downloads count too. Songs already running finish. */
-    private suspend fun storageLimitReached(): Boolean =
-        preferences.preferences.first().storageLimit.isReachedBy(dao.totalBytes())
+    private suspend fun storageFull(): Boolean =
+        preferences.preferences.first().storageLimit.isReachedBy(dao.totalBytes()) || files.isDeviceFull()
 
     private suspend fun downloadOne(row: DownloadEntity, quality: StreamingQuality) {
         // Lyrics are kept with downloads; best effort, so they never fail the song.

@@ -36,6 +36,8 @@ data class DownloadsUiState(
     val storageLimit: StorageLimit = StorageLimit.None,
     /** The storage limit is full: queued downloads wait until space is freed or the limit raised. */
     val limitReached: Boolean = false,
+    /** The device is nearly out of space: queued downloads wait until some is freed. */
+    val deviceFull: Boolean = false,
     /** The manual "Offline mode" switch. */
     val forceOffline: Boolean = false,
     /** Offline right now: the switch, or no network. */
@@ -72,6 +74,7 @@ data class DownloadsUiState(
                 freeBytes = overview.freeBytes,
                 storageLimit = overview.storageLimit,
                 limitReached = overview.limitReached,
+                deviceFull = overview.deviceFull,
                 forceOffline = forceOffline,
                 isOffline = isOffline,
             )

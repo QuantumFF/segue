@@ -171,6 +171,12 @@ internal class OfflineDownloadRepository @Inject constructor(
     /** Removals waiting on their Undo, whose songs [reconcile] keeps. Guarded by [reconcileMutex]. */
     private val held = mutableSetOf<HeldRemoval>()
 
+    /**
+     * By server, the downloaded songs that left a pinned item while its new ones are still to come,
+     * which [reconcile] keeps meanwhile. Guarded by [reconcileMutex].
+     */
+    private val outgoing = mutableMapOf<String, Set<String>>()
+
     override val preferences: Flow<DownloadPreferences> = preferenceSource.preferences
 
     override val overview: Flow<DownloadOverview> = clients.forActiveServer(DownloadOverview()) { serverId ->
@@ -196,6 +202,7 @@ internal class OfflineDownloadRepository @Inject constructor(
                 freeBytes = freeBytes,
                 storageLimit = limit,
                 limitReached = limitReached,
+                deviceFull = freeBytes < DownloadFiles.RESERVED_BYTES && rows.any { it.state in RUNNING },
             )
         }.conflate().flowOn(ioDispatcher)
     }
@@ -332,18 +339,60 @@ internal class OfflineDownloadRepository @Inject constructor(
     }
 
     /**
-     * Makes the server's download rows match its pins: queues songs a pin covers that have no row,
-     * and deletes rows, files and kept lyrics of songs no pin covers any more, except those a removal still
-     * waiting on its Undo holds back ([unpinUndoably]). Covers nothing downloaded shows any more go
-     * with the songs, or with a pin that was just removed ([unpinned]); missing ones are asked for.
+     * What [reconcile] goes by, so it is due whenever this changes: the songs the server's pins cover,
+     * and whether downloaded songs that left them have to stay for now ([awaitsSongs]).
      */
-    suspend fun reconcile(serverId: String, unpinned: Boolean = false) = withContext(ioDispatcher) {
+    fun reconcileBasis(serverId: String): Flow<Pair<Set<String>, Boolean>> = combine(
+        dao.observePinMembership(serverId).map { DownloadPlanner.desiredSongs(it) }.distinctUntilChanged(),
+        dao.observeAll(serverId),
+        preferenceSource.preferences.map { it.storageLimit }.distinctUntilChanged(),
+    ) { desired, rows, limit -> desired to awaitsSongs(desired, rows, limit) }
+        .conflate()
+        .distinctUntilChanged()
+        .flowOn(ioDispatcher)
+
+    /**
+     * Whether some of the [desired] songs are still to be downloaded and can be. Without space for them
+     * they would wait for the very songs they replace.
+     */
+    private suspend fun awaitsSongs(desired: Set<String>, rows: List<DownloadEntity>, limit: StorageLimit): Boolean {
+        val states = rows.associate { it.songId to it.state }
+        return desired.any { states[it] == null || states[it] in UNFINISHED } &&
+            !limit.isReachedBy(dao.totalBytes()) &&
+            !files.isDeviceFull()
+    }
+
+    /**
+     * Makes the server's download rows match its pins: queues songs a pin covers that have no row,
+     * and deletes rows, files and kept lyrics of songs no pin covers any more. Kept for now are those a
+     * removal still waiting on its Undo holds back ([unpinUndoably]), and downloaded songs that left a
+     * pinned item, as when a playlist changed on the server, until the songs still to come are there: on
+     * mobile data that can take days. A pin that was just removed ([unpinned]) takes its songs with it.
+     * Covers nothing downloaded shows any more go with the songs, or with that pin; missing ones are
+     * asked for.
+     */
+    suspend fun reconcile(serverId: String, unpinned: Boolean = false) = reconcile(serverId, unpinned, done = null)
+
+    /** [reconcile], no longer holding back the songs of [done], a removal its Undo can't take back any more. */
+    private suspend fun reconcile(serverId: String, unpinned: Boolean, done: HeldRemoval?) = withContext(ioDispatcher) {
         reconcileMutex.withLock {
+            done?.let { held -= it }
             val desired = DownloadPlanner.desiredSongs(dao.pinMembership(serverId))
             val existing = dao.getAll(serverId).associateBy { it.songId }
             val plan = DownloadPlanner.plan(desired, existing.keys)
             val heldHere = held.filter { it.pin.serverId == serverId }
-            val toRemove = plan.toRemove - heldHere.flatMapTo(HashSet()) { it.songs }
+            val orphans = plan.toRemove - heldHere.flatMapTo(HashSet()) { it.songs }
+            val limit = preferenceSource.preferences.first().storageLimit
+            val kept = if (awaitsSongs(desired, existing.values.toList(), limit)) {
+                val left = outgoing[serverId].orEmpty()
+                orphans.filterTo(HashSet()) {
+                    existing[it]?.state == DownloadState.Completed && (!unpinned || it in left)
+                }
+            } else {
+                emptySet()
+            }
+            outgoing[serverId] = kept
+            val toRemove = orphans - kept
             if (toRemove.isNotEmpty()) {
                 // Rows first, so the player and the worker stop using the files before they go.
                 dao.delete(serverId, toRemove)
@@ -381,10 +430,7 @@ internal class OfflineDownloadRepository @Inject constructor(
     ) : PendingRemoval {
         private val settled = AtomicBoolean(false)
 
-        override fun commit() = settle {
-            reconcileMutex.withLock { held -= this }
-            reconcile(pin.serverId, unpinned = true)
-        }
+        override fun commit() = settle { reconcile(pin.serverId, unpinned = true, done = this) }
 
         override fun undo() = settle {
             reconcileMutex.withLock {
@@ -429,5 +475,8 @@ internal class OfflineDownloadRepository @Inject constructor(
     private companion object {
         /** The states a song is in until it is finished, paused or failed. */
         val RUNNING = listOf(DownloadState.Queued, DownloadState.Downloading)
+
+        /** The states of a song that may still arrive. */
+        val UNFINISHED = RUNNING + DownloadState.Paused
     }
 }
