@@ -9,6 +9,7 @@ import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.SongEntity
 import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.StreamingQuality
+import com.quantumff.segue.core.network.SubsonicException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -79,12 +80,23 @@ class HttpSongDownloaderTest {
         val target = files.fileFor(SERVER_ID, "s1", "audio")
         target.parentFile?.mkdirs()
         files.partFileFor(target).writeText("abc")
-        server.enqueue(response(206, "def", "Content-Type" to "audio/mpeg"))
+        server.enqueue(response(206, "def", "Content-Type" to "audio/mpeg", "Content-Range" to "bytes 3-5/6"))
 
         val outcome = downloader().download(row, StreamingQuality.Original, { _, _ -> }, { true })
 
         assertThat(server.takeRequest().headers["Range"]).isEqualTo("bytes=3-")
         assertThat((outcome as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
+    }
+
+    @Test
+    fun `a part that does not say where it belongs restarts the file`() = runTest {
+        val target = files.fileFor(SERVER_ID, "s1", "audio")
+        target.parentFile?.mkdirs()
+        files.partFileFor(target).writeText("abc")
+        server.enqueue(response(206, "abcdef", "Content-Type" to "audio/mpeg"))
+        server.enqueue(response(200, "abcdef", "Content-Type" to "audio/mpeg"))
+
+        assertThat((download() as DownloadOutcome.Completed).file.readText()).isEqualTo("abcdef")
     }
 
     @Test
@@ -101,11 +113,11 @@ class HttpSongDownloaderTest {
     }
 
     @Test
-    fun `a subsonic error body fails and a server error retries`() = runTest {
+    fun `a song the server does not have fails and a server error retries`() = runTest {
         server.enqueue(
             response(
                 200,
-                """{"subsonic-response":{"status":"failed"}}""",
+                """{"subsonic-response":{"status":"failed","error":{"code":70,"message":"not found"}}}""",
                 "Content-Type" to "application/json",
             ),
         )
@@ -161,8 +173,9 @@ class HttpSongDownloaderTest {
         server.enqueue(response(200, page))
         server.enqueue(response(200, page, "Content-Type" to "application/octet-stream"))
         server.enqueue(response(200, "Please sign in", "Content-Type" to "text/plain"))
+        server.enqueue(response(200, "Please sign in"))
 
-        repeat(6) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
+        repeat(7) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
 
         assertThat(savedSongs()).isEmpty()
     }
@@ -180,11 +193,38 @@ class HttpSongDownloaderTest {
 
     @Test
     fun `a subsonic error without a telling type is not saved`() = runTest {
-        val xml = """<?xml version="1.0"?><subsonic-response status="failed"/>"""
+        val xml = """<?xml version="1.0"?><subsonic-response><error code="70" message="gone"/></subsonic-response>"""
         server.enqueue(response(200, xml, "Content-Type" to "application/octet-stream"))
-        server.enqueue(response(200, """{"subsonic-response":{"status":"failed"}}"""))
+        server.enqueue(response(200, """{"subsonic-response":{"error":{"code": 70}}}"""))
 
         repeat(2) { assertThat(download()).isInstanceOf(DownloadOutcome.Failed::class.java) }
+        assertThat(savedSongs()).isEmpty()
+    }
+
+    private suspend fun TestScope.troubleWith(answer: MockResponse): DownloadOutcome.Trouble {
+        server.enqueue(answer)
+        return (download() as DownloadOutcome.Retry).trouble
+    }
+
+    @Test
+    fun `a busy server or a rejected login does not fail the song`() = runTest {
+        fun error(code: Int) = response(200, """{"subsonic-response":{"error":{"code":$code}}}""")
+
+        assertThat(troubleWith(error(0))).isEqualTo(DownloadOutcome.Trouble.ThisSong)
+        assertThat(troubleWith(error(40))).isEqualTo(DownloadOutcome.Trouble.Everything)
+        assertThat(troubleWith(response(403, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
+    }
+
+    @Test
+    fun `an HTTP error is about the song only while the server itself answers`() = runTest {
+        assertThat(troubleWith(response(500, ""))).isEqualTo(DownloadOutcome.Trouble.ThisSong)
+        server.enqueue(response(404, ""))
+        assertThat(download()).isInstanceOf(DownloadOutcome.Failed::class.java)
+
+        // A proxy whose server was stopped.
+        client.pingError = SubsonicException.Http(404)
+        assertThat(troubleWith(response(404, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
+        assertThat(troubleWith(response(500, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
     }
 
     @Test

@@ -15,7 +15,9 @@ import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.data.testing.networkSong
 import com.quantumff.segue.core.data.testing.pendingStars
+import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.ServerCapabilities
 import com.quantumff.segue.core.network.SubsonicClient
 import com.quantumff.segue.core.network.model.NetworkLyricLine
@@ -68,6 +70,7 @@ class PlaylistAndAlbumRepositoryTest {
         db.albumDao(),
         db.songDao(),
         db.albumListDao(),
+        db.downloadDao(),
         libraryWriter(db),
         TestTransactionRunner(db),
         offlineMode,
@@ -170,6 +173,18 @@ class PlaylistAndAlbumRepositoryTest {
 
         assertThat(repository.album("gone").first()).isNull()
         assertThat(repository.albumSongs("gone").first()).isEmpty()
+    }
+
+    @Test
+    fun `refreshing a downloaded album the server can't find keeps it`() = runTest {
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(networkAlbum("al")))
+        db.downloadDao().upsert(DownloadEntity(SERVER_ID, "al-s1", DownloadState.Completed, updatedAt = 1))
+        val repository = albums()
+
+        val error = runCatching { repository.refreshAlbum("al") }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.NotFound::class.java)
+        assertThat(repository.albumSongs("al").first()).hasSize(2)
     }
 
     /** Stores an album of two songs with only the first of them, as a playlist's sync would. */

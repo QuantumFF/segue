@@ -9,6 +9,7 @@ import com.quantumff.segue.core.data.util.executeCancellably
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.model.StreamingQuality
+import com.quantumff.segue.core.network.SubsonicClient
 import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
@@ -86,8 +87,9 @@ internal class HttpSongDownloader @Inject constructor(
     ): DownloadOutcome = withContext(ioDispatcher) {
         val original = quality.maxBitRateKbps == 0 && quality.format == null
         val calls: Call.Factory
+        val client: SubsonicClient
         val url = try {
-            val client = clients.client(row.serverId)
+            client = clients.client(row.serverId)
             calls = client.callFactory
             if (original) {
                 client.streamUrl(row.songId, maxBitRateKbps = null, format = RAW, timeOffsetSeconds = null)
@@ -114,13 +116,13 @@ internal class HttpSongDownloader @Inject constructor(
                     .apply { source.validator?.let { header("If-Range", it) } }
                     .build()
                 calls.newCall(request).executeCancellably { response ->
-                    receive(response, part, target, source, onProgress, stillWanted)
+                    receive(client, response, part, target, source, onProgress, stillWanted)
                 }
             } else {
                 null
             }
             resumed ?: calls.newCall(Request.Builder().url(url).build()).executeCancellably { response ->
-                receive(response, part, target, resuming = null, onProgress, stillWanted)
+                receive(client, response, part, target, resuming = null, onProgress, stillWanted)
             } ?: DownloadOutcome.Retry(0, null, "Not the range asked for", Trouble.ThisSong)
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
@@ -134,6 +136,7 @@ internal class HttpSongDownloader @Inject constructor(
      */
     @Suppress("CyclomaticComplexMethod", "ReturnCount", "LongParameterList")
     private suspend fun receive(
+        client: SubsonicClient,
         response: Response,
         part: File,
         target: File,
@@ -152,7 +155,7 @@ internal class HttpSongDownloader @Inject constructor(
             return if (sizes.isNotEmpty() && sizes.all { it == existing }) finish(part, target) else null
         }
         val append = code == HTTP_PARTIAL && resuming != null
-        refusal(response, existing, append)?.let { return it }
+        refusal(client, response, existing, append)?.let { return it }
 
         val length = response.body.contentLength().takeIf { it >= 0 }
         val validator = response.validator()
@@ -162,6 +165,8 @@ internal class HttpSongDownloader @Inject constructor(
         }
         if (code == HTTP_PARTIAL && rangeStart != null && rangeStart != existing) return null
         if (append) {
+            // Without a range there is no telling where these bytes belong.
+            if (rangeStart == null) return null
             val otherSize = total != null && resuming.total != null && total != resuming.total
             val otherVersion = validator != null && resuming.validator != null && validator != resuming.validator
             if (otherSize || otherVersion) return null
@@ -214,19 +219,29 @@ internal class HttpSongDownloader @Inject constructor(
         }
     }
 
-    /** The outcome of an answer that is not the song: an HTTP error, a Subsonic error or a web page. */
+    /**
+     * The outcome of an answer that is not the song: an HTTP error, a Subsonic error or a web page.
+     * Only the server itself can fail a song for good. A proxy in front of a stopped server answers with
+     * errors too, so an HTTP error that could be about the song alone counts once the server [answers].
+     */
     @Suppress("ReturnCount")
-    private fun refusal(response: Response, existing: Long, append: Boolean): DownloadOutcome? {
+    private suspend fun refusal(
+        client: SubsonicClient,
+        response: Response,
+        existing: Long,
+        append: Boolean,
+    ): DownloadOutcome? {
         val code = response.code
         val failure = "HTTP $code"
-        when {
-            code == HTTP_TOO_MANY_REQUESTS || code in SERVER_OUT ->
-                return DownloadOutcome.Retry(existing, null, failure, Trouble.Everything)
+        if (!response.isSuccessful) {
+            return when {
+                code in SERVER_OUT || code in NOT_LET_IN || !client.answers() ->
+                    DownloadOutcome.Retry(existing, null, failure, Trouble.Everything)
 
-            code == HTTP_REQUEST_TIMEOUT || code >= HTTP_SERVER_ERROR ->
-                return DownloadOutcome.Retry(existing, null, failure, Trouble.ThisSong)
+                code == HTTP_NOT_FOUND || code == HTTP_GONE -> DownloadOutcome.Failed(failure)
 
-            !response.isSuccessful -> return DownloadOutcome.Failed(failure)
+                else -> DownloadOutcome.Retry(existing, null, failure, Trouble.ThisSong)
+            }
         }
         val type = response.header("Content-Type").orEmpty().lowercase()
         // The rest of a file can hold any bytes; only its start tells what it is.
@@ -235,17 +250,28 @@ internal class HttpSongDownloader @Inject constructor(
         val isPage = "html" in type || (markup && HTML.containsMatchIn(start))
         val isError = type.startsWith("application/json") || "xml" in type || start.startsWith("<?xml") ||
             start.startsWith("<subsonic-response") || (start.startsWith("{") && "subsonic-response" in start)
-        val isPlainText = type.startsWith("text/") && start.isNotEmpty() && start.count(::isBinary) <= 1
+        val isPlainText =
+            (type.isEmpty() || type.startsWith("text/")) && start.isNotEmpty() && start.count(::isBinary) <= 1
         return when {
             // The login page of a Wi-Fi or a proxy: every song would get it.
             isPage -> DownloadOutcome.Retry(existing, null, "Got a web page instead of the song", Trouble.Everything)
 
             // Subsonic reports errors (song not found, transcoding failed) as a 200 JSON or XML body.
-            isError -> DownloadOutcome.Failed("The server refused the download")
+            isError -> subsonicError(ERROR_CODE.find(start)?.groupValues?.get(1)?.toIntOrNull(), existing)
 
             isPlainText -> DownloadOutcome.Retry(existing, null, "Got text instead of the song", Trouble.Everything)
 
             else -> null
+        }
+    }
+
+    /** Busy or rejecting the login, the server says nothing about the song: only "not found" is final. */
+    private fun subsonicError(code: Int?, existing: Long): DownloadOutcome {
+        val reason = "The server refused the download"
+        return when (code) {
+            SUBSONIC_NOT_FOUND -> DownloadOutcome.Failed(reason)
+            in SUBSONIC_LOGIN_ERRORS -> DownloadOutcome.Retry(existing, null, reason, Trouble.Everything)
+            else -> DownloadOutcome.Retry(existing, null, reason, Trouble.ThisSong)
         }
     }
 
@@ -297,13 +323,23 @@ internal class HttpSongDownloader @Inject constructor(
         const val CHECK_EVERY_BYTES = 512L * 1024
         const val PEEK_BYTES = 1024L
         const val HTTP_PARTIAL = 206
-        const val HTTP_REQUEST_TIMEOUT = 408
+        const val HTTP_NOT_FOUND = 404
+        const val HTTP_GONE = 410
         const val HTTP_RANGE_NOT_SATISFIABLE = 416
-        const val HTTP_TOO_MANY_REQUESTS = 429
-        const val HTTP_SERVER_ERROR = 500
+        const val SUBSONIC_NOT_FOUND = 70
+        val SUBSONIC_LOGIN_ERRORS = 40..44
 
-        /** Bad gateway, unavailable, gateway timeout, a network login, and a proxy that cannot reach the server. */
-        val SERVER_OUT = setOf(502, 503, 504, 511) + (520..530)
+        /**
+         * Too many requests, bad gateway, unavailable, gateway timeout, a network login, and a proxy that
+         * cannot reach the server.
+         */
+        val SERVER_OUT = setOf(429, 502, 503, 504, 511) + (520..530)
+
+        /** The server or a proxy wants a login: every song would get it. */
+        val NOT_LET_IN = setOf(401, 403, 407)
+
+        /** The code of a Subsonic error, in XML or JSON. */
+        val ERROR_CODE = Regex("""\bcode"?\s*[=:]\s*"?(\d+)""")
         val CONTENT_RANGE = Regex("""bytes (?:(\d+)-\d+|\*)/(\d+|\*)""")
         val HTML = Regex("""<(?:!doctype\s+html|html)\b""", RegexOption.IGNORE_CASE)
     }

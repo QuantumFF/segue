@@ -33,6 +33,7 @@ internal fun libraryWriter(db: SegueDatabase) = LibraryWriter(
     db.songDao(),
     db.playlistDao(),
     db.pendingStarDao(),
+    db.downloadDao(),
     TestTransactionRunner(db),
 )
 

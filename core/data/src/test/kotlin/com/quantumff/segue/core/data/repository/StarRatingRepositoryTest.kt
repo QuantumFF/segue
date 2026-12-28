@@ -85,6 +85,16 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `favoriting behind a Wi-Fi sign-in page keeps the favorite and reports no failure`() = runTest {
+        server.nextWriteError = SubsonicException.Malformed(java.io.IOException("<html>"))
+
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(flushRequests).containsExactly(SERVER_ID)
+    }
+
+    @Test
     fun `a waiting favorite is sent once, by a flush in a new process`() = runTest {
         goOffline()
         repository().setStarred(MediaKind.Song, "al-s1", starred = true)

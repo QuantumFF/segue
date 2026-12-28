@@ -501,4 +501,32 @@ class LibrarySynchronizerTest {
         synchronizer.syncPlaylists(SERVER_ID)
         assertThat(pinnedSongs()).isEmpty()
     }
+
+    @Test
+    fun `an album or playlist sent with only some of its songs keeps the downloaded ones`() = runTest {
+        seedLibrary()
+        val synchronizer = synchronizer()
+        synchronizer.sync(SERVER_ID)
+        downloaded("al1-s2")
+        pin(PinKind.Playlist, "p1")
+        val album = server.albums.getValue("al1")
+        val playlist = server.playlists.getValue("p1").copy(songCount = 2)
+        server.playlists["p1"] = playlist.copy(changed = "2024-02-01T00:00:00Z")
+        synchronizer.syncPlaylists(SERVER_ID)
+
+        // The files of al1-s2 are missing: the server counts it, but leaves it out.
+        server.albums["al1"] = album.copy(song = album.song.filterNot { it.id == "al1-s2" })
+        val short = playlist.entry.filterNot { it.id == "al1-s2" }
+        server.playlists["p1"] = playlist.copy(changed = "2024-03-01T00:00:00Z", entry = short)
+        synchronizer.sync(SERVER_ID, fullRefresh = true)
+        assertThat(songIds("al1")).containsExactly("al1-s1", "al1-s2")
+        assertThat(pinnedSongs()).containsExactly("al2-s1", "al1-s2")
+
+        // Taken off both on the server: it counts one less.
+        server.albums["al1"] = server.albums.getValue("al1").copy(songCount = 1)
+        server.playlists["p1"] = playlist.copy(changed = "2024-04-01T00:00:00Z", entry = short, songCount = 1)
+        synchronizer.sync(SERVER_ID, fullRefresh = true)
+        assertThat(songIds("al1")).containsExactly("al1-s1")
+        assertThat(pinnedSongs()).containsExactly("al2-s1")
+    }
 }

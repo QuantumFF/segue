@@ -47,12 +47,14 @@ internal class DownloadExtras @Inject constructor(
 
     /**
      * Tries everything missing once, [CONCURRENCY] at a time, covers first. Stops early when nothing
-     * works any more. What it kept stays, so a stopped pass is resumed by the next.
+     * works any more. What it kept stays, so a stopped pass is resumed by the next. The order differs
+     * each time, so a few that never work can't keep stopping it short of the rest.
      */
     suspend fun keepMissing(): Outcome = turn.withLock {
         val servers = dao.serverIds()
-        val jobs = servers.flatMap { server -> covers.missing(server).map { Job(server, it, isCover = true) } } +
-            servers.flatMap { server -> lyrics.missing(server).map { Job(server, it, isCover = false) } }
+        val jobs =
+            servers.flatMap { server -> covers.missing(server).map { Job(server, it, isCover = true) } }.shuffled() +
+                servers.flatMap { server -> lyrics.missing(server).map { Job(server, it, isCover = false) } }.shuffled()
         val next = AtomicInteger(0)
         val failed = AtomicInteger(0)
         val failedInARow = AtomicInteger(0)

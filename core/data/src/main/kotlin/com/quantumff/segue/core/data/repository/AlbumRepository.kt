@@ -14,6 +14,7 @@ import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.database.TransactionRunner
 import com.quantumff.segue.core.database.dao.AlbumDao
 import com.quantumff.segue.core.database.dao.AlbumListDao
+import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.SongEntity
@@ -89,6 +90,7 @@ internal class OfflineFirstAlbumRepository @Inject constructor(
     private val albumDao: AlbumDao,
     private val songDao: SongDao,
     private val albumListDao: AlbumListDao,
+    private val downloadDao: DownloadDao,
     private val writer: LibraryWriter,
     private val transactions: TransactionRunner,
     private val offlineMode: OfflineModeRepository,
@@ -195,7 +197,12 @@ internal class OfflineFirstAlbumRepository @Inject constructor(
         val album = try {
             remote { clients.client(serverId).getAlbum(id) }
         } catch (e: RemoteException.NotFound) {
-            albumDao.deleteByIds(serverId, listOf(id))
+            // One with downloads is left to a full sync, which can tell whether the whole library is missing.
+            if (id !in
+                downloadDao.observeDownloadedAlbumIds(serverId).first()
+            ) {
+                albumDao.deleteByIds(serverId, listOf(id))
+            }
             throw e
         }
         writer.writeAlbums(serverId, listOf(album))

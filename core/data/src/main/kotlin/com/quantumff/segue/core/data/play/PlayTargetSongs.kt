@@ -34,19 +34,20 @@ class PlayTargetSongs @Inject constructor(
     /** One [songsFor] call. Once the server can't be reached it asks for nothing more and uses what Room has. */
     private inner class Lookup {
         private var isServerUnreachable = false
+        private val roomOnly get() = offlineMode.isOffline.value || isServerUnreachable
 
         suspend fun songsFor(target: PlayTarget): List<Song> = when (target) {
             is PlayTarget.Songs -> target.songs
 
             is PlayTarget.Album -> albumSongs(target.albumId)
 
-            is PlayTarget.Playlist -> if (isServerUnreachable) {
+            is PlayTarget.Playlist -> if (roomOnly) {
                 playlists.playlistSongs(target.playlistId).first()
             } else {
                 playlists.songsForPlayback(target.playlistId)
             }
 
-            is PlayTarget.Artist -> if (offlineMode.isOffline.value || isServerUnreachable) {
+            is PlayTarget.Artist -> if (roomOnly) {
                 artistSongsOnDevice(target.artistId)
             } else {
                 artistSongs(target.artistId)

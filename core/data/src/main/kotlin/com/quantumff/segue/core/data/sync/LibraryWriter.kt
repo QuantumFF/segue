@@ -7,12 +7,14 @@ import com.quantumff.segue.core.data.model.songEntities
 import com.quantumff.segue.core.database.TransactionRunner
 import com.quantumff.segue.core.database.dao.AlbumDao
 import com.quantumff.segue.core.database.dao.ArtistDao
+import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.PendingStarDao
 import com.quantumff.segue.core.database.dao.PlaylistDao
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.network.model.NetworkAlbum
 import com.quantumff.segue.core.network.model.NetworkArtist
@@ -33,6 +35,7 @@ internal class LibraryWriter @Inject constructor(
     private val songDao: SongDao,
     private val playlistDao: PlaylistDao,
     private val pendingStarDao: PendingStarDao,
+    private val downloadDao: DownloadDao,
     private val transactions: TransactionRunner,
 ) {
     /** Returns the artists as stored. */
@@ -43,7 +46,8 @@ internal class LibraryWriter @Inject constructor(
     /**
      * Stores albums from `getAlbum` with their complete track lists. An album that came without songs
      * is left as it is if its songs are known: Navidrome answers like that while the files are missing,
-     * for example when its music folder isn't mounted, and downloads must outlive that.
+     * for example when its music folder isn't mounted, and downloads must outlive that. So must those
+     * of an album that came with fewer songs than it had, while the server still counts as many.
      */
     suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>) {
         transactions.run { songDao.deleteByIds(serverId, writeAlbumsKeepingRemovedSongs(serverId, albums)) }
@@ -59,11 +63,18 @@ internal class LibraryWriter @Inject constructor(
             val leftAlone = songDao.getByAlbumIds(serverId, withoutSongs).mapTo(HashSet()) { it.albumId }
             val written = albums.filterNot { it.id in leftAlone }
             val ids = written.map { it.id }
+            val someFilesMissing = written.filter { album ->
+                album.song.size < album.songCount &&
+                    album.songCount >= (albumDao.observe(serverId, album.id).first()?.songCount ?: 0)
+            }
             writeAlbumSummaries(serverId, written)
             albumDao.replaceAlbumArtists(serverId, ids, written.flatMap { it.artistCrossRefs(serverId) })
             albumDao.replaceAlbumGenres(serverId, ids, written.flatMap { it.genreCrossRefs(serverId) })
             val songs = written.flatMap { it.song.songEntities(serverId) }
+            val known = songDao.getByAlbumIds(serverId, someFilesMissing.map { it.id })
+            val unavailable = downloaded(serverId, known).mapTo(HashSet()) { it.id }
             songDao.replaceSongsOfAlbums(serverId, ids, songs.keepingPendingStars(serverId), deleteRemoved = false)
+                .filterNot { it in unavailable }
         }
 
     /** Stores albums from a list endpoint. Their songs are left alone. Returns the albums as stored. */
@@ -74,18 +85,30 @@ internal class LibraryWriter @Inject constructor(
 
     /**
      * Stores playlists from `getPlaylist`, with their entries as songs. One that counts songs but came
-     * without any is left as it is if its songs are known, as in [writeAlbums].
+     * without any is left as it is if its songs are known, as in [writeAlbums]. One that came with fewer
+     * than it had, while the server counts as many as before, keeps the downloaded ones at its end.
      */
     suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>) {
         transactions.run {
             playlists.forEach { playlist ->
-                val filesMissing = playlist.entry.isEmpty() && playlist.songCount > 0
-                if (filesMissing && playlistDao.observeSongs(serverId, playlist.id).first().isNotEmpty()) return@forEach
-                val songs = writeSongs(serverId, playlist.entry)
-                playlistDao.replacePlaylist(playlist.asEntity(serverId), songs.map { it.id })
+                val known = playlistDao.observeSongs(serverId, playlist.id).first()
+                if (playlist.entry.isEmpty() && playlist.songCount > 0 && known.isNotEmpty()) return@forEach
+                val before = playlistDao.observe(serverId, playlist.id).first()?.songCount ?: 0
+                val songs = writeSongs(serverId, playlist.entry).map { it.id }
+                val someFilesMissing =
+                    songs.size < minOf(known.size, playlist.songCount) && playlist.songCount >= before
+                val unavailable = if (someFilesMissing) {
+                    downloaded(serverId, known).map { it.id }.filterNot { it in songs }
+                } else {
+                    emptyList()
+                }
+                playlistDao.replacePlaylist(playlist.asEntity(serverId), songs + unavailable)
             }
         }
     }
+
+    private suspend fun downloaded(serverId: String, songs: List<SongEntity>): List<SongEntity> =
+        songs.filter { downloadDao.get(serverId, it.id)?.state == DownloadState.Completed }
 
     /** Returns the songs as stored, in the order given. Directories are left out. */
     suspend fun writeSongs(serverId: String, songs: List<NetworkChild>): List<SongEntity> = transactions.run {

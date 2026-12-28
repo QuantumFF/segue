@@ -35,6 +35,7 @@ class MediaBrowseRepositoryTest {
             db.albumDao(),
             db.songDao(),
             db.albumListDao(),
+            db.downloadDao(),
             libraryWriter(db),
             TestTransactionRunner(db),
             FakeOfflineModeRepository(),

@@ -140,14 +140,6 @@ internal class DownloadedCovers @Inject constructor(
         return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
-    /** Tells a server without the cover from a proxy without the server. */
-    private suspend fun SubsonicClient.answers(): Boolean = try {
-        ping()
-        true
-    } catch (_: SubsonicException) {
-        false
-    }
-
     /** Deletes the covers the server's downloads and pins no longer show, keeping those of [except]. */
     suspend fun prune(serverId: String, except: Collection<String>) = withContext(ioDispatcher) {
         changing.withLock {
@@ -199,4 +191,12 @@ internal class DownloadedCovers @Inject constructor(
         const val SONG = "mf-"
         val NAVIDROME_ID = Regex("""([a-z]{2}-.+)_[0-9a-f]*""")
     }
+}
+
+/** Whether the server itself answers: tells one without a cover or song from a proxy without the server. */
+internal suspend fun SubsonicClient.answers(): Boolean = try {
+    ping()
+    true
+} catch (_: SubsonicException) {
+    false
 }

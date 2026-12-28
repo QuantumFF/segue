@@ -60,8 +60,9 @@ internal class PendingStars @Inject constructor(
         }
 
     /**
-     * Sends a [recorded][record] change. Throws RemoteException: when unreachable the change keeps
-     * waiting, any other failure (signed out included) drops it and puts Room back to the server's state.
+     * Sends a [recorded][record] change. Throws RemoteException: when unreachable, or behind a Wi-Fi
+     * sign-in page, the change keeps waiting; any other failure (signed out included) drops it and puts
+     * Room back to the server's state.
      */
     suspend fun send(change: PendingStarEntity) = sending.withLock {
         // Nothing waiting: a flush sent this change, or a later one already had its answer.
@@ -130,7 +131,8 @@ internal class PendingStars @Inject constructor(
         } catch (e: RemoteException.Unreachable) {
             throw e
         } catch (e: Exception) {
-            if (!(inFlush && e is RemoteException && e.stopsFlush)) refused(change)
+            val keepsWaiting = e is RemoteException && (e.isNotFromServer || (inFlush && e.stopsFlush))
+            if (!keepsWaiting) refused(change)
             throw e
         }
         accepted(change)
