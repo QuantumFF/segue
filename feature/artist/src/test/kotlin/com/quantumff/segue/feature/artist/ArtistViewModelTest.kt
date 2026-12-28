@@ -157,6 +157,35 @@ class ArtistViewModelTest {
     }
 
     @Test
+    fun offlineTheArtistAndTheirSectionsAreFetchedOnceTheDeviceIsBackOnline() = runTest {
+        seed()
+        artists.info = ArtistInfo("Bio", persistentListOf(TestData.artist("artist-2")))
+        artists.topSongs = listOf(TestData.song("hit"))
+        artists.songsByArtist.value = mapOf("artist-1" to listOf(TestData.song("kept")))
+        downloads.songDownloads.value = persistentMapOf("kept" to completed("kept"))
+        offlineMode.setOfflineMode(true)
+        viewModel().uiState.test {
+            val offline = awaitItem() as ArtistUiState.Success
+            assertThat(offline.offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
+            assertThat(offline.topSongs.map { it.id }).containsExactly("kept")
+            assertThat(offline.biography).isNull()
+            assertThat(artists.refreshed).isEmpty()
+
+            offlineMode.setOfflineMode(false)
+            val online = expectMostRecentItem() as ArtistUiState.Success
+            assertThat(online.topSongs.map { it.id }).containsExactly("hit")
+            assertThat(online.biography).isEqualTo("Bio")
+            assertThat(artists.refreshed).containsExactly("artist-1")
+        }
+    }
+
+    @Test
+    fun offlineAnArtistWhoIsNotCachedIsAnError() = runTest {
+        offlineMode.isOffline.value = true
+        viewModel().uiState.test { assertThat(awaitItem()).isEqualTo(ArtistUiState.Error) }
+    }
+
+    @Test
     fun noCachedArtistAndFailedRefreshIsError() = runTest {
         artists.error = RemoteException.Unreachable(IOException("offline"))
         viewModel().uiState.test { assertThat(awaitItem()).isEqualTo(ArtistUiState.Error) }

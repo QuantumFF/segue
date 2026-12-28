@@ -10,6 +10,7 @@ import com.quantumff.segue.core.data.download.OfflineLibraryView
 import com.quantumff.segue.core.data.download.PinTarget
 import com.quantumff.segue.core.data.download.carryOut
 import com.quantumff.segue.core.data.download.pinAndConfirm
+import com.quantumff.segue.core.data.download.refreshOnceOnline
 import com.quantumff.segue.core.data.download.requestRefresh
 import com.quantumff.segue.core.data.play.MediaActionHandler
 import com.quantumff.segue.core.data.play.MediaActionHost
@@ -81,7 +82,7 @@ class AlbumViewModel @Inject constructor(
 ) : ViewModel() {
     private val albumId: String = checkNotNull(savedStateHandle[ALBUM_ID_KEY]) { "Missing $ALBUM_ID_KEY" }
 
-    /** The last refresh's outcome; null while one runs. */
+    /** The last refresh's outcome; null while one runs, or while Offline holds the first one back. */
     private val refresh = MutableStateFlow<RemoteOutcome<Unit>?>(null)
     private val message = MutableStateFlow<AlbumMessage?>(null)
 
@@ -125,7 +126,7 @@ class AlbumViewModel @Inject constructor(
                 heroPlayback = player.hero,
             )
 
-            refresh == null -> AlbumUiState.Loading
+            refresh == null && !offlineStatus.isShowingDownloads -> AlbumUiState.Loading
 
             refresh is RemoteOutcome.NotFound -> AlbumUiState.NotFound
 
@@ -134,7 +135,7 @@ class AlbumViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AlbumUiState.Loading)
 
     init {
-        refresh()
+        viewModelScope.launch { offlineView.refreshOnceOnline(::refresh) }
     }
 
     /**
@@ -259,7 +260,7 @@ sealed interface AlbumUiState {
     /** Nothing cached yet and the first fetch is running. */
     data object Loading : AlbumUiState
 
-    /** Nothing cached and the fetch failed. */
+    /** Nothing cached, and the fetch failed or waits for the device to be online. */
     data object Error : AlbumUiState
 
     /** The server no longer has this album. */

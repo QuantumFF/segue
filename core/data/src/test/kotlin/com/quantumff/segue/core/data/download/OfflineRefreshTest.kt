@@ -9,6 +9,9 @@ import com.quantumff.segue.core.testing.repository.FakeDownloadRepository
 import com.quantumff.segue.core.testing.repository.FakeLibraryRepository
 import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakePlaylistRepository
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class OfflineRefreshTest {
@@ -41,5 +44,19 @@ class OfflineRefreshTest {
 
         assertThat(refreshes).isEqualTo(1)
         assertThat(snackbars.current.value).isNull()
+    }
+
+    @Test
+    fun aRefreshHeldBackOfflineRunsOnceTheDeviceIsOnline() = runTest(UnconfinedTestDispatcher()) {
+        offlineMode.isOffline.value = true
+        backgroundScope.launch { view.refreshOnceOnline { refreshes++ } }
+        assertThat(refreshes).isEqualTo(0)
+
+        repeat(2) {
+            offlineMode.isOffline.value = false
+            offlineMode.isOffline.value = true
+        }
+
+        assertThat(refreshes).isEqualTo(1)
     }
 }

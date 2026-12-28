@@ -569,6 +569,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - Room has data and the server can't be reached: show it, plus an "Offline · showing cached library" chip under the top bar (`surfaceContainerHighest`, `cloud-off` icon). Tapping the chip retries.
   - Room has data and the server answered with an error (signed out, refused, server error): show it without the chip. It is not offline.
   - Offline, lists narrowed to downloaded music get the same chip with "Offline · downloads only", or "Offline mode · downloads only" while the user's Offline mode is on (the Library shows it under the tab row). Without a network, tapping the chip retries; in Offline mode it opens Settings at Downloads & storage, where the switch is. On Library tabs with a Downloaded filter the chip is the first in the filter row and stands in for that filter, with the state description "On while offline".
+  - Offline, an album, artist or playlist page opens with what Room has and does not ask the server; it refreshes once the device is back online.
   - Offline, a pull to refresh does not reach the server; a "You're offline" snackbar says so.
   - No data: the empty state with `error`-tinted icon, message, and a "Retry" button.
   - Lyrics follow the downloads: offline, a downloaded song still shows its lyrics, kept with the download (§4.9).

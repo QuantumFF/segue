@@ -9,6 +9,7 @@ import com.quantumff.segue.core.data.download.OfflineLibraryView
 import com.quantumff.segue.core.data.download.PinTarget
 import com.quantumff.segue.core.data.download.carryOut
 import com.quantumff.segue.core.data.download.pinAndConfirm
+import com.quantumff.segue.core.data.download.refreshOnceOnline
 import com.quantumff.segue.core.data.download.requestRefresh
 import com.quantumff.segue.core.data.play.MediaActionHandler
 import com.quantumff.segue.core.data.play.MediaActionHost
@@ -69,7 +70,7 @@ enum class LoadState {
     /** The playlist shows, cached or fresh, even when its refresh failed. */
     Loaded,
 
-    /** Nothing is cached and the refresh failed: an error with Retry. */
+    /** Nothing is cached, and the refresh failed or waits for the device to be online: an error with Retry. */
     Failed,
 
     /** The server does not have the playlist (it was deleted), cached or not. */
@@ -177,6 +178,7 @@ class PlaylistViewModel @Inject constructor(
         ),
         player,
     ) { playlist, saved, local, (download, availability, offlineStatus), player ->
+        val isRefreshing = local.refresh == null && !offlineStatus.isShowingDownloads
         PlaylistUiState(
             download = download,
             availability = availability,
@@ -187,11 +189,11 @@ class PlaylistViewModel @Inject constructor(
             loadState = when {
                 local.refresh is RemoteOutcome.NotFound -> LoadState.NotFound
                 playlist != null -> LoadState.Loaded
-                local.refresh == null -> LoadState.Loading
-                local.refresh.isFailure -> LoadState.Failed
+                isRefreshing -> LoadState.Loading
+                local.refresh == null || local.refresh.isFailure -> LoadState.Failed
                 else -> LoadState.NotFound
             },
-            isRefreshing = local.refresh == null,
+            isRefreshing = isRefreshing,
             offlineStatus = offlineStatus.withServerUnreachable(local.refresh?.showsOfflineChip == true),
             isEditing = local.working != null,
             hasChanges = local.working != null && local.working.map { it.song.id } != saved.map { it.song.id },
@@ -203,7 +205,7 @@ class PlaylistViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), PlaylistUiState())
 
     init {
-        refresh()
+        viewModelScope.launch { offlineView.refreshOnceOnline(::refresh) }
     }
 
     /**
@@ -407,7 +409,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     private data class LocalState(
-        /** How the last refresh ended; null while one runs. */
+        /** How the last refresh ended; null while one runs, or while Offline holds the first one back. */
         val refresh: RemoteOutcome<*>? = null,
         /** The working order while editing; null outside edit mode. */
         val working: ImmutableList<PlaylistEntry>? = null,
