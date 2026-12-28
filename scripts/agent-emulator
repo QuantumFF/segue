@@ -131,7 +131,10 @@ wait_booted() {
   local deadline=$((SECONDS + $1))
   until booted; do
     if ((SECONDS >= deadline)); then die "$serial did not boot within $1 seconds; see $log"; fi
-    if ! alive && ! running "$serial"; then die "$serial exited while booting; see $log"; fi
+    if ! alive && ! running "$serial"; then
+      die "$serial exited while booting; see $log. If it keeps happening, delete \
+$avds/$avd.avd/template-ready to rebuild the template."
+    fi
     sleep 0.3
   done
 }
