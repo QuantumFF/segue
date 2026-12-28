@@ -271,6 +271,21 @@ class PlaybackErrorReporterTest {
     }
 
     @Test
+    fun `a new queue tries songs that failed before it`() {
+        playing("a", "b")
+        offlineWith("a", "b")
+        reporter.onPlayerError(noNetwork)
+        reporter.onPlayerError(noNetwork)
+        assertThat(reporter.error).isNotNull()
+
+        playing("c", "b")
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("b")
+        assertThat(reporter.error).isNull()
+    }
+
+    @Test
     fun `an error just before the device counts as offline is moved past once it does`() {
         playing("a", "b", "c")
         reporter.onPlayerError(noNetwork)

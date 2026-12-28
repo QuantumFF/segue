@@ -228,7 +228,10 @@ class FakeSubsonicClient : SubsonicClient {
         val playlist = playlists.getValue(id)
         val entries = playlist.entry.filterIndexed { index, _ -> index !in songIndexesToRemove } +
             songIdsToAdd.map { NetworkChild(id = it, title = it) }
-        playlists[id] = playlist.copy(name = name ?: playlist.name, entry = entries, songCount = entries.size)
+        // Songs it counts but leaves out, as when their files are missing, stay so.
+        val leftOut = (playlist.songCount - playlist.entry.size).coerceAtLeast(0)
+        playlists[id] =
+            playlist.copy(name = name ?: playlist.name, entry = entries, songCount = entries.size + leftOut)
     }
 
     override suspend fun deletePlaylist(id: String) {

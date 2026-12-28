@@ -83,16 +83,16 @@ internal class LibraryWriter @Inject constructor(
     /**
      * Stores playlists from `getPlaylist`, with their entries as songs. One that counts songs but came
      * without any is left as it is if its songs are known, as in [writeAlbums]. One that came with fewer
-     * than it counts keeps the downloaded ones it had, at its end.
+     * than it counts keeps the downloaded ones it had, at its end, but for those the user just [removed].
      */
-    suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>) {
+    suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>, removed: Set<String> = emptySet()) {
         transactions.run {
             playlists.forEach { playlist ->
                 val known = playlistDao.observeSongs(serverId, playlist.id).first()
                 if (playlist.entry.isEmpty() && playlist.songCount > 0 && known.isNotEmpty()) return@forEach
                 val songs = writeSongs(serverId, playlist.entry).map { it.id }
                 val unavailable = if (songs.size < playlist.songCount) {
-                    downloaded(serverId, known).map { it.id }.filterNot { it in songs }
+                    downloaded(serverId, known).map { it.id }.filterNot { it in songs || it in removed }
                 } else {
                     emptyList()
                 }

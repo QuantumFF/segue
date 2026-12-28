@@ -36,7 +36,7 @@ internal class PlaybackErrorReporter(
     private var failedAt = 0L
 
     /**
-     * The songs that failed since one last played to its end, so songs failing in turn are each tried
+     * The songs that failed since one last played to its end or the queue was replaced, so songs failing in turn are each tried
      * once. One that merely started may be broken further in, and repeat all would go round forever.
      */
     private val failed = mutableSetOf<String>()
@@ -118,9 +118,8 @@ internal class PlaybackErrorReporter(
         player.playWhenReady
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        val playedToTheEnd =
-            reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-        if (playedToTheEnd) failed.clear()
+        // A seek is how [moveOn] goes on. Otherwise a song played to its end, or the queue is another one.
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) failed.clear()
         report(null)
     }
 

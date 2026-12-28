@@ -116,6 +116,26 @@ class PlaylistAndAlbumRepositoryTest {
     }
 
     @Test
+    fun `a removed song stays removed while the server is missing another one's file`() = runTest {
+        val all = listOf("a", "b", "c", "d").map { networkSong(it, "al") }
+        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", songCount = 4, entry = all)
+        val repository = playlists()
+        repository.refreshPlaylist("p")
+        all.forEach {
+            db.downloadDao().upsert(
+                DownloadEntity(SERVER_ID, it.id, DownloadState.Completed, 5, 5, "/f/${it.id}", updatedAt = 1),
+            )
+        }
+        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", songCount = 4, entry = all.dropLast(1))
+
+        repository.removeSongs("p", positions = listOf(0))
+        assertThat(repository.playlistSongs("p").first().map { it.id }).containsExactly("b", "c", "d").inOrder()
+
+        repository.replaceSongs("p", listOf("c", "d"))
+        assertThat(repository.playlistSongs("p").first().map { it.id }).containsExactly("c", "d").inOrder()
+    }
+
+    @Test
     fun `a song repeated in one request is added and counted once`() = runTest {
         server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", entry = listOf(networkSong("a", "al")))
         val repository = playlists()
