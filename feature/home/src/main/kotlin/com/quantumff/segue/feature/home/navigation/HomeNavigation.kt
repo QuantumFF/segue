@@ -34,6 +34,7 @@ fun NavGraphBuilder.homeScreen(
     onOfflineModeSettingClick: () -> Unit,
     onPlaylistsSeeAllClick: () -> Unit,
     onGenresSeeAllClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
     reselections: Flow<Unit> = emptyFlow(),
 ) {
     composable<HomeRoute> {
@@ -49,6 +50,7 @@ fun NavGraphBuilder.homeScreen(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistsSeeAllClick = onPlaylistsSeeAllClick,
                 onGenresSeeAllClick = onGenresSeeAllClick,
+                onDownloadsClick = onDownloadsClick,
                 reselections = reselections,
             )
         }

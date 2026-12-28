@@ -102,6 +102,7 @@ fun HomeScreen(
     onOfflineModeSettingClick: () -> Unit,
     onPlaylistsSeeAllClick: () -> Unit,
     onGenresSeeAllClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
     modifier: Modifier = Modifier,
     reselections: Flow<Unit> = emptyFlow(),
     viewModel: HomeViewModel = hiltViewModel(),
@@ -127,6 +128,7 @@ fun HomeScreen(
         modifier = modifier,
         onPlaylistsSeeAllClick = onPlaylistsSeeAllClick,
         onGenresSeeAllClick = onGenresSeeAllClick,
+        onDownloadsClick = onDownloadsClick,
         reselections = reselections,
     )
 }
@@ -155,6 +157,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onPlaylistsSeeAllClick: () -> Unit = {},
     onGenresSeeAllClick: () -> Unit = {},
+    onDownloadsClick: () -> Unit = {},
     reselections: Flow<Unit> = emptyFlow(),
 ) {
     var menuAlbum by remember { mutableStateOf<Album?>(null) }
@@ -235,7 +238,11 @@ fun HomeScreen(
                     }
 
                     is ScreenState.Error -> item(key = "error", contentType = "error") {
-                        HomeErrorState(screen.cause, onRefresh)
+                        if (screen.cause == ScreenState.Cause.Offline && uiState.hasDownloads) {
+                            HomeDownloadsElsewhereState(onDownloadsClick)
+                        } else {
+                            HomeErrorState(screen.cause, onRefresh)
+                        }
                     }
 
                     ScreenState.Empty -> item(key = "empty", contentType = "empty") { HomeEmptyState(onRefresh) }
@@ -551,6 +558,19 @@ private fun CarouselSkeleton(margin: Dp, topGap: Dp = SegueSpacing.sectionGap) {
             repeat(SKELETON_CARDS) { AlbumCardSkeleton(width = cardWidth()) }
         }
     }
+}
+
+/** Offline, with downloads that are in none of Home's lists. */
+@Composable
+private fun HomeDownloadsElsewhereState(onDownloadsClick: () -> Unit) {
+    EmptyState(
+        icon = SegueIcons.Download,
+        title = stringResource(R.string.feature_home_error_offline_title),
+        message = stringResource(R.string.feature_home_offline_downloads_message),
+        actionLabel = stringResource(R.string.feature_home_offline_downloads_action),
+        onActionClick = onDownloadsClick,
+        modifier = Modifier.padding(vertical = SegueSpacing.xxxl),
+    )
 }
 
 /** No data because loading failed: offline with nothing downloaded, or the server failed. */
