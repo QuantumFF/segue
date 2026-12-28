@@ -104,9 +104,10 @@ class SeguePlaybackService : MediaLibraryService() {
         albumPlays = components.createAlbumPlays(queueEditor)
         savedQueues = components.createSavedQueueLoader(player, queueEditor)
         favorite = components.createFavoriteToggle(player, queueEditor, scope) { updateSessionState() }
-        sleepTimer = SleepTimerController(exoPlayer, scope) { updateSessionState() }
+        sleepTimer = SleepTimerController(exoPlayer, scope, components.createSleepAlarm(this)) { updateSessionState() }
         stopAndClear = StopAndClear(player, queueEditor, components.queueSync, sleepTimer)
-        playbackErrors = PlaybackErrorReporter(exoPlayer) { updateSessionState() }
+        playbackErrors =
+            PlaybackErrorReporter(exoPlayer) { updateSessionState() }
         prefetcher = components.createPrefetcher(scope)
         offload = ScreenOffOffload(this, exoPlayer, batches).also { it.start() }
         replayGain = ReplayGainController(exoPlayer, replayGainProcessor, offload)
@@ -163,6 +164,7 @@ class SeguePlaybackService : MediaLibraryService() {
         components.nowPlaying.publish(NowPlayingSnapshot.of(player).copy(isPlaying = false))
         offload.stop()
         prefetcher.stop()
+        sleepTimer.stop()
         scope.cancel()
         session?.run {
             player.release()

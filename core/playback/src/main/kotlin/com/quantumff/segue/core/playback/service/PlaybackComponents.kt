@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.playback.service
 
+import android.app.AlarmManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.lifecycle.Lifecycle
@@ -47,6 +48,8 @@ import com.quantumff.segue.core.playback.cache.playbackDataSourceFactory
 import com.quantumff.segue.core.playback.nowplaying.NowPlayingPublisher
 import com.quantumff.segue.core.playback.replaygain.ReplayGainProcessor
 import com.quantumff.segue.core.playback.scrobble.Scrobbler
+import com.quantumff.segue.core.playback.sleep.SleepAlarm
+import com.quantumff.segue.core.playback.sleep.SystemSleepAlarm
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.playback.sync.SavedQueueLoader
 import javax.inject.Inject
@@ -179,6 +182,10 @@ class PlaybackComponents @Inject constructor(
 
     fun createPrefetcher(scope: CoroutineScope) =
         NextTrackPrefetcher(scope, ioDispatcher, cacheDataSourceFactory, resolver, network)
+
+    /** Wakes the device for the sleep timer. */
+    fun createSleepAlarm(context: Context): SleepAlarm =
+        SystemSleepAlarm(context.getSystemService(AlarmManager::class.java))
 
     private companion object {
         const val MIN_BUFFER_MS = 30_000
