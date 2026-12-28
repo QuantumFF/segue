@@ -19,6 +19,7 @@ import com.quantumff.segue.core.network.model.NetworkArtist
 import com.quantumff.segue.core.network.model.NetworkChild
 import com.quantumff.segue.core.network.model.NetworkPlaylist
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 /**
  * Writes network results into Room, one transaction per call. Shared by sync and refreshes.
@@ -40,20 +41,30 @@ internal class LibraryWriter @Inject constructor(
     }
 
     /**
-     * Stores albums from `getAlbum` with their complete track lists, and deletes [missing] albums
-     * (listed earlier but gone by the time they were fetched).
+     * Stores albums from `getAlbum` with their complete track lists. An album that came without songs
+     * is left as it is if its songs are known: Navidrome answers like that while the files are missing,
+     * for example when its music folder isn't mounted, and downloads must outlive that.
      */
-    suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>, missing: Collection<String> = emptyList()) {
-        val ids = albums.map { it.id }
-        transactions.run {
-            writeAlbumSummaries(serverId, albums)
-            albumDao.replaceAlbumArtists(serverId, ids, albums.flatMap { it.artistCrossRefs(serverId) })
-            albumDao.replaceAlbumGenres(serverId, ids, albums.flatMap { it.genreCrossRefs(serverId) })
-            val songs = albums.flatMap { it.song.songEntities(serverId) }
-            songDao.replaceSongsOfAlbums(serverId, ids, songs.keepingPendingStars(serverId))
-            albumDao.deleteByIds(serverId, missing)
-        }
+    suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>) {
+        transactions.run { songDao.deleteByIds(serverId, writeAlbumsKeepingRemovedSongs(serverId, albums)) }
     }
+
+    /**
+     * [writeAlbums], but songs no longer on these albums are only returned, by ID, for the caller to
+     * delete: they may have moved to an album it has yet to fetch.
+     */
+    suspend fun writeAlbumsKeepingRemovedSongs(serverId: String, albums: List<NetworkAlbum>): List<String> =
+        transactions.run {
+            val withoutSongs = albums.filter { it.song.isEmpty() }.map { it.id }
+            val leftAlone = songDao.getByAlbumIds(serverId, withoutSongs).mapTo(HashSet()) { it.albumId }
+            val written = albums.filterNot { it.id in leftAlone }
+            val ids = written.map { it.id }
+            writeAlbumSummaries(serverId, written)
+            albumDao.replaceAlbumArtists(serverId, ids, written.flatMap { it.artistCrossRefs(serverId) })
+            albumDao.replaceAlbumGenres(serverId, ids, written.flatMap { it.genreCrossRefs(serverId) })
+            val songs = written.flatMap { it.song.songEntities(serverId) }
+            songDao.replaceSongsOfAlbums(serverId, ids, songs.keepingPendingStars(serverId), deleteRemoved = false)
+        }
 
     /** Stores albums from a list endpoint. Their songs are left alone. Returns the albums as stored. */
     suspend fun writeAlbumSummaries(serverId: String, albums: List<NetworkAlbum>): List<AlbumEntity> =
@@ -61,10 +72,15 @@ internal class LibraryWriter @Inject constructor(
             albums.map { it.asEntity(serverId) }.keepingPendingStars(serverId).also { albumDao.upsertAll(it) }
         }
 
-    /** Stores playlists from `getPlaylist`, with their entries as songs. */
+    /**
+     * Stores playlists from `getPlaylist`, with their entries as songs. One that counts songs but came
+     * without any is left as it is if its songs are known, as in [writeAlbums].
+     */
     suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>) {
         transactions.run {
             playlists.forEach { playlist ->
+                val filesMissing = playlist.entry.isEmpty() && playlist.songCount > 0
+                if (filesMissing && playlistDao.observeSongs(serverId, playlist.id).first().isNotEmpty()) return@forEach
                 val songs = writeSongs(serverId, playlist.entry)
                 playlistDao.replacePlaylist(playlist.asEntity(serverId), songs.map { it.id })
             }
