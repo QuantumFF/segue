@@ -235,9 +235,9 @@ internal class OfflineDownloadRepository @Inject constructor(
         // Best effort: make sure the songs are in the library so the pin covers all of them.
         try {
             when (target.kind) {
-                PinKind.Album -> albums.songsForPlayback(target.id)
+                PinKind.Album -> albums.fetchMissingSongs(target.id)
                 PinKind.Playlist -> playlists.refreshPlaylist(target.id)
-                PinKind.Artist -> artists.artistAlbums(target.id).first().forEach { albums.songsForPlayback(it.id) }
+                PinKind.Artist -> artists.artistAlbums(target.id).first().forEach { albums.fetchMissingSongs(it.id) }
                 PinKind.Song -> Unit
             }
         } catch (_: RemoteException) {

@@ -10,6 +10,7 @@ import com.quantumff.segue.core.data.testing.libraryWriter
 import com.quantumff.segue.core.data.testing.networkAlbum
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.model.AlbumListType
+import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -36,6 +37,7 @@ class MediaBrowseRepositoryTest {
             db.albumListDao(),
             libraryWriter(db),
             TestTransactionRunner(db),
+            FakeOfflineModeRepository(),
             dispatcher,
         )
         return RoomMediaBrowseRepository(

@@ -3,6 +3,7 @@ package com.quantumff.segue.core.data.repository
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.LibrarySynchronizer
 import com.quantumff.segue.core.data.testing.FakeClientProvider
 import com.quantumff.segue.core.data.testing.FakeClock
@@ -16,9 +17,11 @@ import com.quantumff.segue.core.data.testing.networkSong
 import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.model.AlbumListType
 import com.quantumff.segue.core.model.ServerCapabilities
+import com.quantumff.segue.core.network.SubsonicClient
 import com.quantumff.segue.core.network.model.NetworkLyricLine
 import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
+import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import com.quantumff.segue.core.testing.repository.FakeServerCapabilitiesRepository
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -38,6 +41,10 @@ class PlaylistAndAlbumRepositoryTest {
     private val server = FakeSubsonicClient()
     private val clients = FakeClientProvider(server)
 
+    /** Thrown when [albums] needs the server, when set. */
+    private var clientError: RemoteException? = null
+    private val offlineMode = FakeOfflineModeRepository()
+
     @After
     fun tearDown() = db.close()
 
@@ -51,12 +58,18 @@ class PlaylistAndAlbumRepositoryTest {
     }
 
     private fun TestScope.albums(): AlbumRepository = OfflineFirstAlbumRepository(
-        clients,
+        object : SubsonicClientProvider by clients {
+            override suspend fun client(serverId: String): SubsonicClient {
+                clientError?.let { throw it }
+                return clients.client(serverId)
+            }
+        },
         db.albumDao(),
         db.songDao(),
         db.albumListDao(),
         libraryWriter(db),
         TestTransactionRunner(db),
+        offlineMode,
         StandardTestDispatcher(testScheduler),
     )
 
@@ -156,6 +169,59 @@ class PlaylistAndAlbumRepositoryTest {
 
         assertThat(repository.album("gone").first()).isNull()
         assertThat(repository.albumSongs("gone").first()).isEmpty()
+    }
+
+    /** Stores an album of two songs with only the first of them, as a playlist's sync would. */
+    private suspend fun storePartialAlbum(id: String) {
+        val album = networkAlbum(id)
+        libraryWriter(db).writeAlbumSummaries(SERVER_ID, listOf(album))
+        libraryWriter(db).writeSongs(SERVER_ID, album.song.take(1))
+    }
+
+    @Test
+    fun `playing an album fetches the songs that are missing`() = runTest {
+        server.addAlbum(networkAlbum("al"))
+        storePartialAlbum("al")
+
+        assertThat(albums().songsForPlayback("al").map { it.id }).containsExactly("al-s1", "al-s2").inOrder()
+    }
+
+    @Test
+    fun `Offline an album plays the songs it has without asking the server`() = runTest {
+        server.addAlbum(networkAlbum("al"))
+        storePartialAlbum("al")
+        offlineMode.setOfflineMode(true)
+
+        assertThat(albums().songsForPlayback("al").map { it.id }).containsExactly("al-s1")
+        assertThat(server.albumRequests).isEmpty()
+    }
+
+    @Test
+    fun `Offline an album without songs fails without asking the server`() = runTest {
+        server.addAlbum(networkAlbum("al"))
+        offlineMode.setOfflineMode(true)
+
+        val error = runCatching { albums().songsForPlayback("al") }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.Unreachable::class.java)
+        assertThat(server.albumRequests).isEmpty()
+    }
+
+    @Test
+    fun `an album whose missing songs can't be fetched plays the ones it has`() = runTest {
+        storePartialAlbum("al")
+        clientError = RemoteException.NotSignedIn()
+
+        assertThat(albums().songsForPlayback("al").map { it.id }).containsExactly("al-s1")
+    }
+
+    @Test
+    fun `an album without songs that can't be fetched fails`() = runTest {
+        clientError = RemoteException.NotSignedIn()
+
+        val error = runCatching { albums().songsForPlayback("al") }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.NotSignedIn::class.java)
     }
 
     @Test
