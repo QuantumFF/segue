@@ -150,6 +150,7 @@ class SeguePlaybackService : MediaLibraryService() {
         scope.launch { components.networkType.drop(1).collect { updatePrefetch() } }
         // The Undo snackbar of an Instant mix or a clear goes once its queue is gone.
         scope.launch { queueEditor.replacedQueuesGone.collect { updateSessionState() } }
+        scope.launch { components.createSavedRepeatMode(exoPlayer).restore() }
         scope.launch { savedQueues.restore() }
         // A replaced queue publishes its source with its timeline change; this catches the rest.
         scope.launch { player.queueSource.drop(1).collect { updateSessionState() } }

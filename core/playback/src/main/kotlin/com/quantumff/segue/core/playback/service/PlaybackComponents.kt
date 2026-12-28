@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -185,6 +186,8 @@ class PlaybackComponents @Inject constructor(
     /** [scope] is the player's; the server call runs in the app's, so it outlives the service. */
     fun createFavoriteToggle(player: SeguePlayer, editor: QueueEditor, scope: CoroutineScope, onChanged: () -> Unit) =
         FavoriteToggle(player, editor, starRatings, snackbars, callScope = appScope, playerScope = scope, onChanged)
+
+    internal fun createSavedRepeatMode(player: Player) = SavedRepeatMode(player, preferences, appScope)
 
     /** [scope] is the player's; submissions run in the app's, so they outlive the service. */
     fun createScrobbler(player: SeguePlayer, scope: CoroutineScope) = Scrobbler(player, scrobbles, scope, appScope)

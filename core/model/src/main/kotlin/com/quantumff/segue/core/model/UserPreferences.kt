@@ -58,6 +58,8 @@ data class UserPreferences(
      * changed, and applies to every controller (notification, car).
      */
     val playbackSpeed: Float = DEFAULT_PLAYBACK_SPEED,
+    /** The player's repeat mode, kept for when Android ends the app and playback starts anew. */
+    val repeatMode: RepeatMode = RepeatMode.Off,
     /** Text size of synced and unsynced lyrics, which pinching the lyrics changes. */
     val lyricsSize: LyricsSize = LyricsSize.Default,
 ) {
