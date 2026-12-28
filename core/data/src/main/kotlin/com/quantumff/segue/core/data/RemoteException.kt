@@ -53,6 +53,13 @@ sealed class RemoteException(message: String?, cause: Throwable? = null) : Excep
     class ServerError(val serverMessage: String?, cause: Throwable) : RemoteException(serverMessage, cause)
 }
 
+/**
+ * Whether what answered was not the server, such as a Wi-Fi sign-in page. The request never reached
+ * it, so it refused nothing.
+ */
+internal val RemoteException.isNotFromServer: Boolean
+    get() = this is RemoteException.ServerError && cause is SubsonicException.Malformed
+
 internal fun SubsonicException.toRemoteException(): RemoteException = when (this) {
     is SubsonicException.Api -> when {
         isAuthError -> RemoteException.AuthFailed(

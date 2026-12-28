@@ -210,6 +210,20 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `waiting favorites are kept when a Wi-Fi sign-in page answers for the server`() = runTest {
+        pendingStars.record(SERVER_ID, MediaKind.Album, "al", starredAt = 2)
+        server.nextWriteError = SubsonicException.Malformed(java.io.IOException("<html>"))
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.ServerError::class.java)
+        assertThat(server.starCalls).isEmpty()
+
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).containsExactly("star songs=[] albums=[al] artists=[]")
+    }
+
+    @Test
     fun `offline changes that end refused go back to the state before the first of them`() = runTest {
         val repository = repository()
         repository.setStarred(MediaKind.Song, "al-s1", starred = true)
