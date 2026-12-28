@@ -44,7 +44,8 @@ class PlaylistAndAlbumRepositoryTest {
     private fun TestScope.playlists(): PlaylistRepository {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val synchronizer = LibrarySynchronizer(
-            clients, db.artistDao(), db.albumDao(), db.genreDao(), db.playlistDao(), db.syncMetadataDao(),
+            clients, db.artistDao(), db.albumDao(), db.songDao(), db.genreDao(), db.playlistDao(), db.downloadDao(),
+            db.syncMetadataDao(),
             libraryWriter(db), pendingStars(db, clients), TestTransactionRunner(db), FakeClock(), dispatcher,
         )
         return OfflineFirstPlaylistRepository(clients, db.playlistDao(), libraryWriter(db), synchronizer, dispatcher)

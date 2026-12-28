@@ -9,6 +9,8 @@ import com.quantumff.segue.core.data.session.requireActiveServerId
 import com.quantumff.segue.core.data.sync.ScrobbleScheduler
 import com.quantumff.segue.core.database.dao.ScrobbleDao
 import com.quantumff.segue.core.database.model.PendingScrobbleEntity
+import com.quantumff.segue.core.network.SubsonicClient
+import com.quantumff.segue.core.network.SubsonicException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -61,20 +63,66 @@ internal class ScrobbleFlusher @Inject constructor(
     private val clients: SubsonicClientProvider,
     private val scrobbleDao: ScrobbleDao,
 ) {
-    /** Sends until nothing is pending. Throws RemoteException; what was sent before stays deleted. */
+    /**
+     * Sends every pending play. When the server refuses a batch over [its plays][mayBePlaysOwn], they are
+     * sent one at a time. A play whose song it doesn't have is dropped. One it fails on otherwise is kept
+     * without holding up the rest, then this throws. Any other failure throws RemoteException at once and
+     * keeps everything not yet sent; what was sent before stays deleted.
+     *
+     * Navidrome never refuses a batch: it skips songs it doesn't have and answers OK. Servers that do may
+     * have counted the plays before the bad one, so those can count twice, as they would on any retry.
+     */
     suspend fun flush(serverId: String) {
         val client = clients.client(serverId)
+        val kept = LinkedHashMap<Long, RemoteException>()
         while (true) {
-            val batch = scrobbleDao.oldest(serverId, BATCH_SIZE)
-            if (batch.isEmpty()) return
+            val batch = scrobbleDao.oldest(serverId, BATCH_SIZE + kept.size).filter { it.id !in kept }.take(BATCH_SIZE)
+            if (batch.isEmpty()) break
             // One call per submission flag; each group is deleted as soon as it is sent, so a later
             // failure never resends it.
-            batch.groupBy { it.submission }.forEach { (submission, rows) ->
-                remote { client.scrobble(rows.map { it.songId }, rows.map { it.playedAt }, submission) }
-                scrobbleDao.delete(rows.map { it.id })
+            batch.groupBy { it.submission }.values.forEach { rows ->
+                val error = send(client, rows) ?: return@forEach
+                if (rows.size == 1) {
+                    settle(rows.single(), error, kept)
+                } else {
+                    rows.forEach { row -> send(client, listOf(row))?.let { settle(row, it, kept) } }
+                }
             }
         }
+        kept.values.firstOrNull()?.let { throw it }
     }
+
+    /** Sends [rows], which share a submission flag, and deletes them. Returns why the server refused them, if it did. */
+    private suspend fun send(client: SubsonicClient, rows: List<PendingScrobbleEntity>): RemoteException? {
+        try {
+            remote { client.scrobble(rows.map { it.songId }, rows.map { it.playedAt }, rows.first().submission) }
+        } catch (e: RemoteException) {
+            if (!e.mayBePlaysOwn) throw e
+            return e
+        }
+        scrobbleDao.delete(rows.map { it.id })
+        return null
+    }
+
+    private suspend fun settle(
+        row: PendingScrobbleEntity,
+        error: RemoteException,
+        kept: MutableMap<Long, RemoteException>,
+    ) {
+        if (error is RemoteException.NotFound) scrobbleDao.delete(listOf(row.id)) else kept[row.id] = error
+    }
+
+    /** An error the server answered that can be about the plays sent, not about the account, the app or the server. */
+    private val RemoteException.mayBePlaysOwn
+        get() = when (cause) {
+            is SubsonicException.NotFound,
+            is SubsonicException.Generic,
+            is SubsonicException.MissingParameter,
+            is SubsonicException.Unknown,
+            -> true
+
+            else -> false
+        }
 
     companion object {
         const val BATCH_SIZE = 50

@@ -603,15 +603,27 @@ abstract class SongDao {
     @Query("UPDATE songs SET userRating = :rating WHERE serverId = :serverId AND id = :id")
     abstract suspend fun setRating(serverId: String, id: String, rating: Int?)
 
-    /** Makes [songs] the complete track list of [albumIds]: songs no longer on those albums are removed. */
+    /**
+     * Makes [songs] the complete track list of [albumIds]: songs no longer on those albums are removed,
+     * or left for the caller to delete unless [deleteRemoved]. Returns their IDs.
+     */
     @Transaction
-    open suspend fun replaceSongsOfAlbums(serverId: String, albumIds: Collection<String>, songs: List<SongEntity>) {
+    open suspend fun replaceSongsOfAlbums(
+        serverId: String,
+        albumIds: Collection<String>,
+        songs: List<SongEntity>,
+        deleteRemoved: Boolean = true,
+    ): List<String> {
         val keep = songs.mapTo(HashSet()) { it.id }
-        albumIds.chunked(SQL_CHUNK).forEach { chunk ->
-            val stale = idsOfAlbumsChunk(serverId, chunk).filterNot { it in keep }
-            stale.chunked(SQL_CHUNK).forEach { deleteChunk(serverId, it) }
-        }
+        val removed = albumIds.chunked(SQL_CHUNK).flatMap { idsOfAlbumsChunk(serverId, it) }.filterNot { it in keep }
+        if (deleteRemoved) deleteByIds(serverId, removed)
         upsertAll(songs)
+        return removed
+    }
+
+    @Transaction
+    open suspend fun deleteByIds(serverId: String, ids: Collection<String>) {
+        ids.chunked(SQL_CHUNK).forEach { deleteChunk(serverId, it) }
     }
 
     @Query("SELECT * FROM songs WHERE serverId = :serverId AND id IN (:ids)")

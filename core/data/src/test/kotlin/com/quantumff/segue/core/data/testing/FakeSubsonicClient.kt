@@ -51,6 +51,15 @@ class FakeSubsonicClient : SubsonicClient {
     /** Albums that appear in lists but were deleted before `getAlbum`. */
     val missingOnFetch = mutableSetOf<String>()
 
+    /** Albums and playlists that lists leave out, though they can still be fetched. */
+    val unlisted = mutableSetOf<String>()
+
+    /** Albums and playlists fetched without their songs, as Navidrome answers while the files are missing. */
+    val withoutSongs = mutableSetOf<String>()
+
+    /** Runs during a [getAlbum] call: whatever happens while a sync is under way. */
+    var onGetAlbum: (suspend (id: String) -> Unit)? = null
+
     var genres = listOf<NetworkGenre>()
     val playlists = linkedMapOf<String, NetworkPlaylist>()
     val playlistRequests = mutableListOf<String>()
@@ -136,8 +145,10 @@ class FakeSubsonicClient : SubsonicClient {
 
     override suspend fun getAlbum(id: String): NetworkAlbum {
         albumRequests += id
+        onGetAlbum?.invoke(id)
         if (id in missingOnFetch) throw SubsonicException.NotFound("Album not found")
-        return albums[id] ?: throw SubsonicException.NotFound("Album not found")
+        val album = albums[id] ?: throw SubsonicException.NotFound("Album not found")
+        return if (id in withoutSongs) album.copy(song = emptyList()) else album
     }
 
     override suspend fun getAlbumList2(
@@ -151,7 +162,7 @@ class FakeSubsonicClient : SubsonicClient {
             AlbumListType.AlphabeticalByName -> albums.values.sortedBy { it.name }
             else -> albums.values.toList()
         }
-        return ordered.drop(offset).take(size).map { it.copy(song = emptyList()) }
+        return ordered.filterNot { it.id in unlisted }.drop(offset).take(size).map { it.copy(song = emptyList()) }
     }
 
     override suspend fun getAlbumList2ByYear(fromYear: Int, toYear: Int, size: Int, offset: Int) =
@@ -180,11 +191,13 @@ class FakeSubsonicClient : SubsonicClient {
         return searchResult
     }
 
-    override suspend fun getPlaylists() = playlists.values.map { it.copy(entry = emptyList()) }
+    override suspend fun getPlaylists() =
+        playlists.values.filterNot { it.id in unlisted }.map { it.copy(entry = emptyList()) }
 
     override suspend fun getPlaylist(id: String): NetworkPlaylist {
         playlistRequests += id
-        return playlists[id] ?: throw SubsonicException.NotFound("no playlist")
+        val playlist = playlists[id] ?: throw SubsonicException.NotFound("no playlist")
+        return if (id in withoutSongs) playlist.copy(entry = emptyList()) else playlist
     }
 
     override suspend fun createPlaylist(name: String, songIds: List<String>): NetworkPlaylist {
@@ -252,8 +265,12 @@ class FakeSubsonicClient : SubsonicClient {
 
     val scrobbles = mutableListOf<Scrobble>()
 
+    /** Songs whose plays the server refuses, along with every other play in the same call. */
+    val refusedScrobbles = mutableMapOf<String, SubsonicException>()
+
     override suspend fun scrobble(songIds: List<String>, timesMillis: List<Long>, submission: Boolean) {
         write()
+        songIds.firstNotNullOfOrNull { refusedScrobbles[it] }?.let { throw it }
         scrobbles += Scrobble(songIds, timesMillis, submission)
     }
 
