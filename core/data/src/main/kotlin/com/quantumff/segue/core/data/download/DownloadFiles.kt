@@ -10,7 +10,8 @@ import javax.inject.Singleton
 /**
  * Where downloaded songs live: `files/downloads/<server>/<song>.<ext>`, in app storage that the
  * system never clears and apart from the stream cache's LRU, so downloads are never evicted.
- * A download in progress writes `<song>.<ext>.part` and is renamed when complete.
+ * A download in progress writes `<song>.<ext>.part`, with a note beside it of which file on the
+ * server it is part of ([PartSource]), and is renamed when complete.
  */
 @Singleton
 internal class DownloadFiles private constructor(rootDirectory: () -> File) {
@@ -29,12 +30,32 @@ internal class DownloadFiles private constructor(rootDirectory: () -> File) {
 
     fun partFileFor(target: File): File = File(target.parentFile, target.name + PART_SUFFIX)
 
+    /** Which file on the server [part] was begun from; null when that was never known. */
+    fun sourceOf(part: File): PartSource? {
+        val lines = sourceFileFor(part).takeIf { it.isFile }?.readLines() ?: return null
+        return PartSource(
+            validator = lines.getOrNull(1)?.takeIf { it.isNotEmpty() },
+            total = lines.firstOrNull()?.toLongOrNull(),
+        )
+    }
+
+    fun saveSource(part: File, source: PartSource) =
+        sourceFileFor(part).writeText("${source.total ?: ""}\n${source.validator.orEmpty()}")
+
+    fun deleteSource(part: File) {
+        sourceFileFor(part).delete()
+    }
+
+    private fun sourceFileFor(part: File): File = File(part.parentFile, part.name + SOURCE_SUFFIX)
+
     /** Deletes a song's finished and partial files. */
     fun delete(path: String?) {
         if (path == null) return
         val file = File(path)
         file.delete()
-        partFileFor(file).delete()
+        val part = partFileFor(file)
+        part.delete()
+        deleteSource(part)
     }
 
     /** Deletes every partial or finished file of [songId] on [serverId], whatever its extension. */
@@ -59,6 +80,13 @@ internal class DownloadFiles private constructor(rootDirectory: () -> File) {
     companion object {
         const val DIRECTORY = "downloads"
         const val PART_SUFFIX = ".part"
+        private const val SOURCE_SUFFIX = ".source"
         private val UNSAFE = Regex("[^A-Za-z0-9._-]")
     }
 }
+
+/**
+ * The server's file a partial download belongs to: its [validator] (a strong `ETag` or
+ * `Last-Modified`, for `If-Range`) and its [total] size, each null when the server did not say.
+ */
+internal data class PartSource(val validator: String?, val total: Long?)

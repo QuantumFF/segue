@@ -28,6 +28,7 @@ import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.StreamingQuality
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -104,11 +107,13 @@ internal class WorkManagerDownloadScheduler @Inject constructor(private val work
 
 /**
  * Downloads queued songs, [CONCURRENCY] at a time, in a foreground service with a progress
- * notification (with Pause all and Cancel). Each song resumes from its partial file. Network
- * trouble puts the song back in the queue and retries the worker later (with backoff, once the
- * constraints hold again). Once the storage limit is full no new song starts: the rest stay
- * queued until space is freed or the limit is raised, which schedules the worker again. A song
- * that completes gets its lyrics kept too.
+ * notification (with Pause all and Cancel). Each song resumes from its partial file. When the server
+ * or the network is out, songs go back in the queue and the worker is retried later (with backoff,
+ * once the constraints hold again), however often it takes. A song with trouble of its own is put
+ * aside until the next attempt while the others carry on, and fails after [MAX_ATTEMPTS]. A run
+ * tries each song once, so it always ends. Once the storage limit is full no new song starts: the
+ * rest stay queued until space is freed or the limit is raised, which schedules the worker again. A
+ * song that completes gets its lyrics kept too.
  */
 @HiltWorker
 internal class DownloadWorker @AssistedInject constructor(
@@ -125,6 +130,22 @@ internal class DownloadWorker @AssistedInject constructor(
     private val notifications = DownloadNotifications(context)
     private val finished = AtomicInteger(0)
 
+    /** The server or the network is out: start no more songs. */
+    private val out = AtomicBoolean(false)
+
+    /** Songs that failed since one last completed. Many in a row are not the songs' fault. */
+    private val failuresInARow = AtomicInteger(0)
+
+    /** Songs being downloaded. One paused and resumed meanwhile must not be started a second time. */
+    private val underWay = ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
+    /** Songs with trouble of their own, not tried again in this run. */
+    private val putAside = ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
+    /** Those of [putAside] whose connection broke, which is no fault of theirs if the server turns out to be out. */
+    private val brokenOff = ConcurrentHashMap.newKeySet<Pair<String, String>>()
+    private val claiming = Mutex()
+
     override suspend fun doWork(): Result {
         dao.requeueInterrupted()
         if (dao.queuedCount() == 0 || storageLimitReached()) return Result.success()
@@ -135,37 +156,48 @@ internal class DownloadWorker @AssistedInject constructor(
             Log.w(TAG, "Downloading without a foreground service", e)
         }
         val quality = preferences.preferences.first().quality
-        val retry = AtomicBoolean(false)
-        coroutineScope {
-            repeat(CONCURRENCY) {
-                launch {
-                    while (!retry.get() && !storageLimitReached()) {
-                        val row = dao.claimNext(clock.nowMillis()) ?: break
-                        if (!downloadOne(row, quality)) retry.set(true)
-                        finished.incrementAndGet()
-                        notifications.update(foregroundNotification())
+        var stopped = true
+        try {
+            coroutineScope {
+                repeat(CONCURRENCY) {
+                    launch {
+                        while (!out.get() && !storageLimitReached()) {
+                            val row = claim() ?: break
+                            downloadOne(row, quality)
+                            underWay -= row.key
+                            notifications.update(foregroundNotification())
+                        }
                     }
                 }
             }
+            stopped = false
+        } finally {
+            // Stopped by WorkManager counts too: most likely the network went away.
+            if (stopped || out.get()) {
+                withContext(NonCancellable) { brokenOff.forEach { (server, song) -> dao.forgiveAttempt(server, song) } }
+            }
         }
-        return if (retry.get()) Result.retry() else Result.success()
+        val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageLimitReached())
+        return if (unfinished) Result.retry() else Result.success()
     }
+
+    private suspend fun claim(): DownloadEntity? = claiming.withLock {
+        dao.claimNext(clock.nowMillis(), except = underWay + putAside)?.also { underWay += it.key }
+    }
+
+    private val DownloadEntity.key get() = serverId to songId
 
     /** Device-wide, so a second server's downloads count too. Songs already running finish. */
     private suspend fun storageLimitReached(): Boolean =
         preferences.preferences.first().storageLimit.isReachedBy(dao.totalBytes())
 
-    /** False when the network failed and the worker should retry later. */
-    private suspend fun downloadOne(row: DownloadEntity, quality: StreamingQuality): Boolean {
-        var saved = false
-        val keepGoing = transfer(row, quality) { saved = true }
+    private suspend fun downloadOne(row: DownloadEntity, quality: StreamingQuality) {
         // Lyrics are kept with downloads; best effort, so they never fail the song.
-        if (saved) lyrics.keep(row.serverId, row.songId)
-        return keepGoing
+        if (transfer(row, quality)) lyrics.keep(row.serverId, row.songId)
     }
 
-    /** Downloads one song; calls [onSaved] once it is complete on the device. */
-    private suspend fun transfer(row: DownloadEntity, quality: StreamingQuality, onSaved: () -> Unit): Boolean {
+    /** Downloads one song. True once it is complete on the device. */
+    private suspend fun transfer(row: DownloadEntity, quality: StreamingQuality): Boolean {
         var bytes = row.bytesDownloaded
         var total = row.totalBytes
         try {
@@ -179,8 +211,10 @@ internal class DownloadWorker @AssistedInject constructor(
                 },
                 stillWanted = { dao.isDownloading(row.serverId, row.songId) },
             )
+            if (outcome !is DownloadOutcome.Retry) finished.incrementAndGet()
             return when (outcome) {
                 is DownloadOutcome.Completed -> {
+                    failuresInARow.set(0)
                     val saved = dao.complete(
                         row.serverId,
                         row.songId,
@@ -188,29 +222,19 @@ internal class DownloadWorker @AssistedInject constructor(
                         outcome.bytes,
                         clock.nowMillis(),
                     )
-                    if (saved) onSaved()
                     // Unpinned (or paused) during the last bytes: the row no longer wants this file.
                     if (!saved && dao.get(row.serverId, row.songId) == null) files.delete(outcome.file.path)
-                    true
+                    saved
                 }
 
                 DownloadOutcome.Stopped -> {
                     if (dao.get(row.serverId, row.songId) == null) files.deleteSong(row.serverId, row.songId)
-                    true
+                    false
                 }
 
                 is DownloadOutcome.Retry -> {
-                    val giveUp = runAttemptCount >= MAX_ATTEMPTS
-                    dao.finishAttempt(
-                        row.serverId,
-                        row.songId,
-                        if (giveUp) DownloadState.Failed else DownloadState.Queued,
-                        outcome.bytes,
-                        outcome.total,
-                        outcome.reason,
-                        clock.nowMillis(),
-                    )
-                    giveUp
+                    retryLater(row, outcome)
+                    false
                 }
 
                 is DownloadOutcome.Failed -> {
@@ -224,7 +248,7 @@ internal class DownloadWorker @AssistedInject constructor(
                         clock.nowMillis(),
                     )
                     files.deleteSong(row.serverId, row.songId)
-                    true
+                    false
                 }
             }
         } catch (e: CancellationException) {
@@ -236,6 +260,27 @@ internal class DownloadWorker @AssistedInject constructor(
         } finally {
             progress.remove(row)
         }
+    }
+
+    /** Back to the queue, or failed for good once the song itself has caused [MAX_ATTEMPTS] failures. */
+    private suspend fun retryLater(row: DownloadEntity, outcome: DownloadOutcome.Retry) {
+        val ownTrouble = outcome.trouble != DownloadOutcome.Trouble.Everything
+        if (ownTrouble) {
+            putAside += row.key
+            if (outcome.trouble == DownloadOutcome.Trouble.BrokenOff) brokenOff += row.key
+            dao.countAttempt(row.serverId, row.songId)
+        }
+        if (!ownTrouble || failuresInARow.incrementAndGet() >= MAX_FAILURES_IN_A_ROW) out.set(true)
+        val giveUp = ownTrouble && row.attempts + 1 >= MAX_ATTEMPTS
+        dao.finishAttempt(
+            row.serverId,
+            row.songId,
+            if (giveUp) DownloadState.Failed else DownloadState.Queued,
+            outcome.bytes,
+            outcome.total,
+            outcome.reason,
+            clock.nowMillis(),
+        )
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo()
@@ -256,6 +301,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val TAG = "DownloadWorker"
         const val CONCURRENCY = 3
         const val MAX_ATTEMPTS = 10
+        const val MAX_FAILURES_IN_A_ROW = 10
     }
 }
 

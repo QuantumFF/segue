@@ -435,6 +435,10 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - Download state badge, used everywhere art appears:
   - 16dp circle at the bottom-right of the art (cards) or after the title (rows).
   - Queued: outline `arrow-down`. In progress: ring progress. Done: filled check in `success`.
+- Queued songs download whenever the connection allows it:
+  - A song the server cannot deliver is put aside while the others carry on. It is tried again with the next attempt and becomes Failed after ten of its own failures.
+  - While the server or network is out, songs stay Queued however long it lasts, with growing pauses between attempts. An outage never makes a song Failed.
+  - Only a whole audio file counts as downloaded. A Wi-Fi login page is never saved as the song, and a partial file is continued only while the server still has the same file.
 - Lyrics are kept with downloads. When a song finishes downloading its lyrics are fetched and stored on the device, so Now Playing shows them offline. This is best effort: a lyrics failure never fails the download, and servers without the `songLyrics` extension are skipped. Removing the download (once its Undo has passed) deletes them. Songs played without being downloaded keep their lyrics only in memory.
 
 ### 4.10 Settings
