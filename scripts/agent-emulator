@@ -66,6 +66,7 @@ die() {
 booted() {
   [[ $(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null) == 1* ]]
 }
+# Whether adb lists the emulator $1, which it does a few seconds after the emulator starts.
 running() { [[ $(adb devices) == *$'\n'"$1"[[:space:]]* ]]; }
 alive() { systemctl --user --quiet is-active "$unit"; }
 # systemd refuses to reuse a scope's name until it has forgotten the old one.
@@ -86,13 +87,14 @@ build or another emulator to finish, or ask the user."
 }
 
 # Compresses the memory of the emulator with pid $1 whenever it has been idle for half a minute.
-# An idle guest uses 3-4% of a core. Runs inside the emulator's scope and ends with it.
+# An idle guest uses 3-4% of a core. Runs inside the emulator's scope, and once the emulator exits
+# ends whatever is left there, so that the scope lives exactly as long as the emulator.
 squeeze_when_idle() {
   local cgroup before now
   cgroup=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
   used() { awk '/^usage_usec/ { print $2 }' "$cgroup/cpu.stat"; }
   before=$(used)
-  while sleep 30 && kill -0 "$1" 2>/dev/null; do
+  until timeout 30 tail --pid="$1" --sleep-interval=0.2 -f /dev/null; do
     now=$(used)
     # Asks for more than there is, so the kernel always reports that it fell short.
     if ((now - before < 3000000)); then
@@ -100,29 +102,36 @@ squeeze_when_idle() {
     fi
     before=$(used)
   done
+  echo 1 >"$cgroup/cgroup.kill"
 }
 export -f squeeze_when_idle
 
-# launch <AVD name> <memory.high> <memory.max> <emulator options>: starts it in the scope $unit.
+# launch <AVD name> <memory.high> <memory.max> <emulator options>: starts it in the scope $unit, and
+# returns once systemd lists that scope, so that whoever takes the lock next sees it.
 launch() {
-  local name=$1 high=$2 limit=$3
+  local name=$1 high=$2 limit=$3 tmp=$scratch/$unit
   shift 3
-  rm -rf "${scratch:?}/$port"
-  mkdir -p "$scratch/$port"
-  TMPDIR=$scratch/$port ANDROID_TMP=$scratch/$port ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED=1 \
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  TMPDIR=$tmp ANDROID_TMP=$tmp ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED=1 \
     setsid -f systemd-run --user --scope --quiet --collect --expand-environment=no --unit="$unit" \
     -p MemoryHigh="$high" -p MemoryMax="$limit" -p OOMPolicy=kill \
     bash -c 'squeeze_when_idle $$ & exec choom -n 500 -- "$@"' _ \
     "$emulator" -avd "$name" -port "$port" "${hardware[@]}" "$@" \
     >"$log" 2>&1 </dev/null 9>&-
+  for _ in {1..100}; do
+    if alive; then return; fi
+    sleep 0.1
+  done
+  die "$unit did not start; see $log"
 }
 
 # Waits up to $1 seconds for the emulator to boot; fails as soon as it exits.
 wait_booted() {
-  local deadline=$((SECONDS + $1)) started=$SECONDS
+  local deadline=$((SECONDS + $1))
   until booted; do
     if ((SECONDS >= deadline)); then die "$serial did not boot within $1 seconds; see $log"; fi
-    if ((SECONDS > started + 5)) && ! alive; then die "$serial exited while booting; see $log"; fi
+    if ! alive && ! running "$serial"; then die "$serial exited while booting; see $log"; fi
     sleep 0.3
   done
 }
@@ -131,7 +140,7 @@ wait_booted() {
 discard() {
   systemctl --user kill --signal=KILL "$unit" 2>/dev/null || true
   wait_gone 30
-  rm -rf "${scratch:?}/$port" "$avds/$copy.ini"
+  rm -rf "${scratch:?}/$unit"
 }
 
 # Asks the template to exit, which saves its state, and waits for it.
@@ -165,31 +174,36 @@ build_template() {
   # The second boot is the one every copy continues from.
   launch "$avd" 4G 6G -no-snapshot-load
   wait_booted 300
-  local app disabled
-  disabled=$(adb -s "$serial" shell pm list packages -d | tr -d '\r')
+  local app enabled
+  enabled=$(adb -s "$serial" shell pm list packages -e | tr -d '\r')
   for app in "${unused_apps[@]}"; do
-    grep -qx "package:$app" <<<"$disabled" || die "$app is on again after a reboot of the template"
+    if grep -qx "package:$app" <<<"$enabled"; then die "$app is still on after a reboot"; fi
   done
   # A minute in, Android compacts every process and the keyboard fetches its language packs. Let
   # that finish here, or every copy does it again in memory of its own.
   sleep 90
   save_template
   trap - EXIT
-  [[ -f $avds/$avd.avd/snapshots/default_boot/ram.img ]] ||
+  local snapshot=$avds/$avd.avd/snapshots/default_boot
+  [[ -s $snapshot/ram.bin && -s $snapshot/snapshot.pb && ! -e $snapshot/ram.img.dirty ]] ||
+    die "the emulator did not save the template's state; see $log"
+  [[ -f $snapshot/ram.img ]] ||
     echo "agent-emulator: $avds is not on ext4, so copies cannot share memory" >&2
   touch "$avds/$avd.avd/template-ready"
 
-  # Templates of earlier recipes, unless an emulator still runs on one.
+  # Templates of other recipes that nothing runs on and no branch has used for a week.
   local old
   for old in "$avds"/segue_agent_????????.avd; do
     old=$(basename "$old" .avd)
     [[ $old == "$avd" ]] || pgrep -f -- "-avd ${old}[_ ]" >/dev/null ||
+      [[ -n $(find "$avds/$old.avd/template-ready" -mtime -7 2>/dev/null) ]] ||
       rm -rf "$avds/$old".{avd,ini} "$avds/$old"_*.ini
   done
 }
 
 if [[ ${1:-} == stop ]]; then
   if alive; then discard; else adb -s "$serial" emu kill >/dev/null 2>&1 || true; fi
+  rm -f "$avds/$copy.ini"
   exit 0
 fi
 
@@ -218,7 +232,10 @@ fi
 if ! alive && ! running "$serial"; then
   others=()
   while read -r other checkout; do
-    [[ $other != "$serial" ]] && running "$other" && others+=("$other ($checkout)")
+    [[ $other != "$serial" ]] || continue
+    if running "$other" || unit=segue-agent-emulator-${other#emulator-}.scope alive; then
+      others+=("$other ($checkout)")
+    fi
   done < <("$root/scripts/agent-serial" --list)
   if ((${#others[@]} >= max)); then
     printf 'agent-emulator: %s agent emulators are running, the limit (SEGUE_AGENT_EMULATORS=%s):\n' \
@@ -232,6 +249,7 @@ if ! alive && ! running "$serial"; then
   need_memory 3000
   # T3 Code's device list shows one emulator per AVD name, so each copy gets a name of its own.
   cp "$avds/$avd.ini" "$avds/$copy.ini"
+  touch "$avds/$avd.avd/template-ready"
   launch "$copy" 1200M 3G -read-only -no-snapshot-save -force-snapshot-load
   echo "starting $serial (log: $log)" >&2
 fi
