@@ -142,7 +142,7 @@ save_template() {
 
 build_template() {
   local unit=$template_unit
-  need_memory 8000
+  need_memory 6000
   echo "building the emulator template $avd, once per emulator version; takes a few minutes" >&2
   rm -rf "$avds/$avd.avd" "$avds/$avd.ini"
   echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "$image" \
@@ -154,7 +154,7 @@ build_template() {
   trap 'unit=$template_unit discard' EXIT
 
   # The first boot sets Android up, which writes a lot; do it in plain RAM.
-  launch "$avd" 5G 7G -no-snapshot
+  launch "$avd" 4G 6G -no-snapshot
   wait_booted 300
   adb -s "$serial" shell "for app in ${unused_apps[*]}; do
     pm disable-user --user 0 \$app >/dev/null || echo \"could not disable \$app\"; done" >&2
@@ -163,7 +163,7 @@ build_template() {
   wait_gone 120
 
   # The second boot is the one every copy continues from.
-  launch "$avd" 5G 7G -no-snapshot-load
+  launch "$avd" 4G 6G -no-snapshot-load
   wait_booted 300
   local app disabled
   disabled=$(adb -s "$serial" shell pm list packages -d | tr -d '\r')
