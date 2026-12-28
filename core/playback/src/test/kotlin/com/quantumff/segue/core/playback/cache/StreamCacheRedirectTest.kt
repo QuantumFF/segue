@@ -11,6 +11,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.session.ServerCallFactory
+import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -40,7 +41,11 @@ class StreamCacheRedirectTest {
         server.enqueue(MockResponse.Builder().body("audio").build())
         val database = StandaloneDatabaseProvider(ApplicationProvider.getApplicationContext<Context>())
         val cache = SimpleCache(folder.newFolder(), NoOpCacheEvictor(), database)
-        val source = StreamCacheModule.cacheDataSourceFactory(cache, calls).createDataSource()
+        val source = StreamCacheModule.cacheDataSourceFactory(
+            cache,
+            calls,
+            FakeOfflineModeRepository(),
+        ).createDataSource()
 
         try {
             source.open(DataSpec.Builder().setUri(Uri.parse(server.url("/$signed").toString())).setKey("1").build())
