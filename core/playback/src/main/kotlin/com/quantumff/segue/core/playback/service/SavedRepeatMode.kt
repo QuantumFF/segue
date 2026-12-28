@@ -18,12 +18,17 @@ internal class SavedRepeatMode(
     private val preferences: UserPreferencesRepository,
     private val saveScope: CoroutineScope,
 ) : Player.Listener {
+    /** The player's latest mode: saves started one after the other may run in any order. */
+    @Volatile
+    private var latest = Player.REPEAT_MODE_OFF
+
     suspend fun restore() {
         player.repeatMode = preferences.preferences.first().repeatMode.playerRepeatMode
         player.addListener(this)
     }
 
     override fun onRepeatModeChanged(repeatMode: Int) {
-        saveScope.launch { preferences.update { it.copy(repeatMode = repeatModeOf(repeatMode)) } }
+        latest = repeatMode
+        saveScope.launch { preferences.update { it.copy(repeatMode = repeatModeOf(latest)) } }
     }
 }
