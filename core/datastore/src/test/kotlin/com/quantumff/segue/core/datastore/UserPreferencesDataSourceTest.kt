@@ -1,6 +1,8 @@
 package com.quantumff.segue.core.datastore
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.model.AccentPreset
 import com.quantumff.segue.core.model.AccentSource
@@ -10,6 +12,7 @@ import com.quantumff.segue.core.model.GridSize
 import com.quantumff.segue.core.model.LibraryTab
 import com.quantumff.segue.core.model.LibraryViewMode
 import com.quantumff.segue.core.model.LyricsSize
+import com.quantumff.segue.core.model.RepeatMode
 import com.quantumff.segue.core.model.ReplayGainMode
 import com.quantumff.segue.core.model.ReplayGainTarget
 import com.quantumff.segue.core.model.SongSortOrder
@@ -17,6 +20,7 @@ import com.quantumff.segue.core.model.StreamingQuality
 import com.quantumff.segue.core.model.ThemeMode
 import com.quantumff.segue.core.model.UserPreferences
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.Modifier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -24,7 +28,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class UserPreferencesDataSourceTest {
     @get:Rule
     val tmp = TemporaryFolder()
@@ -39,6 +46,26 @@ class UserPreferencesDataSourceTest {
         source.update { it.copy(playbackSpeed = 3.3f) }
 
         assertThat(source.preferences.first().playbackSpeed).isEqualTo(1f)
+    }
+
+    @Test
+    fun `a setting that cannot be written stays as it was`() = runTest {
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { File(tmp.root, "full.preferences_pb") }
+        var isFull = false
+        val source = UserPreferencesDataSource(
+            UnsavedOnFailureDataStore(
+                object : DataStore<Preferences> by store {
+                    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
+                        if (isFull) throw IOException("No space left on device") else store.updateData(transform)
+                },
+            ),
+        )
+        source.update { it.copy(libraryTab = LibraryTab.Songs) }
+        isFull = true
+
+        source.update { it.copy(libraryTab = LibraryTab.Genres) }
+
+        assertThat(source.preferences.first().libraryTab).isEqualTo(LibraryTab.Songs)
     }
 
     @Test
@@ -70,6 +97,7 @@ class UserPreferencesDataSourceTest {
             albumViewMode = LibraryViewMode.List,
             artistViewMode = LibraryViewMode.List,
             playbackSpeed = 1.5f,
+            repeatMode = RepeatMode.All,
             lyricsSize = LyricsSize.Large,
         )
         val defaults = UserPreferences()

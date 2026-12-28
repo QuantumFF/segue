@@ -72,6 +72,11 @@ data class HomeUiState(
      * reached the server, so the cached library shows.
      */
     val offlineStatus: OfflineStatus = OfflineStatus.Online,
+    /**
+     * Songs are downloaded, though Home may have none of them to show offline: its lists hold only some
+     * of the library's albums.
+     */
+    val hasDownloads: Boolean = false,
     /** The last refresh failed: the server could not be reached, or refused. */
     val refreshFailed: Boolean = false,
     /** True until Room has answered, so the empty state does not flash on start. */
@@ -86,8 +91,8 @@ data class HomeUiState(
     /**
      * What Home shows (DESIGN.md §5.8). With nothing in Room, a refresh or the first library sync
      * still running counts as loading, so the empty state never flashes while the library fills.
-     * Without data, offline with nothing downloaded or after a failed refresh is an error with
-     * Retry, not an empty library. A sync waiting for the network does not count while Offline.
+     * Without data, offline or after a failed refresh is an error with Retry, or with the way to the
+     * downloads if there are any ([hasDownloads]), not an empty library. A sync waiting for the network does not count while Offline.
      */
     val screenState: ScreenState
         get() = ScreenState.of(
@@ -212,6 +217,7 @@ class HomeViewModel @Inject constructor(
             isRefreshing = status.isRefreshing,
             isRefreshingExplore = status.isRefreshingExplore,
             offlineStatus = offlineStatus.withServerUnreachable(status.serverUnreachable),
+            hasDownloads = downloaded != null && downloaded.songIds.isNotEmpty(),
             refreshFailed = status.refreshFailed,
             isLoading = false,
             message = status.message,

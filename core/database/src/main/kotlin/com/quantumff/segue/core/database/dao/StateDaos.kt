@@ -131,6 +131,48 @@ private const val PIN_MEMBERSHIP = """
 """
 
 /**
+ * Cover IDs of everything a server's downloads show: the albums of their songs (a song's own cover
+ * only where its album has none), the songs' artists and album artists, and pinned playlists and
+ * artists. Songs still waiting count, so their covers are there before them.
+ */
+private const val DOWNLOAD_COVERS = """
+    SELECT a.coverArtId AS coverArtId FROM downloads d
+    INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+    INNER JOIN albums a ON a.serverId = s.serverId AND a.id = s.albumId
+    WHERE d.serverId = :serverId AND a.coverArtId IS NOT NULL
+    UNION
+    SELECT s.coverArtId FROM downloads d
+    INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+    LEFT JOIN albums a ON a.serverId = s.serverId AND a.id = s.albumId
+    WHERE d.serverId = :serverId AND s.coverArtId IS NOT NULL AND a.coverArtId IS NULL
+    UNION
+    SELECT ar.coverArtId FROM downloads d
+    INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+    INNER JOIN artists ar ON ar.serverId = s.serverId AND ar.id = s.artistId
+    WHERE d.serverId = :serverId AND ar.coverArtId IS NOT NULL
+    UNION
+    SELECT ar.coverArtId FROM downloads d
+    INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+    INNER JOIN albums a ON a.serverId = s.serverId AND a.id = s.albumId
+    INNER JOIN artists ar ON ar.serverId = a.serverId AND ar.id = a.artistId
+    WHERE d.serverId = :serverId AND ar.coverArtId IS NOT NULL
+    UNION
+    SELECT ar.coverArtId FROM downloads d
+    INNER JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+    INNER JOIN album_artists aa ON aa.serverId = s.serverId AND aa.albumId = s.albumId
+    INNER JOIN artists ar ON ar.serverId = aa.serverId AND ar.id = aa.artistId
+    WHERE d.serverId = :serverId AND ar.coverArtId IS NOT NULL
+    UNION
+    SELECT COALESCE(pl.coverArtId, p.coverArtId) FROM pins p
+    LEFT JOIN playlists pl ON pl.serverId = p.serverId AND pl.id = p.itemId
+    WHERE p.serverId = :serverId AND p.kind = 'Playlist' AND COALESCE(pl.coverArtId, p.coverArtId) IS NOT NULL
+    UNION
+    SELECT COALESCE(ar.coverArtId, p.coverArtId) FROM pins p
+    LEFT JOIN artists ar ON ar.serverId = p.serverId AND ar.id = p.itemId
+    WHERE p.serverId = :serverId AND p.kind = 'Artist' AND COALESCE(ar.coverArtId, p.coverArtId) IS NOT NULL
+"""
+
+/**
  * Pins and the per-song download rows they produce. Which songs should be on the device is
  * always derived from the pins ([pinMembership]); the download engine reconciles the rows to it.
  *
@@ -213,21 +255,61 @@ abstract class DownloadDao {
     @Query(PIN_MEMBERSHIP)
     abstract suspend fun pinMembership(serverId: String): List<PinSongRow>
 
+    // --- Covers kept with downloads -----------------------------------------------------------------
+
+    /** Servers with downloads or pins, signed in or not. */
+    @Query("SELECT serverId FROM downloads UNION SELECT serverId FROM pins")
+    abstract suspend fun serverIds(): List<String>
+
+    /** The covers to keep for the server's downloads and pins. */
+    @Query("$DOWNLOAD_COVERS ORDER BY coverArtId")
+    abstract suspend fun downloadCovers(serverId: String): List<String>
+
+    /** Whether [coverArtId] is (still) one of [downloadCovers]. */
+    @Query("SELECT EXISTS(SELECT 1 FROM ($DOWNLOAD_COVERS) WHERE coverArtId = :coverArtId)")
+    abstract suspend fun isDownloadCover(serverId: String, coverArtId: String): Boolean
+
+    /**
+     * The cover of the album a song's own [coverArtId] belongs to: of the song [songId] if the caller
+     * can tell it from the cover ID, of the album with that very ID (what a song without a cover
+     * carries), or of a downloaded song with that cover. The last reads the downloaded songs only, so it needs
+     * no index on the songs' covers; CROSS JOIN keeps SQLite from starting with the songs.
+     */
+    @Query(
+        """
+        SELECT coverArtId FROM (
+            SELECT a.coverArtId AS coverArtId FROM songs s
+            INNER JOIN albums a ON a.serverId = s.serverId AND a.id = s.albumId
+            WHERE s.serverId = :serverId AND s.id = :songId
+            UNION ALL
+            SELECT a.coverArtId FROM albums a WHERE a.serverId = :serverId AND a.id = :coverArtId
+            UNION ALL
+            SELECT a.coverArtId FROM downloads d
+            CROSS JOIN songs s ON s.serverId = d.serverId AND s.id = d.songId
+            INNER JOIN albums a ON a.serverId = s.serverId AND a.id = s.albumId
+            WHERE d.serverId = :serverId AND s.coverArtId = :coverArtId
+        ) WHERE coverArtId IS NOT NULL LIMIT 1
+        """,
+    )
+    abstract suspend fun albumCoverFor(serverId: String, coverArtId: String, songId: String?): String?
+
     // --- Download engine ----------------------------------------------------------------------------
 
     /**
      * Claims the oldest queued download of any server: marks it Downloading and returns it, or
      * returns null when nothing is queued. Atomic, so parallel downloaders never take the same row.
+     * Songs in [except] (server ID to song ID) are passed over.
      */
     @Transaction
-    open suspend fun claimNext(now: Long): DownloadEntity? {
-        val next = oldestQueued() ?: return null
+    open suspend fun claimNext(now: Long, except: Set<Pair<String, String>> = emptySet()): DownloadEntity? {
+        val next = oldestQueued(limit = except.size + 1).firstOrNull { (it.serverId to it.songId) !in except }
+            ?: return null
         setState(next.serverId, next.songId, DownloadState.Downloading, now)
         return next.copy(state = DownloadState.Downloading, updatedAt = now)
     }
 
-    @Query("SELECT * FROM downloads WHERE state = 'Queued' ORDER BY updatedAt, songId LIMIT 1")
-    protected abstract suspend fun oldestQueued(): DownloadEntity?
+    @Query("SELECT * FROM downloads WHERE state = 'Queued' ORDER BY updatedAt, songId LIMIT :limit")
+    protected abstract suspend fun oldestQueued(limit: Int): List<DownloadEntity>
 
     @Query("UPDATE downloads SET state = :state, updatedAt = :now WHERE serverId = :serverId AND songId = :songId")
     protected abstract suspend fun setState(serverId: String, songId: String, state: DownloadState, now: Long)
@@ -268,7 +350,7 @@ abstract class DownloadDao {
     @Query(
         """
         UPDATE downloads SET state = 'Completed', filePath = :path, bytesDownloaded = :bytes, totalBytes = :bytes,
-            failureReason = NULL, updatedAt = :now
+            failureReason = NULL, attempts = 0, updatedAt = :now
         WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'
         """,
     )
@@ -298,13 +380,31 @@ abstract class DownloadDao {
         now: Long,
     ): Int
 
+    /** Counts a failed attempt against a song that is still Downloading. Call before [finishAttempt]. */
+    @Query(
+        """
+        UPDATE downloads SET attempts = attempts + 1
+        WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'
+        """,
+    )
+    abstract suspend fun countAttempt(serverId: String, songId: String)
+
+    /** Takes back one [countAttempt], and the failure it may have led to. */
+    @Query(
+        """
+        UPDATE downloads SET attempts = attempts - 1, state = 'Queued'
+        WHERE serverId = :serverId AND songId = :songId AND attempts > 0 AND state IN ('Queued', 'Failed')
+        """,
+    )
+    abstract suspend fun forgiveAttempt(serverId: String, songId: String)
+
     /** Whether the row is still Downloading: false once it was paused or removed mid-download. */
     @Query(
         "SELECT COUNT(*) > 0 FROM downloads WHERE serverId = :serverId AND songId = :songId AND state = 'Downloading'",
     )
     abstract suspend fun isDownloading(serverId: String, songId: String): Boolean
 
-    /** Moves [songIds] in state [from] to [to]; for pause, resume and retry. */
+    /** Moves [songIds] in state [from] to [to]; for pause, resume and retry. Queueing forgets failed attempts. */
     @Transaction
     open suspend fun transition(
         serverId: String,
@@ -318,7 +418,8 @@ abstract class DownloadDao {
 
     @Query(
         """
-        UPDATE downloads SET state = :to, updatedAt = :now
+        UPDATE downloads SET state = :to, updatedAt = :now,
+            attempts = CASE WHEN :to = 'Queued' THEN 0 ELSE attempts END
         WHERE serverId = :serverId AND songId IN (:songIds) AND state IN (:from)
         """,
     )
@@ -357,6 +458,16 @@ interface ServerCapabilitiesDao {
 abstract class LyricsDao {
     @Query("SELECT * FROM lyrics WHERE serverId = :serverId AND songId = :songId")
     abstract suspend fun get(serverId: String, songId: String): LyricsEntity?
+
+    /** Downloaded songs whose lyrics were never fetched. */
+    @Query(
+        """
+        SELECT d.songId FROM downloads d WHERE d.serverId = :serverId AND d.state = 'Completed' AND NOT EXISTS (
+            SELECT 1 FROM lyrics l WHERE l.serverId = d.serverId AND l.songId = d.songId
+        )
+        """,
+    )
+    abstract suspend fun downloadsWithout(serverId: String): List<String>
 
     @Upsert
     abstract suspend fun upsert(lyrics: LyricsEntity)

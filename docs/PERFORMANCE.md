@@ -109,7 +109,7 @@ Release build, playing an album from the demo server, stop-when-paused set to 5 
 
 | Check | Evidence | Result |
 |-------|----------|--------|
-| Wake locks while playing | `dumpsys power`: `ExoPlayer:WakeLockManager` (partial) and audioserver's `AudioMix` | Expected |
+| Wake locks while playing | `dumpsys power`: `ExoPlayer:WakeLockManager` (partial) and audioserver's `AudioMix`; also `segue:sleep-timer` while a timed sleep timer counts down, which keeps the CPU from sleeping during offload | Expected |
 | Wake locks while paused | `dumpsys power`: `Wake Locks: size=0` | None |
 | Wake locks after stop-when-paused | `size=0`; service no longer foreground or started (`startRequested=false`) | None |
 | Wi-Fi lock | Was held from play to pause (`WAKE_MODE_NETWORK`; Android 14 turns it into a low-latency lock, which disables Wi-Fi power save). Now held only while ExoPlayer loads: 2.5 s at the start of a track, then released while it plays from the buffer | **Fixed** |

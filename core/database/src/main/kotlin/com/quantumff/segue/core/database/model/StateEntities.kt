@@ -87,6 +87,8 @@ data class DownloadEntity(
     val failureReason: String? = null,
     /** When the row last changed state. Queued rows download oldest first. */
     val updatedAt: Long,
+    /** Attempts that failed through this song's own trouble, since it was last queued by the user. */
+    @ColumnInfo(defaultValue = "0") val attempts: Int = 0,
 )
 
 /**

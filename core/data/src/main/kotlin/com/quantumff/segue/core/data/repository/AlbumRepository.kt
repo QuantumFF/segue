@@ -4,13 +4,17 @@ import androidx.paging.PagingData
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.download.OfflineModeRepository
+import com.quantumff.segue.core.data.exceptionOrNull
 import com.quantumff.segue.core.data.remote
+import com.quantumff.segue.core.data.remoteOutcome
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.session.requireActiveServerId
 import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.database.TransactionRunner
 import com.quantumff.segue.core.database.dao.AlbumDao
 import com.quantumff.segue.core.database.dao.AlbumListDao
+import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.SongEntity
@@ -22,8 +26,10 @@ import com.quantumff.segue.core.model.AlbumSortOrder
 import com.quantumff.segue.core.model.SectionIndex
 import com.quantumff.segue.core.model.Song
 import com.quantumff.segue.core.model.sectionIndex
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -59,10 +65,17 @@ interface AlbumRepository {
     suspend fun refreshAlbum(id: String)
 
     /**
-     * The album's songs in disc and track order, for playing it from a card or menu: from Room, or
-     * fetched first when the album's songs have not been synced yet. Throws RemoteException.
+     * The album's songs in disc and track order, for playing it from a card or menu: from Room, with the
+     * missing ones fetched first unless the device is Offline. The songs Room has are enough when they can't
+     * be fetched; throws RemoteException when it has none.
      */
     suspend fun songsForPlayback(id: String): ImmutableList<Song>
+
+    /**
+     * Fetches the album's songs unless Room has them all: some may have come through search or a playlist.
+     * Asks the server even Offline. Throws RemoteException.
+     */
+    suspend fun fetchMissingSongs(id: String)
 
     /** Fetches the first [size] albums of [type]. Throws RemoteException. */
     suspend fun refreshAlbumList(type: AlbumListType, size: Int = DEFAULT_LIST_SIZE)
@@ -77,8 +90,10 @@ internal class OfflineFirstAlbumRepository @Inject constructor(
     private val albumDao: AlbumDao,
     private val songDao: SongDao,
     private val albumListDao: AlbumListDao,
+    private val downloadDao: DownloadDao,
     private val writer: LibraryWriter,
     private val transactions: TransactionRunner,
+    private val offlineMode: OfflineModeRepository,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : AlbumRepository {
     override fun albums(sort: AlbumSortOrder, filter: AlbumFilter): Flow<PagingData<Album>> =
@@ -182,19 +197,30 @@ internal class OfflineFirstAlbumRepository @Inject constructor(
         val album = try {
             remote { clients.client(serverId).getAlbum(id) }
         } catch (e: RemoteException.NotFound) {
-            albumDao.deleteByIds(serverId, listOf(id))
+            // One with downloads is left to a full sync, which can tell whether the whole library is missing.
+            if (id !in
+                downloadDao.observeDownloadedAlbumIds(serverId).first()
+            ) {
+                albumDao.deleteByIds(serverId, listOf(id))
+            }
             throw e
         }
         writer.writeAlbums(serverId, listOf(album))
     }
 
     override suspend fun songsForPlayback(id: String): ImmutableList<Song> {
+        val failure = if (offlineMode.isOffline.value) {
+            RemoteException.Unreachable(IOException("Offline"))
+        } else {
+            remoteOutcome { fetchMissingSongs(id) }.exceptionOrNull()
+        }
+        return albumSongs(id).first().ifEmpty { if (failure != null) throw failure else persistentListOf() }
+    }
+
+    override suspend fun fetchMissingSongs(id: String) {
         val cached = albumSongs(id).first()
         val album = album(id).first()
-        // A partial track list (only some songs synced through search or playlists) is refetched too.
-        if (cached.isNotEmpty() && (album == null || cached.size >= album.songCount)) return cached
-        refreshAlbum(id)
-        return albumSongs(id).first()
+        if (cached.isEmpty() || (album != null && cached.size < album.songCount)) refreshAlbum(id)
     }
 
     override suspend fun refreshAlbumList(type: AlbumListType, size: Int) = withContext(ioDispatcher) {

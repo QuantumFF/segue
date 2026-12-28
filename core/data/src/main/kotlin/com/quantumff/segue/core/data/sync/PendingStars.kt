@@ -1,6 +1,7 @@
 package com.quantumff.segue.core.data.sync
 
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.isNotFromServer
 import com.quantumff.segue.core.data.remote
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.database.TransactionRunner
@@ -59,12 +60,13 @@ internal class PendingStars @Inject constructor(
         }
 
     /**
-     * Sends a [recorded][record] change. Throws RemoteException: when unreachable the change keeps
-     * waiting, any other failure (signed out included) drops it and puts Room back to the server's state.
+     * Sends a [recorded][record] change. Throws RemoteException: when unreachable, or behind a Wi-Fi
+     * sign-in page, the change keeps waiting; any other failure (signed out included) drops it and puts
+     * Room back to the server's state.
      */
     suspend fun send(change: PendingStarEntity) = sending.withLock {
         // Nothing waiting: a flush sent this change, or a later one already had its answer.
-        if (waiting(change) != null) deliver(change, keepWhenSignedOut = false)
+        if (waiting(change) != null) deliver(change, inFlush = false)
     }
 
     /**
@@ -72,7 +74,7 @@ internal class PendingStars @Inject constructor(
      * dropped. One that gets an HTTP error which [may be about that item alone][mayBeItemsOwn] keeps
      * waiting, and the rest are still sent; then this throws RemoteException, so the caller tries
      * again later. Any other failure would stop the rest too, so it throws at once and they all keep
-     * waiting: no connection, a server that is down, signed out or a rejected login.
+     * waiting: no connection, a server that is down, a Wi-Fi sign-in page, signed out or a rejected login.
      */
     suspend fun flush(serverId: String) {
         clients.client(serverId)
@@ -84,12 +86,12 @@ internal class PendingStars @Inject constructor(
                 sending.withLock {
                     val latest = waiting(change) ?: return@withLock
                     try {
-                        deliver(latest, keepWhenSignedOut = true)
+                        deliver(latest, inFlush = true)
                     } catch (e: RemoteException) {
                         when {
                             e is RemoteException.Unreachable && e.mayBeItemsOwn -> failed[latest.id] = e
 
-                            e is RemoteException.Unreachable || e.needsSignIn -> throw e
+                            e is RemoteException.Unreachable || e.stopsFlush -> throw e
 
                             // Refused, and already dropped: nobody is waiting for the answer.
                             else -> Unit
@@ -104,12 +106,14 @@ internal class PendingStars @Inject constructor(
     /** What is waiting for the item of [change]: the change itself, a later one, or nothing. */
     private suspend fun waiting(change: PendingStarEntity) = dao.get(change.serverId, change.kind, change.itemId)
 
-    private val Exception.needsSignIn get() = this is RemoteException.AuthFailed || this is RemoteException.NotSignedIn
+    /** Signed out, or answered by something other than the server: every change would fail the same way. */
+    private val RemoteException.stopsFlush
+        get() = this is RemoteException.AuthFailed || this is RemoteException.NotSignedIn || isNotFromServer
 
     /** An HTTP error, but not one for the whole server: too many requests, or a proxy that can't reach it. */
     private val RemoteException.Unreachable.mayBeItemsOwn get() = httpCode != null && httpCode !in SERVER_WIDE_ERRORS
 
-    private suspend fun deliver(change: PendingStarEntity, keepWhenSignedOut: Boolean) {
+    private suspend fun deliver(change: PendingStarEntity, inFlush: Boolean) {
         val songs = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Song })
         val albums = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Album })
         val artists = listOfNotNull(change.itemId.takeIf { change.kind == MediaKind.Artist })
@@ -127,7 +131,8 @@ internal class PendingStars @Inject constructor(
         } catch (e: RemoteException.Unreachable) {
             throw e
         } catch (e: Exception) {
-            if (!(keepWhenSignedOut && e.needsSignIn)) refused(change)
+            val keepsWaiting = e is RemoteException && (e.isNotFromServer || (inFlush && e.stopsFlush))
+            if (!keepsWaiting) refused(change)
             throw e
         }
         accepted(change)

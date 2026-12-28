@@ -6,7 +6,9 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.image.CoverArtUrlResolver
+import com.quantumff.segue.core.data.image.KeptCovers
 import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -14,17 +16,13 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
-import java.security.MessageDigest
-import kotlinx.coroutines.runBlocking
-import okhttp3.Request
 
 /**
  * Serves cover art as `content://<package>.artwork/cover/<coverArtId>?size=<px>` for media
  * browsers in other processes (Android Auto), which cannot load the app's `segue://` URIs.
  *
  * Not exported: browsers get read access through a URI grant when they connect. Images are
- * fetched once at the requested (small) size and kept in a bounded file cache.
+ * fetched once at the requested (small) size and kept in a bounded file cache ([ArtworkFiles]).
  */
 class ArtworkProvider : ContentProvider() {
     @EntryPoint
@@ -33,10 +31,26 @@ class ArtworkProvider : ContentProvider() {
         fun coverArtUrlResolver(): CoverArtUrlResolver
 
         fun serverCalls(): ServerCallFactory
+
+        fun keptCovers(): KeptCovers
+
+        fun offlineModeRepository(): OfflineModeRepository
     }
 
     private val entryPoint by lazy {
         EntryPointAccessors.fromApplication(requireNotNull(context).applicationContext, ArtworkEntryPoint::class.java)
+    }
+
+    private val files by lazy {
+        with(entryPoint) {
+            ArtworkFiles(
+                directory = File(requireNotNull(context).cacheDir, "browse_artwork"),
+                resolver = coverArtUrlResolver(),
+                serverCalls = serverCalls(),
+                keptCovers = keptCovers(),
+                offlineMode = offlineModeRepository(),
+            )
+        }
     }
 
     override fun onCreate(): Boolean = true
@@ -47,42 +61,8 @@ class ArtworkProvider : ContentProvider() {
         val coverArtId = uri.pathSegments.takeIf { it.size == 2 && it[0] == COVER }?.get(1)
             ?: throw FileNotFoundException("Not artwork: $uri")
         val size = uri.getQueryParameter(SIZE)?.toIntOrNull()?.coerceIn(MIN_SIZE, MAX_SIZE) ?: DEFAULT_SIZE
-        val file = cachedOrFetched(coverArtId, size)
+        val file = files.get(coverArtId, size)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    }
-
-    private fun cachedOrFetched(coverArtId: String, size: Int): File {
-        val location = runBlocking { entryPoint.coverArtUrlResolver().resolve(coverArtId, size) }
-            ?: throw FileNotFoundException("Signed out")
-        val dir = cacheDir(requireNotNull(context))
-        val file = File(dir, sha1(location.cacheKey))
-        if (file.length() > 0) {
-            file.setLastModified(System.currentTimeMillis())
-            return file
-        }
-        dir.mkdirs()
-        val temp = File.createTempFile("art", ".tmp", dir)
-        try {
-            entryPoint.serverCalls().newCall(Request.Builder().url(location.url).build()).execute().use { response ->
-                val body = response.body
-                if (!response.isSuccessful) throw FileNotFoundException("Cover art ${response.code}")
-                temp.outputStream().use { body.byteStream().copyTo(it) }
-            }
-            if (!temp.renameTo(file)) throw FileNotFoundException("Could not store cover art")
-        } catch (e: IOException) {
-            throw FileNotFoundException(e.message)
-        } finally {
-            temp.delete()
-        }
-        trim(dir)
-        return file
-    }
-
-    /** Keeps the newest [MAX_FILES] images. */
-    private fun trim(dir: File) {
-        val files = dir.listFiles()?.filter { it.isFile } ?: return
-        if (files.size <= MAX_FILES) return
-        files.sortedByDescending { it.lastModified() }.drop(MAX_FILES).forEach { it.delete() }
     }
 
     override fun getType(uri: Uri): String = "image/*"
@@ -110,7 +90,6 @@ class ArtworkProvider : ContentProvider() {
 
         /** Small: car screens show browse art as list thumbnails and grid tiles. */
         const val DEFAULT_SIZE = 256
-        private const val MAX_FILES = 300
 
         fun authority(context: Context) = "${context.packageName}.artwork"
 
@@ -124,10 +103,5 @@ class ArtworkProvider : ContentProvider() {
 
         /** The prefix to grant a browser read access to. */
         fun rootUri(context: Context): Uri = Uri.Builder().scheme("content").authority(authority(context)).build()
-
-        private fun cacheDir(context: Context) = File(context.cacheDir, "browse_artwork")
-
-        private fun sha1(text: String): String =
-            MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

@@ -54,8 +54,8 @@ data class RemoteAdoption(val queue: RemotePlayQueue, val undo: QueueSnapshot?)
  *   otherwise it offers it in a notification ([notificationOffer]).
  *   Only server timestamps are compared (see [RemoteQueuePolicy]), so a skewed device clock does
  *   not matter.
- * - **Missed check**: when the server could not be reached for a check, another client's queue may be
- *   there unseen. The check is made up for before the next upload, or by [retryMissedCheck] when the
+ * - **Missed check**: when the server could not be reached for a check or an upload, another client's
+ *   queue may be there unseen. The check is made up for before the next upload, or by [retryMissedCheck] when the
  *   network changes, and a newer queue it finds is offered and not uploaded over until the user
  *   answers.
  * - **Adoption**: an accepted offer ([acceptOffer]) or an automatic adoption is staged for the
@@ -105,7 +105,7 @@ class QueueSyncEngine @Inject constructor(
     /** One check at a time; an upload waits for the check in flight. */
     private val checks = Mutex()
 
-    /** The last check got no answer from the server, or the queue it found could not be adopted. */
+    /** The last check or upload got no answer from the server, or the queue a check found could not be adopted. */
     @Volatile
     private var checkMissed = false
 
@@ -296,6 +296,11 @@ class QueueSyncEngine @Inject constructor(
             RemoteQueueDecision.Offer -> Unit // Auto adopt takes any queue that is not playing here.
         }
         return false
+    }
+
+    /** Play was pressed outside the app while offline, without asking the server: that counts as a missed check. */
+    internal fun putOffCheck() {
+        checkMissed = true
     }
 
     /** The local queue is playing by now, so a newer queue can only be offered. */
@@ -512,6 +517,10 @@ class QueueSyncEngine @Inject constructor(
         return try {
             remote.save(state.songIds, state.currentIndex, state.positionMillis)
             true
+        } catch (_: RemoteException.Unreachable) {
+            // By the time the server is back, another client may have saved a queue there.
+            checkMissed = true
+            false
         } catch (_: RemoteException) {
             false
         }

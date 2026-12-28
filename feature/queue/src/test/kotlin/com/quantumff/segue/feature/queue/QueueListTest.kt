@@ -57,6 +57,18 @@ class QueueListTest {
             .containsExactly("B1", true, "B2", true, "A1", false, "A2", false, "C1", true)
     }
 
+    @Test
+    fun `offline, songs that are not downloaded are unavailable, but never the current one`() {
+        fun available(downloaded: Set<String>?) =
+            QueueList.build(queue, 1, isPlaying = true, historyExpanded = true, downloadedWhileOffline = downloaded)
+                .filterIsInstance<QueueListItem.Track>()
+                .filter { it.row.isAvailable }
+                .map { it.song.id }
+
+        assertThat(available(setOf("a1"))).containsExactly("b2", "a1").inOrder()
+        assertThat(available(null)).hasSize(queue.size)
+    }
+
     // --- Play next ---------------------------------------------------------------------------
 
     @Test

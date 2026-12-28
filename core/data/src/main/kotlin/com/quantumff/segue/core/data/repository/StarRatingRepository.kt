@@ -3,6 +3,7 @@ package com.quantumff.segue.core.data.repository
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.isNotFromServer
 import com.quantumff.segue.core.data.remote
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.session.requireActiveServerId
@@ -47,7 +48,8 @@ internal class OptimisticStarRatingRepository @Inject constructor(
         try {
             val change = pendingStars.record(serverId, kind, id, if (starred) clock.nowMillis() else null)
             if (change != null) pendingStars.send(change)
-        } catch (_: RemoteException.Unreachable) {
+        } catch (e: RemoteException) {
+            if (e !is RemoteException.Unreachable && !e.isNotFromServer) throw e
             scheduler.requestFlush(serverId)
         } catch (e: CancellationException) {
             // The caller is gone, but what it recorded still has to reach the server.

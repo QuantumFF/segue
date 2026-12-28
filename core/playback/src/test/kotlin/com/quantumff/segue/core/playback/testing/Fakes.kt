@@ -1,5 +1,8 @@
 package com.quantumff.segue.core.playback.testing
 
+import android.content.Context
+import android.os.PowerManager
+import androidx.test.core.app.ApplicationProvider
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.model.QueueSnapshot
@@ -53,3 +56,9 @@ class FakeQueueSnapshotRepository : QueueSnapshotRepository {
         seen = maxOf(seen ?: changedAt, changedAt)
     }
 }
+
+/** A wake lock as the service gives the sleep timer. */
+fun sleepWakeLock(): PowerManager.WakeLock = ApplicationProvider.getApplicationContext<Context>()
+    .getSystemService(PowerManager::class.java)
+    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "segue:sleep-timer")
+    .apply { setReferenceCounted(false) }

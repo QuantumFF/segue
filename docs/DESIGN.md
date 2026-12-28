@@ -328,7 +328,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 
   The source is saved with the saved queue, so after a restart (or the system's "resume playback") Now Playing names it as before. An adopted queue, whether taken from *Continue from <device>* or adopted automatically, reads "CONTINUED FROM" over the device's name, such as "Feishin". Undo brings back the replaced queue's source. A queue saved by an older version has no source: PLAYING FROM QUEUE.
 - **No shuffle button.** Music is shuffled only when it is queued: every "Shuffle" action writes its songs into the queue in shuffled order. A running queue is never reshuffled. The notification, Android Auto and the widgets offer no shuffle control either (ADR-0002).
-- **Repeat control:** Lucide `repeat` (or `repeat-1`), white @ 50% when off, white with a 4dp dot under it when on. Screen readers hear "Repeat" with its mode as the state: Off, All or One. The player bar's repeat does the same (§5.5).
+- **Repeat control:** Lucide `repeat` (or `repeat-1`), white @ 50% when off, white with a 4dp dot under it when on. Screen readers hear "Repeat" with its mode as the state: Off, All or One. The player bar's repeat does the same (§5.5). The mode is remembered like the speed, also after Android ends the app.
 - **Panels:** Lyrics, Queue (§4.8) and Related replace the art and metadata area with a `long` slide-up. Lyrics and Related keep a compact header: 48 art, title and artist. The queue's current row already shows them, so the Queue panel has a small handle bar instead (96×48 to touch, "Back to cover art"). Seekbar and transport stay pinned at the bottom.
   - Swiping horizontally inside a panel moves between panels.
   - Tapping the active bottom button, the compact header or the handle bar returns to the art.
@@ -358,7 +358,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - Tapping a line seeks to it. Unsynced lyrics: the same text, all at 100% opacity. No lyrics: empty state.
   - Offline with no lyrics kept on the device (§4.9): "Lyrics aren't available offline" empty state, with no Retry.
 - **Related:** `getSimilarSongs2` as track rows under a "Similar songs" heading in `titleMedium`, with the hero's three pills (Play, Play next, Add to queue; §5.4) at the end of its line, or under it where they don't fit. Rows follow Available like every track list (§5.2): download badges, and rows that can't play are dimmed and not clickable. Offline, when they can't load: "Related songs need a connection" empty state, with no Retry.
-- **Playback errors:** when a song fails to play, a snackbar names it and says why, with its actions on their own line: Skip (plays the next item) and, for network errors only, Retry (prepares the song again and plays it). It shows in the app's one snackbar host (§5.7): above the mini player, or over Now Playing while it is open. It goes away when playback moves to another item or a retry plays.
+- **Playback errors:** when a song fails to play, a snackbar names it and says why, with its actions on their own line: Skip (plays the next item) and, for network errors only, Retry (prepares the song again and plays it). It shows in the app's one snackbar host (§5.7): above the mini player, or over Now Playing while it is open. It goes away when playback moves to another item or a retry plays. Offline, a song that fails, whatever the reason, shows no snackbar while the queue still has a downloaded song after it (or anywhere, with repeat all): playback moves on to that song by itself, and stays paused if it was paused. It never skips ahead of a failure, so songs in the stream cache still play. A sleep timer that ends with the song or its album stops playback there instead. Skip also goes to the next downloaded song while offline. In Offline mode nothing is streamed or prefetched even with a connection, so a queued song that is neither downloaded nor in the stream cache fails and playback moves on the same way.
 
   | Kind | Copy | Actions |
   |---|---|---|
@@ -419,12 +419,13 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - Rows have no fill of their own: they sit on Now Playing's background.
   - The current track: title in `primary` (its accent-use lightness, §2.1, so it reads on art), no fill, a 3-bar equalizer over its art that steps twice a second (paused or reduce motion = static bars), and a 2dp progress line along the row's bottom edge, under the title through the duration (`primary` over white @ 10%).
   - Then the upcoming tracks. Every row names only the artist under the title. A narrow panel, or a font size of 150% or more, puts the duration there too. The current track leaves out the favorite heart (§5.2), which would clash with its equalizer.
+  - Offline, songs that are not downloaded are dimmed and not clickable (§5.2). Dragging, the swipes and ⋮ still work on them. The current track is never dimmed, because it may play from the stream cache.
 - Row actions:
   - Drag handle (Lucide `grip-vertical`) at the start of the row (Symfonium) to reorder. Long-press anywhere on a row also starts a drag.
   - Swipe right: play next (icon `list-start`, `primary`).
   - Swipe left: remove (icon `trash`, `error`), with a "Removed <title>" snackbar and Undo. It stays when Now Playing switches panels or collapses. Undo puts back only the last removal, so a newer removal takes down the snackbar of the one before.
   - Both swipes trigger at 40% of the width with haptic feedback.
-  - ⋮ (Lucide `ellipsis-vertical`) after the duration opens the song's context sheet (§5.7) in the app's own colors, with Play (the same as tapping the row; not on the current track), Play next and Add to playlist as its quick actions, then Favorite (Remove from favorites when starred), Go to album, Go to artist, Info, then Remove from queue. Play next and Remove from queue are the swipes: Play next moves the track (left out for the current track and the one after it, where it would not move), and Remove from queue (`error`) shows the same "Removed <title>" snackbar with Undo. Favorite stars the song on every queue row and Now Playing's heart. Info is Now Playing's details sheet for that song. The ⋮ hides while its row is dragged; the row keeps its space.
+  - ⋮ (Lucide `ellipsis-vertical`) after the duration opens the song's context sheet (§5.7) in the app's own colors, with Play (the same as tapping the row; not on the current track or a dimmed one), Play next and Add to playlist as its quick actions, then Favorite (Remove from favorites when starred), Go to album, Go to artist, Info, then Remove from queue. Play next and Remove from queue are the swipes: Play next moves the track (left out for the current track and the one after it, where it would not move), and Remove from queue (`error`) shows the same "Removed <title>" snackbar with Undo. Favorite stars the song on every queue row and Now Playing's heart. Info is Now Playing's details sheet for that song. The ⋮ hides while its row is dragged; the row keeps its space.
 
 ### 4.9 Downloads (Library tab)
 - Storage bar at the top: an 8-tall `LinearProgressIndicator` labelled "3.2 GB used · limit 10 GB", plus an "Offline mode" switch row.
@@ -435,7 +436,20 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 - Download state badge, used everywhere art appears:
   - 16dp circle at the bottom-right of the art (cards) or after the title (rows).
   - Queued: outline `arrow-down`. In progress: ring progress. Done: filled check in `success`.
+- Queued songs download whenever the connection allows it:
+  - Pinning, resuming or retrying starts at once, even while the work is waiting out a backoff. So do opening the app and joining another network with songs still queued.
+  - A song the server cannot deliver is put aside while the others carry on. It is tried again with the next attempt and becomes Failed after ten of its own failures.
+  - While the server or network is out, songs stay Queued however long it lasts, with growing pauses between attempts. An outage never makes a song Failed: an HTTP error counts against it only while the server itself answers. A song the server says it doesn't have is Failed at once.
+  - No new song starts once the storage limit is reached or less than 500 MB is free on the device. A banner under the storage bar says so while songs wait. They start again when space is freed: at once if a download was removed or the limit raised, otherwise when the app is opened or joins a network.
+  - Only a whole audio file counts as downloaded. A Wi-Fi login page is never saved as the song, and a partial file is continued only while the server still has the same file.
+- When a pinned playlist, artist or album changes on the server, the songs that left it stay on the device until the ones that joined are downloaded (or have failed), so on mobile data there is still music to play. The page shows what the server has now, so they are found in the Library's other tabs meanwhile. If there is no space for the new songs, the old ones go first. Removing the download itself deletes its songs without waiting.
 - Lyrics are kept with downloads. When a song finishes downloading its lyrics are fetched and stored on the device, so Now Playing shows them offline. This is best effort: a lyrics failure never fails the download, and servers without the `songLyrics` extension are skipped. Removing the download (once its Undo has passed) deletes them. Songs played without being downloaded keep their lyrics only in memory.
+- Covers are kept with downloads too, so what is downloaded has its art offline on every screen, in the notification, on the lock screen, in the widgets and in Android Auto. Kept, at 1024, are the covers of the downloaded songs' albums, the pictures of their artists and album artists, and those of pinned playlists and artists. A song's own cover falls back to its album's, and is kept only where the album has none.
+  - They are fetched as soon as something is pinned, before its songs are finished, and never hold up or fail a song. An answer that is not an image is never kept.
+  - Whatever is missing, covers or lyrics, is fetched later without any action: when the app starts or opens, after a run of downloads, and on joining a network. This includes downloads made before covers were kept. It follows the Wi-Fi-only download setting, but does not wait for charging. A cover the server says it doesn't have is asked for again after a month.
+  - When a sync brings a new version of a cover, the old one shows until the new one is fetched.
+  - Removing a download (once its Undo has passed) deletes the covers nothing else downloaded shows. Signing out deletes them with the songs.
+  - They are app storage that the system never clears, and don't count towards the storage limit or the space shown as used.
 
 ### 4.10 Settings
 - Title: "Settings" in `headlineSmall` at the top of the list, under the back arrow; the bar shows it in `titleMedium` once it scrolls away.
@@ -569,8 +583,10 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - Room has data and the server can't be reached: show it, plus an "Offline · showing cached library" chip under the top bar (`surfaceContainerHighest`, `cloud-off` icon). Tapping the chip retries.
   - Room has data and the server answered with an error (signed out, refused, server error): show it without the chip. It is not offline.
   - Offline, lists narrowed to downloaded music get the same chip with "Offline · downloads only", or "Offline mode · downloads only" while the user's Offline mode is on (the Library shows it under the tab row). Without a network, tapping the chip retries; in Offline mode it opens Settings at Downloads & storage, where the switch is. On Library tabs with a Downloaded filter the chip is the first in the filter row and stands in for that filter, with the state description "On while offline".
+  - Offline, an album, artist or playlist page opens with what Room has and does not ask the server; it refreshes once the device is back online.
   - Offline, a pull to refresh does not reach the server; a "You're offline" snackbar says so.
   - No data: the empty state with `error`-tinted icon, message, and a "Retry" button.
+  - Offline, Home may have none of the downloads in its lists. It then says that they are in the Library, with a "Show downloads" button that opens the Library's Downloads tab.
   - Lyrics follow the downloads: offline, a downloaded song still shows its lyrics, kept with the download (§4.9).
   - Image load failure: keep the placeholder. Never show a broken-image icon.
 
@@ -623,6 +639,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 | Blur / palette source | 32 px | 128 (reused) |
 
 - Coil config: memory cache 20% of the app heap, disk cache 512MB. Use `crossfade(200)` in lists, but no crossfade for Now Playing art (the pager handles that). Prefetch the next track's 1024 art when the track changes.
+- **Kept covers** (§4.9) stand in wherever art is loaded (Coil, the notification's and Android Auto's loaders). Online the order is cache, server, then the kept cover if the request fails. While Offline it is cache, kept cover, then server, so no cover waits for a connection to time out. A kept cover is downsampled to the requested size as it is decoded, and is never written to the disk cache.
 - Lists:
   - Fixed-height rows, stable `key` and `contentType`.
   - No `Modifier.shadow`, `alpha` layers or `clip` on nested layouts inside items. Clip only the image.

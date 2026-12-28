@@ -1,11 +1,13 @@
 package com.quantumff.segue.core.playback.service
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.annotation.OptIn
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -18,13 +20,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.CacheBitmapLoader
 import com.quantumff.segue.core.common.ApplicationScope
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.download.DownloadRepository
 import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.download.downloadedWhileOffline
+import com.quantumff.segue.core.data.image.KeptCovers
 import com.quantumff.segue.core.data.repository.AlbumShuffleRepository
 import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.MediaBrowseRepository
@@ -44,6 +46,7 @@ import com.quantumff.segue.core.playback.cache.NextTrackPrefetcher
 import com.quantumff.segue.core.playback.cache.SegueUriResolver
 import com.quantumff.segue.core.playback.cache.StreamRequest
 import com.quantumff.segue.core.playback.cache.playbackDataSourceFactory
+import com.quantumff.segue.core.playback.media.ARTWORK_SIZE
 import com.quantumff.segue.core.playback.nowplaying.NowPlayingPublisher
 import com.quantumff.segue.core.playback.replaygain.ReplayGainProcessor
 import com.quantumff.segue.core.playback.scrobble.Scrobbler
@@ -52,7 +55,10 @@ import com.quantumff.segue.core.playback.sync.SavedQueueLoader
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Everything the playback service needs, constructor-injected in one piece. The service gets the
@@ -82,6 +88,7 @@ class PlaybackComponents @Inject constructor(
     private val resolver: SegueUriResolver,
     private val network: NetworkMonitor,
     private val serverCalls: ServerCallFactory,
+    private val keptCovers: KeptCovers,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(SegueDispatchers.Main) val mainDispatcher: CoroutineDispatcher,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -93,14 +100,23 @@ class PlaybackComponents @Inject constructor(
 
     /**
      * Play pressed while no screen of the app is showing, online: queue sync checks the server for
-     * a newer queue first. In the app the check ran when it came to the foreground.
+     * a newer queue first. In the app the check ran when it came to the foreground. Offline the check is
+     * put off until the next upload, so that one does not replace a newer queue unseen.
      */
-    fun shouldSyncBeforePlay(): Boolean = !offlineMode.isOffline.value &&
-        !ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    fun shouldSyncBeforePlay(): Boolean {
+        if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        if (!offlineMode.isOffline.value) return true
+        queueSync.putOffCheck()
+        return false
+    }
 
     /** What is downloaded, while offline; null online. Everything the service queues is narrowed to it. */
     private suspend fun downloadedWhileOffline(): DownloadedLibrary? =
         offlineMode.downloadedWhileOffline(downloads).first()
+
+    /** The IDs of the downloaded songs, while offline; null online. For moving past a song that fails. */
+    val downloadedSongsWhileOffline: Flow<Set<String>?>
+        get() = offlineMode.downloadedWhileOffline(downloads).map { it?.songIds }.distinctUntilChanged()
 
     /**
      * ExoPlayer for music: audio focus, pause on headphone unplug, a CPU wake lock while playing
@@ -154,11 +170,16 @@ class PlaybackComponents @Inject constructor(
     }
 
     /** Loads `segue://cover` artwork for the notification and lock screen. */
-    fun createBitmapLoader(context: Context): BitmapLoader = CacheBitmapLoader(
-        DataSourceBitmapLoader.Builder(context)
-            .setDataSourceFactory(ResolvingDataSource.Factory(OkHttpDataSource.Factory(serverCalls), resolver))
-            .build(),
-    )
+    fun createBitmapLoader(context: Context): BitmapLoader {
+        val fromServer = ResolvingDataSource.Factory(OkHttpDataSource.Factory(serverCalls), resolver)
+        return RetryingBitmapLoader(
+            DataSourceBitmapLoader.Builder(context)
+                .setDataSourceFactory { KeptCoverDataSource(fromServer.createDataSource(), keptCovers, offlineMode) }
+                // A kept cover is larger than what is asked of the server.
+                .setMaximumOutputDimension(ARTWORK_SIZE)
+                .build(),
+        )
+    }
 
     fun createQueueEditor(player: SeguePlayer) = QueueEditor(player, offline = ::downloadedWhileOffline)
 
@@ -171,6 +192,8 @@ class PlaybackComponents @Inject constructor(
     fun createFavoriteToggle(player: SeguePlayer, editor: QueueEditor, scope: CoroutineScope, onChanged: () -> Unit) =
         FavoriteToggle(player, editor, starRatings, snackbars, callScope = appScope, playerScope = scope, onChanged)
 
+    internal fun createSavedRepeatMode(player: Player) = SavedRepeatMode(player, preferences, appScope)
+
     /** [scope] is the player's; submissions run in the app's, so they outlive the service. */
     fun createScrobbler(player: SeguePlayer, scope: CoroutineScope) = Scrobbler(player, scrobbles, scope, appScope)
 
@@ -179,6 +202,12 @@ class PlaybackComponents @Inject constructor(
 
     fun createPrefetcher(scope: CoroutineScope) =
         NextTrackPrefetcher(scope, ioDispatcher, cacheDataSourceFactory, resolver, network)
+
+    /** Keeps the CPU awake for a timed sleep timer. */
+    fun createSleepWakeLock(context: Context): PowerManager.WakeLock =
+        context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "segue:sleep-timer")
+            .apply { setReferenceCounted(false) }
 
     private companion object {
         const val MIN_BUFFER_MS = 30_000

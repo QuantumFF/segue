@@ -62,6 +62,7 @@ class DownloadsViewModelTest {
             freeBytes = 1_000,
             storageLimit = StorageLimit.Gb2,
             limitReached = true,
+            deviceFull = true,
         )
         val viewModel = DownloadsViewModel(downloads, offline, snackbars)
 
@@ -69,6 +70,7 @@ class DownloadsViewModelTest {
             val state = expectMostRecentItem()
             assertThat(state.storageLimit).isEqualTo(StorageLimit.Gb2)
             assertThat(state.limitReached).isTrue()
+            assertThat(state.deviceFull).isTrue()
             // The bar fills against the limit, not the free space.
             assertThat(state.storageFraction).isEqualTo(1f)
         }

@@ -17,6 +17,8 @@
     <string name="feature_home_empty_message">Add music on your server, then refresh.</string>
     <string name="feature_home_error_offline_title">You\'re offline</string>
     <string name="feature_home_error_offline_message">Nothing downloaded to show. Connect, then try again.</string>
+    <string name="feature_home_offline_downloads_message">Home has none of your downloads to show. They are all in the Library.</string>
+    <string name="feature_home_offline_downloads_action">Show downloads</string>
     <string name="feature_home_error_server_title">Couldn\'t load your library</string>
     <string name="feature_home_error_server_message">Segue couldn\'t get your music from the server. Try again.</string>
     <string name="feature_home_refresh">Refresh</string>

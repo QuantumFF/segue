@@ -5,6 +5,16 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
+private const val STATUS_PREFIX = "Subsonic error"
+private const val NOT_FOUND = 70
+
+/**
+ * Whether the server itself said it has no such cover, in a `getCoverArt` answer that
+ * [CoverArtResponseInterceptor] turned into a failure. A plain 404 does not count: it may come from
+ * a proxy whose server is down.
+ */
+val Response.saysNoSuchCover: Boolean get() = !isSuccessful && message.startsWith("$STATUS_PREFIX $NOT_FOUND:")
+
 /**
  * Makes `getCoverArt` failures look like failures to every image consumer (Coil, the notification's
  * bitmap loader, the Android Auto artwork provider).
@@ -40,7 +50,7 @@ internal class CoverArtResponseInterceptor(private val sleep: (Long) -> Unit = T
             response.close()
             return response.newBuilder()
                 .code(HTTP_BAD_GATEWAY)
-                .message("Subsonic error ${error.code}: ${error.message}")
+                .message("$STATUS_PREFIX ${error.code}: ${error.message}")
                 .removeHeader("Content-Type")
                 .removeHeader("Cache-Control")
                 .body(ByteArray(0).toResponseBody(null))

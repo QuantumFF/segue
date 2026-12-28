@@ -128,17 +128,23 @@ internal class OfflineFirstPlaylistRepository @Inject constructor(
     }
 
     override suspend fun removeSongs(id: String, positions: List<Int>) = edit { serverId, client ->
+        val known = knownSongs(serverId, id)
         client.updatePlaylist(id, songIndexesToRemove = positions.distinct().sorted())
-        refetch(serverId, client, id)
+        refetch(serverId, client, id, removed = positions.mapNotNullTo(HashSet(), known::getOrNull))
     }
 
     override suspend fun replaceSongs(id: String, songIds: List<String>) = edit { serverId, client ->
-        val current = client.getPlaylist(id).entry.map { it.id }
-        val edit = PlaylistEdit.between(current, songIds)
+        val playlist = client.getPlaylist(id)
+        val current = playlist.entry.map { it.id }
+        val known = knownSongs(serverId, id)
+        // Songs whose files the server is missing are still on its list, though it leaves them out:
+        // LibraryWriter kept them in Room, and adding them would double them.
+        val leftOut = if (current.size < playlist.songCount) known - current.toSet() else emptyList()
+        val edit = PlaylistEdit.between(current, songIds - leftOut.toSet())
         if (!edit.isEmpty) {
             client.updatePlaylist(id, songIdsToAdd = edit.idsToAdd, songIndexesToRemove = edit.indexesToRemove)
         }
-        refetch(serverId, client, id)
+        refetch(serverId, client, id, removed = known.toSet() - songIds.toSet())
     }
 
     override suspend fun deletePlaylist(id: String) = edit { serverId, client ->
@@ -146,8 +152,16 @@ internal class OfflineFirstPlaylistRepository @Inject constructor(
         playlistDao.deleteByIds(serverId, listOf(id))
     }
 
-    private suspend fun refetch(serverId: String, client: SubsonicClient, id: String) {
-        writer.writePlaylists(serverId, listOf(client.getPlaylist(id)))
+    private suspend fun knownSongs(serverId: String, id: String): List<String> =
+        playlistDao.observeSongs(serverId, id).first().map { it.id }
+
+    private suspend fun refetch(
+        serverId: String,
+        client: SubsonicClient,
+        id: String,
+        removed: Set<String> = emptySet(),
+    ) {
+        writer.writePlaylists(serverId, listOf(client.getPlaylist(id)), removed)
     }
 
     private suspend fun <T> edit(block: suspend (serverId: String, client: SubsonicClient) -> T): T =

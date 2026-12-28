@@ -112,6 +112,7 @@ fun SegueNavHost(
                 onOfflineModeSettingClick = onOfflineModeSettingClick,
                 onPlaylistsSeeAllClick = { appState.openLibrary(LibraryTab.Playlists) },
                 onGenresSeeAllClick = { appState.openLibrary(LibraryTab.Genres) },
+                onDownloadsClick = { appState.openLibrary(LibraryTab.Downloads) },
                 reselections = appState.reselections(TopLevelDestination.Home),
             )
         }

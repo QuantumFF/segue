@@ -3,6 +3,7 @@ package com.quantumff.segue.core.data.repository
 import android.util.Log
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
+import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.remote
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.session.requireActiveServerId
@@ -63,24 +64,41 @@ internal class SubsonicLyricsRepository @Inject constructor(
         fetch(serverId, songId)
     }
 
-    /**
-     * Stores the lyrics of a song whose download just completed. Best effort: a failure is logged,
-     * never thrown, so it cannot fail the download. Servers without `songLyrics` are skipped.
-     */
-    suspend fun keep(serverId: String, songId: String) = withContext(ioDispatcher) {
+    /** Downloaded songs whose lyrics are still to be fetched. None on servers without `songLyrics`. */
+    suspend fun missing(serverId: String): List<String> = withContext(ioDispatcher) {
+        val songIds = lyricsDao.downloadsWithout(serverId)
         try {
-            if (!capabilities.forServer(serverId).supportsSongLyrics) return@withContext
-            val lyrics = fetch(serverId, songId)
+            songIds.takeIf { it.isNotEmpty() && capabilities.forServer(serverId).supportsSongLyrics }.orEmpty()
+        } catch (_: RemoteException) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Stores the lyrics of a downloaded song. Best effort: a failure is logged, never thrown, so it
+     * cannot fail the download, and returns false. Servers without `songLyrics` are skipped.
+     */
+    suspend fun keep(serverId: String, songId: String): Boolean = withContext(ioDispatcher) {
+        try {
+            if (!capabilities.forServer(serverId).supportsSongLyrics) return@withContext true
+            val lyrics = try {
+                fetch(serverId, songId)
+            } catch (_: RemoteException.NotFound) {
+                // The song has left the server: it has none, and asking again changes nothing.
+                persistentListOf()
+            }
             transactions.run {
                 // Unpinned while the lyrics were on their way: the removal already ran.
                 if (downloads.get(serverId, songId)?.state == DownloadState.Completed) {
                     lyricsDao.upsert(LyricsEntity(serverId, songId, LyricsList(lyrics)))
                 }
             }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             Log.w(TAG, "No lyrics kept for a downloaded song", e)
+            false
         }
     }
 

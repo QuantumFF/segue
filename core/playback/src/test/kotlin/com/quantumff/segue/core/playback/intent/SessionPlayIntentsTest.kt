@@ -43,7 +43,7 @@ class SessionPlayIntentsTest {
 
     private fun TestScope.intents() = SessionPlayIntents(
         session,
-        PlayTargetSongs(albums, FakePlaylistRepository(), FakeArtistRepository()),
+        PlayTargetSongs(albums, FakePlaylistRepository(), FakeArtistRepository(), offline),
         library,
         offline,
         backgroundScope,

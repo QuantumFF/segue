@@ -6,7 +6,9 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.image.CoverArtUrlResolver
+import com.quantumff.segue.core.data.image.KeptCovers
 import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.Module
 import dagger.Provides
@@ -26,10 +28,12 @@ object ImageModule {
         @ApplicationContext context: Context,
         serverCalls: ServerCallFactory,
         resolver: CoverArtUrlResolver,
+        keptCovers: KeptCovers,
+        offlineMode: OfflineModeRepository,
     ): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(CoverArtKeyer())
-            add(CoverArtFetcher.Factory(resolver))
+            add(CoverArtFetcher.Factory(resolver, keptCovers, offlineMode))
             // The account's client per cover URL. Coil fetches on Dispatchers.IO, where it may block.
             add(OkHttpNetworkFetcherFactory(callFactory = { serverCalls }))
         }

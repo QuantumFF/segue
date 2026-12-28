@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.testing.FakeClientProvider
 import com.quantumff.segue.core.data.testing.FakeClock
 import com.quantumff.segue.core.data.testing.SERVER_ID
+import com.quantumff.segue.core.data.testing.downloadedCovers
 import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.DownloadEntity
@@ -44,24 +45,30 @@ class DownloadRepositoryTest {
     @After
     fun tearDown() = db.close()
 
-    private fun TestScope.repository(files: DownloadFiles = DownloadFiles(tmp.newFolder("downloads"))) =
-        OfflineDownloadRepository(
-            clients = FakeClientProvider(),
-            dao = dao,
-            lyrics = db.lyricsDao(),
-            files = files,
-            progress = DownloadProgressTracker(),
-            scheduler = { _: DownloadPreferences, restart: Boolean -> schedules += restart },
-            preferenceSource = DownloadPreferencesDataSource(
-                PreferenceDataStoreFactory.create(scope = backgroundScope) { File(tmp.root, "prefs.preferences_pb") },
-            ),
-            albums = FakeAlbumRepository(),
-            artists = FakeArtistRepository(),
-            playlists = FakePlaylistRepository(),
-            clock = FakeClock(),
-            scope = backgroundScope,
-            ioDispatcher = StandardTestDispatcher(testScheduler),
-        )
+    private fun TestScope.repository(
+        files: DownloadFiles = DownloadFiles(tmp.newFolder("downloads")),
+        preferencesFile: String = "prefs",
+    ) = OfflineDownloadRepository(
+        clients = FakeClientProvider(),
+        dao = dao,
+        lyrics = db.lyricsDao(),
+        covers = downloadedCovers(db, files),
+        files = files,
+        progress = DownloadProgressTracker(),
+        scheduler = { _: DownloadPreferences, restart: Boolean -> schedules += restart },
+        extras = {},
+        preferenceSource = DownloadPreferencesDataSource(
+            PreferenceDataStoreFactory.create(scope = backgroundScope) {
+                File(tmp.root, "$preferencesFile.preferences_pb")
+            },
+        ),
+        albums = FakeAlbumRepository(),
+        artists = FakeArtistRepository(),
+        playlists = FakePlaylistRepository(),
+        clock = FakeClock(),
+        scope = backgroundScope,
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+    )
 
     private suspend fun library() {
         db.albumDao().upsertAll(listOf(AlbumEntity(SERVER_ID, "al", "Album", "album")))
@@ -124,6 +131,179 @@ class DownloadRepositoryTest {
         val overview = repository.overview.first()
         assertThat(overview.storageLimit).isEqualTo(StorageLimit.Gb2)
         assertThat(overview.limitReached).isTrue()
+    }
+
+    @Test
+    fun `a nearly full device shows in the overview only while songs wait for space`() = runTest {
+        library()
+        var free = DownloadFiles.RESERVED_BYTES
+        val files = DownloadFiles(tmp.newFolder("downloads")) { free }
+        val repository = repository(files)
+        repository.pin(PinTarget(PinKind.Song, "shared", "shared", null))
+        assertThat(repository.overview.first().deviceFull).isFalse()
+
+        free--
+        assertThat(repository.overview.first().deviceFull).isTrue()
+
+        completeWithFile(files, "shared")
+        assertThat(repository.overview.first().deviceFull).isFalse()
+    }
+
+    /** Pins playlist p with its songs downloaded, then has the server fill it with two others. */
+    private suspend fun OfflineDownloadRepository.pinPlaylistThatChanges(files: DownloadFiles): List<File> {
+        library()
+        pin(PinTarget(PinKind.Playlist, "p", "Mix", null))
+        val old = listOf("shared", "only-playlist").map { completeWithFile(files, it) }
+        db.songDao().upsertAll(listOf("new-1", "new-2").map { SongEntity(SERVER_ID, it, it, it) })
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "p", "Mix"), listOf("new-1", "new-2"))
+        return old
+    }
+
+    /** On mobile data with Wi-Fi only on, the replacements wait, maybe for days. */
+    @Test
+    fun `a pinned playlist whose songs change keeps the old ones until the new ones are downloaded`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        val old = repository.pinPlaylistThatChanges(files)
+        repository.reconcile(SERVER_ID)
+        val waiting = repository.reconcileBasis(SERVER_ID).first()
+
+        assertThat(dao.getAll(SERVER_ID).filter { it.songId.startsWith("new") }.map { it.state }.distinct())
+            .containsExactly(DownloadState.Queued)
+        assertThat(old.all { it.exists() }).isTrue()
+
+        completeWithFile(files, "new-1")
+        repository.pause(PinKind.Playlist, "p")
+        repository.reconcile(SERVER_ID)
+        assertThat(repository.reconcileBasis(SERVER_ID).first()).isEqualTo(waiting)
+        assertThat(old.all { it.exists() }).isTrue()
+
+        completeWithFile(files, "new-2")
+        // What the app-wide wiring reconciles on.
+        assertThat(repository.reconcileBasis(SERVER_ID).first()).isNotEqualTo(waiting)
+        repository.reconcile(SERVER_ID)
+
+        assertThat(old.none { it.exists() }).isTrue()
+        assertThat(dao.getAll(SERVER_ID).map { it.songId }).containsExactly("new-1", "new-2")
+    }
+
+    @Test
+    fun `the old songs of a changed playlist make room for the new ones on a nearly full device`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads")) { 0 }
+        val repository = repository(files)
+        val old = repository.pinPlaylistThatChanges(files)
+        repository.reconcile(SERVER_ID)
+        assertThat(old.none { it.exists() }).isTrue()
+    }
+
+    @Test
+    fun `removing a download deletes its songs and leaves the old songs of a changed playlist`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        val old = repository.pinPlaylistThatChanges(files)
+        repository.pin(PinTarget(PinKind.Song, "only-album", "only-album", null))
+        val removed = completeWithFile(files, "only-album")
+
+        checkNotNull(repository.unpinUndoably(PinKind.Song, "only-album")).commit().join()
+
+        assertThat(removed.exists()).isFalse()
+        assertThat(old.all { it.exists() }).isTrue()
+
+        repository.unpin(PinKind.Playlist, "p")
+
+        assertThat(old.none { it.exists() }).isTrue()
+        assertThat(dao.getAll(SERVER_ID)).isEmpty()
+    }
+
+    @Test
+    fun `the old songs of a changed playlist wait for its own new songs only`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        val old = repository.pinPlaylistThatChanges(files)
+        repository.pin(PinTarget(PinKind.Song, "only-album", "only-album", null))
+        repository.pause(PinKind.Song, "only-album")
+        listOf("new-1", "new-2").forEach { completeWithFile(files, it) }
+
+        repository.reconcile(SERVER_ID)
+
+        assertThat(old.none { it.exists() }).isTrue()
+    }
+
+    @Test
+    fun `undoing the removal of a changed playlist keeps its old songs, and committing it deletes them`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        val old = repository.pinPlaylistThatChanges(files)
+        repository.pin(PinTarget(PinKind.Song, "only-album", "only-album", null))
+
+        val undone = checkNotNull(repository.unpinUndoably(PinKind.Playlist, "p"))
+        // The automatic cleanup that follows pin changes.
+        repository.reconcile(SERVER_ID)
+        undone.undo().join()
+        assertThat(old.all { it.exists() }).isTrue()
+
+        val committed = checkNotNull(repository.unpinUndoably(PinKind.Playlist, "p"))
+        repository.reconcile(SERVER_ID)
+        committed.commit().join()
+
+        assertThat(old.none { it.exists() }).isTrue()
+        assertThat(dao.getAll(SERVER_ID).map { it.songId }).containsExactly("only-album")
+    }
+
+    @Test
+    fun `undoing a removal right after its playlist changed keeps the old songs`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        // Not reconciled since: that waits a second after a change.
+        val old = repository.pinPlaylistThatChanges(files)
+
+        val removal = checkNotNull(repository.unpinUndoably(PinKind.Playlist, "p"))
+        repository.reconcile(SERVER_ID)
+        assertThat(old.all { it.exists() }).isTrue()
+        removal.undo().join()
+
+        assertThat(old.all { it.exists() }).isTrue()
+    }
+
+    @Test
+    fun `a song that left two playlists waits for the one whose new songs are still to come`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        library()
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "q", "Other"), listOf("shared"))
+        repository.pin(PinTarget(PinKind.Playlist, "q", "Other", null))
+        repository.pin(PinTarget(PinKind.Playlist, "p", "Mix", null))
+        val shared = completeWithFile(files, "shared")
+
+        db.songDao().upsertAll(listOf(SongEntity(SERVER_ID, "new", "new", "new")))
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "p", "Mix"), listOf("new"))
+        repository.reconcile(SERVER_ID)
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "q", "Other"), emptyList())
+        repository.reconcile(SERVER_ID)
+        assertThat(shared.exists()).isTrue()
+
+        completeWithFile(files, "new")
+        repository.reconcile(SERVER_ID)
+        assertThat(shared.exists()).isFalse()
+    }
+
+    @Test
+    fun `after a restart the old songs of a changed playlist still wait, and other removals leave them`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val old = repository(files, "before").pinPlaylistThatChanges(files)
+
+        val restarted = repository(files)
+        restarted.reconcile(SERVER_ID)
+        restarted.pin(PinTarget(PinKind.Song, "only-album", "only-album", null))
+        val removed = completeWithFile(files, "only-album")
+        restarted.unpin(PinKind.Song, "only-album")
+
+        assertThat(removed.exists()).isFalse()
+        assertThat(old.all { it.exists() }).isTrue()
+
+        listOf("new-1", "new-2").forEach { completeWithFile(files, it) }
+        restarted.reconcile(SERVER_ID)
+        assertThat(old.none { it.exists() }).isTrue()
     }
 
     @Test

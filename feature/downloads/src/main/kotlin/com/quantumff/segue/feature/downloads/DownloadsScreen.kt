@@ -209,6 +209,13 @@ fun DownloadsContent(
         }
         if (state.limitReached) {
             item(key = "limit", contentType = "limit") { StorageLimitBanner(state.storageLimit) }
+        } else if (state.deviceFull) {
+            item(key = "full", contentType = "limit") {
+                DownloadsWaitBanner(
+                    title = stringResource(R.string.feature_downloads_device_full_title),
+                    message = stringResource(R.string.feature_downloads_device_full_message),
+                )
+            }
         }
         item(key = "offline", contentType = "switch") {
             OfflineModeRow(state.forceOffline, state.isOffline, actions.onForceOfflineChange)
@@ -369,10 +376,22 @@ private fun StorageBar(
     }
 }
 
-/** The storage limit is full: say why downloads stopped and how to continue (DESIGN.md §5.8 banner style). */
+/** The storage limit is full. */
 @Composable
 private fun StorageLimitBanner(limit: StorageLimit) {
     val context = LocalContext.current
+    DownloadsWaitBanner(
+        title = stringResource(
+            R.string.feature_downloads_limit_reached_title,
+            limit.bytes?.let { Formatter.formatShortFileSize(context, it) }.orEmpty(),
+        ),
+        message = stringResource(R.string.feature_downloads_limit_reached_message),
+    )
+}
+
+/** Says why downloads stopped and how to continue (DESIGN.md §5.8 banner style). */
+@Composable
+private fun DownloadsWaitBanner(title: String, message: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -390,15 +409,12 @@ private fun StorageLimitBanner(limit: StorageLimit) {
         Spacer(Modifier.width(SegueSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(
-                    R.string.feature_downloads_limit_reached_title,
-                    limit.bytes?.let { Formatter.formatShortFileSize(context, it) }.orEmpty(),
-                ),
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = stringResource(R.string.feature_downloads_limit_reached_message),
+                text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

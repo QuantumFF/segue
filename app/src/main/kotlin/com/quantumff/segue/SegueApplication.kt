@@ -10,6 +10,7 @@ import coil3.SingletonImageLoader
 import com.quantumff.segue.core.common.ApplicationScope
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.download.DownloadInitializer
+import com.quantumff.segue.core.data.download.DownloadWaker
 import com.quantumff.segue.core.data.repository.ServerRepository
 import com.quantumff.segue.core.playback.PlaybackInitializer
 import dagger.Lazy
@@ -36,6 +37,9 @@ class SegueApplication :
     lateinit var downloadInitializer: DownloadInitializer
 
     @Inject
+    lateinit var downloadWaker: DownloadWaker
+
+    @Inject
     lateinit var imageLoader: Lazy<ImageLoader>
 
     @Inject
@@ -55,6 +59,7 @@ class SegueApplication :
         super.onCreate()
         playbackInitializer.start()
         downloadInitializer.start()
+        downloadWaker.start()
         // Off the main thread and not awaited: the first frame renders from Room.
         applicationScope.launch {
             try {

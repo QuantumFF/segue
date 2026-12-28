@@ -203,6 +203,21 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun offlineWithDownloadsInNoneOfItsListsHomeKnowsThereAreDownloads() = runTest {
+        offline.isOffline.value = true
+        albums.lists.value = mapOf(AlbumListType.Recent to listOf(TestData.album("other")))
+
+        viewModel().uiState.test {
+            assertThat(expectMostRecentItem().hasDownloads).isFalse()
+
+            downloads.downloadedLibrary.value = DownloadedLibrary(songIds = setOf("s"), albumIds = setOf("old"))
+            val state = expectMostRecentItem()
+            assertThat(state.screenState).isEqualTo(ScreenState.Error(ScreenState.Cause.Offline))
+            assertThat(state.hasDownloads).isTrue()
+        }
+    }
+
+    @Test
     fun offlineCarouselsShowDownloadedAlbumsAndPinnedPlaylistsOnly() = runTest {
         offline.isOffline.value = true
         downloads.downloadedLibrary.value = DownloadedLibrary(albumIds = setOf("r2", "recent"))

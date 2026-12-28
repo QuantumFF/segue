@@ -8,6 +8,7 @@ import com.quantumff.segue.core.data.testing.FakeClock
 import com.quantumff.segue.core.data.testing.FakeSubsonicClient
 import com.quantumff.segue.core.data.testing.SERVER_ID
 import com.quantumff.segue.core.data.testing.TestTransactionRunner
+import com.quantumff.segue.core.data.testing.downloadedCovers
 import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.database.model.SongEntity
@@ -66,23 +67,26 @@ class DownloadedLyricsTest {
         ioDispatcher = StandardTestDispatcher(testScheduler),
     )
 
-    private fun TestScope.downloads() = OfflineDownloadRepository(
-        clients = clients,
-        dao = db.downloadDao(),
-        lyrics = db.lyricsDao(),
-        files = DownloadFiles(tmp.newFolder("downloads")),
-        progress = DownloadProgressTracker(),
-        scheduler = { _: DownloadPreferences, _: Boolean -> },
-        preferenceSource = DownloadPreferencesDataSource(
-            PreferenceDataStoreFactory.create(scope = backgroundScope) { File(tmp.root, "prefs.preferences_pb") },
-        ),
-        albums = FakeAlbumRepository(),
-        artists = FakeArtistRepository(),
-        playlists = FakePlaylistRepository(),
-        clock = FakeClock(),
-        scope = backgroundScope,
-        ioDispatcher = StandardTestDispatcher(testScheduler),
-    )
+    private fun TestScope.downloads(files: DownloadFiles = DownloadFiles(tmp.newFolder("downloads"))) =
+        OfflineDownloadRepository(
+            clients = clients,
+            dao = db.downloadDao(),
+            lyrics = db.lyricsDao(),
+            covers = downloadedCovers(db, files),
+            files = files,
+            progress = DownloadProgressTracker(),
+            scheduler = { _: DownloadPreferences, _: Boolean -> },
+            extras = {},
+            preferenceSource = DownloadPreferencesDataSource(
+                PreferenceDataStoreFactory.create(scope = backgroundScope) { File(tmp.root, "prefs.preferences_pb") },
+            ),
+            albums = FakeAlbumRepository(),
+            artists = FakeArtistRepository(),
+            playlists = FakePlaylistRepository(),
+            clock = FakeClock(),
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
 
     /** Pins [songIds] one by one and completes their downloads with lyrics kept. */
     private suspend fun TestScope.downloadedWithLyrics(downloads: OfflineDownloadRepository, vararg songIds: String) {
@@ -142,6 +146,17 @@ class DownloadedLyricsTest {
 
         assertThat(lyrics().lyrics("so")).isEmpty()
         assertThat(server.lyricsRequests).containsExactly("so")
+    }
+
+    @Test
+    fun `a song that has left the server is not asked about again`() = runTest {
+        completed("so")
+        server.lyricsError = SubsonicException.NotFound("no song")
+        assertThat(lyrics().missing(SERVER_ID)).containsExactly("so")
+
+        assertThat(lyrics().keep(SERVER_ID, "so")).isTrue()
+
+        assertThat(lyrics().missing(SERVER_ID)).isEmpty()
     }
 
     @Test

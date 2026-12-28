@@ -33,15 +33,15 @@ enum class QueueMenuAction {
 /**
  * The items of [track]'s menu, labelled by [label] from a string resource: Play, Play next and Add to
  * playlist are the buttons across its top (Symfonium), and the rest rows. Play is left out for the
- * current track, Play next where it would not move the track, and Go to album or artist when the song
- * has none. Remove from queue is destructive, so it comes last, in `error`. Related rows form groups
- * (DESIGN.md §5.7).
+ * current track and for a song that can't play offline, Play next where it would not move the track, and
+ * Go to album or artist when the song has none. Remove from queue is destructive, so it comes last, in
+ * `error`. Related rows form groups (DESIGN.md §5.7).
  */
 internal fun queueMenuItems(track: QueueListItem.Track, label: (Int) -> String): ImmutableList<ContextMenuItem> {
     val shown = QueueMenuAction.entries
         .filter { action ->
             when (action) {
-                QueueMenuAction.Play -> !track.row.isCurrent
+                QueueMenuAction.Play -> !track.row.isCurrent && track.row.isAvailable
                 QueueMenuAction.PlayNext -> track.canPlayNext
                 QueueMenuAction.GoToAlbum -> track.song.albumId != null
                 QueueMenuAction.GoToArtist -> track.song.artistId != null

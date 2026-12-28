@@ -2,14 +2,17 @@ package com.quantumff.segue.core.playback.cache
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.PlaybackException
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.session.ServerCallFactory
 import dagger.Module
 import dagger.Provides
@@ -44,16 +47,31 @@ object StreamCacheModule {
 
     /**
      * Reads through the stream cache and writes what it downloads into it. A cache error falls back
-     * to the network rather than failing playback.
+     * to the network rather than failing playback. In [offlineMode]'s Offline mode nothing is streamed,
+     * even with a connection: what is not in the cache fails as without one, so the player moves on.
      */
     @Provides
     @Singleton
-    fun cacheDataSourceFactory(@StreamCache cache: Cache, calls: ServerCallFactory): CacheDataSource.Factory =
-        CacheDataSource.Factory()
-            .setCache(cache)
-            .setUpstreamDataSourceFactory(reportingRequestedUri(OkHttpDataSource.Factory(calls)))
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    fun cacheDataSourceFactory(
+        @StreamCache cache: Cache,
+        calls: ServerCallFactory,
+        offlineMode: OfflineModeRepository,
+    ): CacheDataSource.Factory = CacheDataSource.Factory()
+        .setCache(cache)
+        .setUpstreamDataSourceFactory(
+            unlessOfflineModeIsOn(offlineMode, reportingRequestedUri(OkHttpDataSource.Factory(calls))),
+        )
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 }
+
+/** [upstream], refusing to open anything while the user's Offline mode is on. */
+private fun unlessOfflineModeIsOn(offlineMode: OfflineModeRepository, upstream: DataSource.Factory) =
+    ResolvingDataSource.Factory(upstream) { dataSpec ->
+        if (offlineMode.isOfflineModeOn.value) {
+            throw DataSourceException("Offline mode is on", PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        }
+        dataSpec
+    }
 
 /**
  * [upstream], reporting the URI it was asked for instead of where a redirect led. [CacheDataSource]

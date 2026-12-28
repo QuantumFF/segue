@@ -14,7 +14,7 @@ Where newly queued songs go: replace the queue and play now, play next, or add t
 _Avoid_: Mode, insert type
 
 **Play intent**:
-A user's request to queue something: a list of songs, an album, an artist, a playlist or an album source, with a placement and whether to shuffle. An artist means their top songs, or all their albums when the server has no top songs. When a play intent queues nothing, the user is told why.
+A user's request to queue something: a list of songs, an album, an artist, a playlist or an album source, with a placement and whether to shuffle. An artist means their top songs, or all their albums when the server has no top songs; Offline, all their songs the device knows. When a play intent queues nothing, the user is told why.
 _Avoid_: Play request, command
 
 **Shuffle**:
@@ -22,7 +22,7 @@ A change in order made once, when songs are queued. **Tracks** shuffle reorders 
 _Avoid_: Shuffle mode
 
 **Playback error**:
-A song in the queue failed to play, and why: the network, a format the device can't play, a file that is missing, or something else. The user can skip to the next song, or retry a network error. It clears when playback moves to another song or a retry plays.
+A song in the queue failed to play, and why: the network, a format the device can't play, a file that is missing, or something else. The user can skip to the next song, or retry a network error. It clears when playback moves to another song or a retry plays. Offline, a song that fails gives way by itself to the next downloaded song, and is a playback error only when none is left.
 _Avoid_: Player error, playback failure
 
 **Album source**:

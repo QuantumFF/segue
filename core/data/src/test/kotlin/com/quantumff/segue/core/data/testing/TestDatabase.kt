@@ -3,6 +3,8 @@ package com.quantumff.segue.core.data.testing
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import com.quantumff.segue.core.data.download.DownloadFiles
+import com.quantumff.segue.core.data.download.DownloadedCovers
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.data.sync.PendingStars
@@ -13,6 +15,7 @@ import com.quantumff.segue.core.network.SubsonicClient
 import com.quantumff.segue.core.network.model.NetworkAlbum
 import com.quantumff.segue.core.network.model.NetworkArtist
 import com.quantumff.segue.core.network.model.NetworkChild
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 
 fun inMemoryDatabase(): SegueDatabase =
@@ -30,6 +33,7 @@ internal fun libraryWriter(db: SegueDatabase) = LibraryWriter(
     db.songDao(),
     db.playlistDao(),
     db.pendingStarDao(),
+    db.downloadDao(),
     TestTransactionRunner(db),
 )
 
@@ -41,6 +45,13 @@ internal fun pendingStars(db: SegueDatabase, clients: SubsonicClientProvider) = 
     db.artistDao(),
     TestTransactionRunner(db),
 )
+
+internal fun downloadedCovers(
+    db: SegueDatabase,
+    files: DownloadFiles,
+    clients: SubsonicClientProvider = FakeClientProvider(),
+    clock: Clock = FakeClock(),
+) = DownloadedCovers(clients, db.downloadDao(), files, clock, Dispatchers.IO)
 
 internal class FakeClientProvider(
     val client: SubsonicClient = FakeSubsonicClient(),

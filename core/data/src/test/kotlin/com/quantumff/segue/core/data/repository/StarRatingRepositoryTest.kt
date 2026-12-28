@@ -85,6 +85,16 @@ class StarRatingRepositoryTest {
     }
 
     @Test
+    fun `favoriting behind a Wi-Fi sign-in page keeps the favorite and reports no failure`() = runTest {
+        server.nextWriteError = SubsonicException.Malformed(java.io.IOException("<html>"))
+
+        repository().setStarred(MediaKind.Song, "al-s1", starred = true)
+
+        assertThat(song().starredAt).isEqualTo(5_000)
+        assertThat(flushRequests).containsExactly(SERVER_ID)
+    }
+
+    @Test
     fun `a waiting favorite is sent once, by a flush in a new process`() = runTest {
         goOffline()
         repository().setStarred(MediaKind.Song, "al-s1", starred = true)
@@ -207,6 +217,20 @@ class StarRatingRepositoryTest {
             "star songs=[al-s1] albums=[] artists=[]",
             "star songs=[al-s2] albums=[] artists=[]",
         ).inOrder()
+    }
+
+    @Test
+    fun `waiting favorites are kept when a Wi-Fi sign-in page answers for the server`() = runTest {
+        pendingStars.record(SERVER_ID, MediaKind.Album, "al", starredAt = 2)
+        server.nextWriteError = SubsonicException.Malformed(java.io.IOException("<html>"))
+
+        val error = runCatching { pendingStars.flush(SERVER_ID) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(RemoteException.ServerError::class.java)
+        assertThat(server.starCalls).isEmpty()
+
+        pendingStars.flush(SERVER_ID)
+        assertThat(server.starCalls).containsExactly("star songs=[] albums=[al] artists=[]")
     }
 
     @Test

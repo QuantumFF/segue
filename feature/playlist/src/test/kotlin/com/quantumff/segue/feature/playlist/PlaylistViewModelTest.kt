@@ -398,6 +398,29 @@ class PlaylistViewModelTest {
     }
 
     @Test
+    fun offlineThePlaylistIsRefreshedOnceTheDeviceIsBackOnline() = runTest {
+        offlineMode.setOfflineMode(true)
+        val viewModel = viewModel()
+        assertThat(viewModel.uiState.value.loadState).isEqualTo(LoadState.Loaded)
+        assertThat(viewModel.uiState.value.isRefreshing).isFalse()
+        assertThat(viewModel.uiState.value.offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
+        assertThat(viewModel.songIds).containsExactly("a", "b", "c").inOrder()
+        assertThat(playlists.refreshed).isEmpty()
+
+        offlineMode.setOfflineMode(false)
+
+        assertThat(playlists.refreshed).containsExactly("p1")
+    }
+
+    @Test
+    fun offlineAPlaylistThatIsNotCachedFailedToLoad() = runTest {
+        playlists.playlistsState.value = emptyList()
+        offlineMode.isOffline.value = true
+
+        assertThat(viewModel().uiState.value.loadState).isEqualTo(LoadState.Failed)
+    }
+
+    @Test
     fun refreshFailureWithCachedDataKeepsTheRowsWithTheOfflineChip() = runTest {
         playlists.error = RemoteException.Unreachable(IOException("offline"))
 

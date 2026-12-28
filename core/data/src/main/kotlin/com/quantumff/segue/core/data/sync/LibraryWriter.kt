@@ -7,18 +7,21 @@ import com.quantumff.segue.core.data.model.songEntities
 import com.quantumff.segue.core.database.TransactionRunner
 import com.quantumff.segue.core.database.dao.AlbumDao
 import com.quantumff.segue.core.database.dao.ArtistDao
+import com.quantumff.segue.core.database.dao.DownloadDao
 import com.quantumff.segue.core.database.dao.PendingStarDao
 import com.quantumff.segue.core.database.dao.PlaylistDao
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.ArtistEntity
 import com.quantumff.segue.core.database.model.SongEntity
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.MediaKind
 import com.quantumff.segue.core.network.model.NetworkAlbum
 import com.quantumff.segue.core.network.model.NetworkArtist
 import com.quantumff.segue.core.network.model.NetworkChild
 import com.quantumff.segue.core.network.model.NetworkPlaylist
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 /**
  * Writes network results into Room, one transaction per call. Shared by sync and refreshes.
@@ -32,6 +35,7 @@ internal class LibraryWriter @Inject constructor(
     private val songDao: SongDao,
     private val playlistDao: PlaylistDao,
     private val pendingStarDao: PendingStarDao,
+    private val downloadDao: DownloadDao,
     private val transactions: TransactionRunner,
 ) {
     /** Returns the artists as stored. */
@@ -40,20 +44,35 @@ internal class LibraryWriter @Inject constructor(
     }
 
     /**
-     * Stores albums from `getAlbum` with their complete track lists, and deletes [missing] albums
-     * (listed earlier but gone by the time they were fetched).
+     * Stores albums from `getAlbum` with their complete track lists. An album that came without songs
+     * is left as it is if its songs are known: Navidrome answers like that while the files are missing,
+     * for example when its music folder isn't mounted, and downloads must outlive that. So must those
+     * of an album that came with fewer songs than the server counts.
      */
-    suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>, missing: Collection<String> = emptyList()) {
-        val ids = albums.map { it.id }
-        transactions.run {
-            writeAlbumSummaries(serverId, albums)
-            albumDao.replaceAlbumArtists(serverId, ids, albums.flatMap { it.artistCrossRefs(serverId) })
-            albumDao.replaceAlbumGenres(serverId, ids, albums.flatMap { it.genreCrossRefs(serverId) })
-            val songs = albums.flatMap { it.song.songEntities(serverId) }
-            songDao.replaceSongsOfAlbums(serverId, ids, songs.keepingPendingStars(serverId))
-            albumDao.deleteByIds(serverId, missing)
-        }
+    suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>) {
+        transactions.run { songDao.deleteByIds(serverId, writeAlbumsKeepingRemovedSongs(serverId, albums)) }
     }
+
+    /**
+     * [writeAlbums], but songs no longer on these albums are only returned, by ID, for the caller to
+     * delete: they may have moved to an album it has yet to fetch.
+     */
+    suspend fun writeAlbumsKeepingRemovedSongs(serverId: String, albums: List<NetworkAlbum>): List<String> =
+        transactions.run {
+            val withoutSongs = albums.filter { it.song.isEmpty() }.map { it.id }
+            val leftAlone = songDao.getByAlbumIds(serverId, withoutSongs).mapTo(HashSet()) { it.albumId }
+            val written = albums.filterNot { it.id in leftAlone }
+            val ids = written.map { it.id }
+            val someFilesMissing = written.filter { it.song.size < it.songCount }
+            writeAlbumSummaries(serverId, written)
+            albumDao.replaceAlbumArtists(serverId, ids, written.flatMap { it.artistCrossRefs(serverId) })
+            albumDao.replaceAlbumGenres(serverId, ids, written.flatMap { it.genreCrossRefs(serverId) })
+            val songs = written.flatMap { it.song.songEntities(serverId) }
+            val known = songDao.getByAlbumIds(serverId, someFilesMissing.map { it.id })
+            val unavailable = downloaded(serverId, known).mapTo(HashSet()) { it.id }
+            songDao.replaceSongsOfAlbums(serverId, ids, songs.keepingPendingStars(serverId), deleteRemoved = false)
+                .filterNot { it in unavailable }
+        }
 
     /** Stores albums from a list endpoint. Their songs are left alone. Returns the albums as stored. */
     suspend fun writeAlbumSummaries(serverId: String, albums: List<NetworkAlbum>): List<AlbumEntity> =
@@ -61,15 +80,29 @@ internal class LibraryWriter @Inject constructor(
             albums.map { it.asEntity(serverId) }.keepingPendingStars(serverId).also { albumDao.upsertAll(it) }
         }
 
-    /** Stores playlists from `getPlaylist`, with their entries as songs. */
-    suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>) {
+    /**
+     * Stores playlists from `getPlaylist`, with their entries as songs. One that counts songs but came
+     * without any is left as it is if its songs are known, as in [writeAlbums]. One that came with fewer
+     * than it counts keeps the downloaded ones it had, at its end, but for those the user just [removed].
+     */
+    suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>, removed: Set<String> = emptySet()) {
         transactions.run {
             playlists.forEach { playlist ->
-                val songs = writeSongs(serverId, playlist.entry)
-                playlistDao.replacePlaylist(playlist.asEntity(serverId), songs.map { it.id })
+                val known = playlistDao.observeSongs(serverId, playlist.id).first()
+                if (playlist.entry.isEmpty() && playlist.songCount > 0 && known.isNotEmpty()) return@forEach
+                val songs = writeSongs(serverId, playlist.entry).map { it.id }
+                val unavailable = if (songs.size < playlist.songCount) {
+                    downloaded(serverId, known).map { it.id }.filterNot { it in songs || it in removed }
+                } else {
+                    emptyList()
+                }
+                playlistDao.replacePlaylist(playlist.asEntity(serverId), songs + unavailable)
             }
         }
     }
+
+    private suspend fun downloaded(serverId: String, songs: List<SongEntity>): List<SongEntity> =
+        songs.filter { downloadDao.get(serverId, it.id)?.state == DownloadState.Completed }
 
     /** Returns the songs as stored, in the order given. Directories are left out. */
     suspend fun writeSongs(serverId: String, songs: List<NetworkChild>): List<SongEntity> = transactions.run {
