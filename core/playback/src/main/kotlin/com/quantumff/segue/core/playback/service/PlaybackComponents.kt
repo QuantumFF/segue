@@ -100,10 +100,15 @@ class PlaybackComponents @Inject constructor(
 
     /**
      * Play pressed while no screen of the app is showing, online: queue sync checks the server for
-     * a newer queue first. In the app the check ran when it came to the foreground.
+     * a newer queue first. In the app the check ran when it came to the foreground. Offline the check is
+     * put off until the next upload, so that one does not replace a newer queue unseen.
      */
-    fun shouldSyncBeforePlay(): Boolean = !offlineMode.isOffline.value &&
-        !ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    fun shouldSyncBeforePlay(): Boolean {
+        if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        if (!offlineMode.isOffline.value) return true
+        queueSync.putOffCheck()
+        return false
+    }
 
     /** What is downloaded, while offline; null online. Everything the service queues is narrowed to it. */
     private suspend fun downloadedWhileOffline(): DownloadedLibrary? =

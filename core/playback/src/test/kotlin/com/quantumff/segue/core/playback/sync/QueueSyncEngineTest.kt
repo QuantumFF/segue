@@ -404,6 +404,21 @@ class QueueSyncEngineTest {
         assertThat(engine.fetchNow()).isEqualTo(remoteQueue(changedAt = 5_000))
     }
 
+    /** The network is back during the first song, or Offline mode is on: nothing was uploaded, nor failed to. */
+    @Test
+    fun `the first upload after play outside the app while offline asks the server first`() = runTest {
+        remote.queue = remoteQueue(changedAt = 5_000)
+        val engine = engine()
+        engine.putOffCheck()
+        engine.onLocalPlaybackStarted()
+
+        engine.onNetworkRestored(state)
+        runCurrent()
+
+        assertThat(remote.saves).isEmpty()
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+    }
+
     /** The headset, a widget or Bluetooth started the process offline: the app never showed, so nothing checked. */
     @Test
     fun `playing in a process started offline outside the app does not overwrite another device's queue`() = runTest {

@@ -298,6 +298,11 @@ class QueueSyncEngine @Inject constructor(
         return false
     }
 
+    /** Play was pressed outside the app while offline, without asking the server: that counts as a missed check. */
+    internal fun putOffCheck() {
+        checkMissed = true
+    }
+
     /** The local queue is playing by now, so a newer queue can only be offered. */
     private suspend fun offerInNotification() = checks.withLock {
         val (queue, decision, late) = fetchDecision(autoAdopt = false, isPlayingLocally = true) ?: return@withLock
