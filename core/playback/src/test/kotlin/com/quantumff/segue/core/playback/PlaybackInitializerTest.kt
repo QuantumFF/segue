@@ -37,7 +37,7 @@ import com.quantumff.segue.core.playback.sync.QueueSyncListener
 import com.quantumff.segue.core.playback.sync.RemoteQueueNotifier
 import com.quantumff.segue.core.playback.testing.FakePlayQueueRemoteRepository
 import com.quantumff.segue.core.playback.testing.FakeQueueSnapshotRepository
-import com.quantumff.segue.core.playback.testing.FakeSleepAlarm
+import com.quantumff.segue.core.playback.testing.sleepWakeLock
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeArtistRepository
 import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
@@ -185,7 +185,7 @@ class ClearingService : MediaSessionService() {
         val player = SeguePlayer(exo)
         val editor = QueueEditor(player, offline = { null })
         val stopAndClear =
-            StopAndClear(player, editor, queueSync, SleepTimerController(exo, scope, FakeSleepAlarm()) {})
+            StopAndClear(player, editor, queueSync, SleepTimerController(exo, scope, sleepWakeLock()) {})
         player.setMediaItems(listOf(TestData.song("a").toMediaItem()))
         exo.addListener(QueueSyncListener(player, queueSync))
         session = MediaSession.Builder(this, player).setCallback(Commands(stopAndClear)).build()

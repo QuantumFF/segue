@@ -160,13 +160,13 @@ internal class HttpSongDownloader @Inject constructor(
         val length = response.body.contentLength().takeIf { it >= 0 }
         val validator = response.validator()
         val total = when {
-            code == HTTP_PARTIAL -> rangeTotal ?: resuming?.total ?: length?.let { it + existing }
+            code == HTTP_PARTIAL -> rangeTotal ?: resuming?.total
             else -> length
         }
-        if (code == HTTP_PARTIAL && rangeStart != null && rangeStart != existing) return null
+        // Without a range or a size there is no telling where these bytes belong, or whether they are all.
+        val sizeKnown = rangeTotal != null || resuming?.total != null
+        if (code == HTTP_PARTIAL && (rangeStart != existing || !sizeKnown)) return null
         if (append) {
-            // Without a range there is no telling where these bytes belong.
-            if (rangeStart == null) return null
             val otherSize = total != null && resuming.total != null && total != resuming.total
             val otherVersion = validator != null && resuming.validator != null && validator != resuming.validator
             if (otherSize || otherVersion) return null
@@ -235,7 +235,7 @@ internal class HttpSongDownloader @Inject constructor(
         val failure = "HTTP $code"
         if (!response.isSuccessful) {
             return when {
-                code in SERVER_OUT || code in NOT_LET_IN || !client.answers() ->
+                code in SERVER_OUT || !client.answers() ->
                     DownloadOutcome.Retry(existing, null, failure, Trouble.Everything)
 
                 code == HTTP_NOT_FOUND || code == HTTP_GONE -> DownloadOutcome.Failed(failure)
@@ -250,8 +250,8 @@ internal class HttpSongDownloader @Inject constructor(
         val isPage = "html" in type || (markup && HTML.containsMatchIn(start))
         val isError = type.startsWith("application/json") || "xml" in type || start.startsWith("<?xml") ||
             start.startsWith("<subsonic-response") || (start.startsWith("{") && "subsonic-response" in start)
-        val isPlainText =
-            (type.isEmpty() || type.startsWith("text/")) && start.isNotEmpty() && start.count(::isBinary) <= 1
+        val maybeText = type.isEmpty() || type.startsWith("text/") || type.startsWith("application/octet-stream")
+        val isPlainText = maybeText && start.isNotEmpty() && start.count(::isBinary) <= 1
         return when {
             // The login page of a Wi-Fi or a proxy: every song would get it.
             isPage -> DownloadOutcome.Retry(existing, null, "Got a web page instead of the song", Trouble.Everything)
@@ -334,9 +334,6 @@ internal class HttpSongDownloader @Inject constructor(
          * cannot reach the server.
          */
         val SERVER_OUT = setOf(429, 502, 503, 504, 511) + (520..530)
-
-        /** The server or a proxy wants a login: every song would get it. */
-        val NOT_LET_IN = setOf(401, 403, 407)
 
         /** The code of a Subsonic error, in XML or JSON. */
         val ERROR_CODE = Regex("""\bcode"?\s*[=:]\s*"?(\d+)""")

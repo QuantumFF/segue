@@ -100,6 +100,15 @@ class HttpSongDownloaderTest {
     }
 
     @Test
+    fun `a part sent for the whole song is not taken for it`() = runTest {
+        server.enqueue(response(206, "abc", "Content-Type" to "audio/mpeg"))
+        server.enqueue(response(206, "abc", "Content-Type" to "audio/mpeg", "Content-Range" to "bytes 0-2/*"))
+
+        repeat(2) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
+        assertThat(savedSongs()).isEmpty()
+    }
+
+    @Test
     fun `a server that ignores the range restarts the file`() = runTest {
         val target = files.fileFor(SERVER_ID, "s1", "128.opus")
         target.parentFile?.mkdirs()
@@ -174,8 +183,9 @@ class HttpSongDownloaderTest {
         server.enqueue(response(200, page, "Content-Type" to "application/octet-stream"))
         server.enqueue(response(200, "Please sign in", "Content-Type" to "text/plain"))
         server.enqueue(response(200, "Please sign in"))
+        server.enqueue(response(200, "Please sign in", "Content-Type" to "application/octet-stream"))
 
-        repeat(7) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
+        repeat(8) { assertThat(download()).isInstanceOf(DownloadOutcome.Retry::class.java) }
 
         assertThat(savedSongs()).isEmpty()
     }
@@ -212,19 +222,20 @@ class HttpSongDownloaderTest {
 
         assertThat(troubleWith(error(0))).isEqualTo(DownloadOutcome.Trouble.ThisSong)
         assertThat(troubleWith(error(40))).isEqualTo(DownloadOutcome.Trouble.Everything)
-        assertThat(troubleWith(response(403, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
     }
 
     @Test
     fun `an HTTP error is about the song only while the server itself answers`() = runTest {
         assertThat(troubleWith(response(500, ""))).isEqualTo(DownloadOutcome.Trouble.ThisSong)
+        assertThat(troubleWith(response(403, ""))).isEqualTo(DownloadOutcome.Trouble.ThisSong)
         server.enqueue(response(404, ""))
         assertThat(download()).isInstanceOf(DownloadOutcome.Failed::class.java)
 
-        // A proxy whose server was stopped.
+        // A proxy whose server was stopped, or that wants a login.
         client.pingError = SubsonicException.Http(404)
         assertThat(troubleWith(response(404, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
         assertThat(troubleWith(response(500, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
+        assertThat(troubleWith(response(403, ""))).isEqualTo(DownloadOutcome.Trouble.Everything)
     }
 
     @Test

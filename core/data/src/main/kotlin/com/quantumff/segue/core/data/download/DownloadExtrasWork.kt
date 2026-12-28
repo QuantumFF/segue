@@ -46,15 +46,25 @@ internal class DownloadExtras @Inject constructor(
         dao.serverIds().any { covers.missing(it).isNotEmpty() || lyrics.missing(it).isNotEmpty() }
 
     /**
-     * Tries everything missing once, [CONCURRENCY] at a time, covers first. Stops early when nothing
-     * works any more. What it kept stays, so a stopped pass is resumed by the next. The order differs
-     * each time, so a few that never work can't keep stopping it short of the rest.
+     * Tries everything missing once, [CONCURRENCY] at a time, covers first. What it kept stays, so a
+     * stopped pass is resumed by the next.
      */
     suspend fun keepMissing(): Outcome = turn.withLock {
         val servers = dao.serverIds()
-        val jobs =
-            servers.flatMap { server -> covers.missing(server).map { Job(server, it, isCover = true) } }.shuffled() +
-                servers.flatMap { server -> lyrics.missing(server).map { Job(server, it, isCover = false) } }.shuffled()
+        // Lyrics too when covers stop working: those that never load must not hold them up for good.
+        val outcomes = listOf(
+            keepAll(servers.flatMap { server -> covers.missing(server).map { Job(server, it, isCover = true) } }),
+            keepAll(servers.flatMap { server -> lyrics.missing(server).map { Job(server, it, isCover = false) } }),
+        )
+        outcomes.max()
+    }
+
+    /**
+     * Tries each of [jobs] once, but stops early when nothing works any more. The order differs each
+     * time, so a few that never work can't keep stopping it short of the rest.
+     */
+    private suspend fun keepAll(jobs: List<Job>): Outcome {
+        val shuffled = jobs.shuffled()
         val next = AtomicInteger(0)
         val failed = AtomicInteger(0)
         val failedInARow = AtomicInteger(0)
@@ -62,7 +72,7 @@ internal class DownloadExtras @Inject constructor(
             repeat(CONCURRENCY) {
                 launch {
                     while (failedInARow.get() < MAX_FAILURES_IN_A_ROW) {
-                        val job = jobs.getOrNull(next.getAndIncrement()) ?: break
+                        val job = shuffled.getOrNull(next.getAndIncrement()) ?: break
                         if (keep(job)) {
                             failedInARow.set(0)
                         } else {
@@ -73,7 +83,7 @@ internal class DownloadExtras @Inject constructor(
                 }
             }
         }
-        when {
+        return when {
             failedInARow.get() >= MAX_FAILURES_IN_A_ROW -> Outcome.Out
             failed.get() > 0 -> Outcome.SomeFailed
             else -> Outcome.Complete
@@ -89,7 +99,7 @@ internal class DownloadExtras @Inject constructor(
     /** One cover or one song's lyrics to fetch; [id] is the cover's or the song's. */
     private class Job(val serverId: String, val id: String, val isCover: Boolean)
 
-    /** How a pass ended. */
+    /** How a pass ended, from best to worst. */
     enum class Outcome { Complete, SomeFailed, Out }
 
     companion object {

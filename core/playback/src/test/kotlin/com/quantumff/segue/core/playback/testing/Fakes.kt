@@ -1,11 +1,13 @@
 package com.quantumff.segue.core.playback.testing
 
+import android.content.Context
+import android.os.PowerManager
+import androidx.test.core.app.ApplicationProvider
 import com.quantumff.segue.core.data.repository.PlayQueueRemoteRepository
 import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RemotePlayQueue
-import com.quantumff.segue.core.playback.sleep.SleepAlarm
 import com.quantumff.segue.core.playback.sync.QueueState
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
@@ -55,26 +57,8 @@ class FakeQueueSnapshotRepository : QueueSnapshotRepository {
     }
 }
 
-/** Goes off when the test says so, with [goOff]: the time that passes while the CPU sleeps. */
-class FakeSleepAlarm : SleepAlarm {
-    /** How long the alarm now set was to wait; null while none is set. */
-    var delayMillis: Long? = null
-        private set
-    private var onAlarm: (() -> Unit)? = null
-
-    override fun set(delayMillis: Long, onAlarm: () -> Unit) {
-        this.delayMillis = delayMillis
-        this.onAlarm = onAlarm
-    }
-
-    override fun cancel() {
-        delayMillis = null
-        onAlarm = null
-    }
-
-    fun goOff() {
-        val ring = checkNotNull(onAlarm) { "No alarm is set" }
-        cancel()
-        ring()
-    }
-}
+/** A wake lock as the service gives the sleep timer. */
+fun sleepWakeLock(): PowerManager.WakeLock = ApplicationProvider.getApplicationContext<Context>()
+    .getSystemService(PowerManager::class.java)
+    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "segue:sleep-timer")
+    .apply { setReferenceCounted(false) }

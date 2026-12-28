@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.playback.sleep
 
+import android.os.PowerManager.WakeLock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -12,16 +13,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Runs the sleep timer inside the service. A timed timer is one delayed pause, on [alarm]: with the
- * screen off and audio offloaded the CPU sleeps, and a coroutine's clock with it. The coroutine still
- * waits as well, for when the system holds the alarm back or drops it. "End of song" and
+ * Runs the sleep timer inside the service. A timed timer is one delayed pause. With the screen off and
+ * audio offloaded the CPU sleeps, and a coroutine's clock with it, so [wakeLock] keeps it awake while
+ * something plays. An alarm would not do: Doze, which starts on a phone lying still, holds alarms back,
+ * but it honors the wake lock of a foreground service. "End of song" and
  * "end of album" use ExoPlayer's pause-at-end-of-item, switched on only for the item after which
  * playback should stop, so the pause lands exactly at the boundary.
  */
 class SleepTimerController(
     private val player: ExoPlayer,
     private val scope: CoroutineScope,
-    private val alarm: SleepAlarm,
+    private val wakeLock: WakeLock,
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val onChanged: (SleepTimer?) -> Unit,
 ) : Player.Listener {
@@ -32,13 +34,7 @@ class SleepTimerController(
     fun set(newTimer: SleepTimer?) {
         stop()
         timer = newTimer
-        if (newTimer is SleepTimer.AtTime) {
-            job = scope.launch {
-                delay(newTimer.endsAtMillis - wallClock())
-                end()
-            }
-            setAlarm(newTimer)
-        }
+        if (newTimer is SleepTimer.AtTime) countDown(newTimer)
         updatePauseAtEnd()
         onChanged(newTimer)
     }
@@ -47,7 +43,7 @@ class SleepTimerController(
     fun stop() {
         job?.cancel()
         job = null
-        alarm.cancel()
+        if (wakeLock.isHeld) wakeLock.release()
     }
 
     /** Whether the timer pauses playback before it gets from the current item to [next]. */
@@ -58,14 +54,31 @@ class SleepTimerController(
         hasNext = true,
     )
 
-    private fun setAlarm(timer: SleepTimer.AtTime) = alarm.set(timer.endsAtMillis - wallClock(), ::end)
+    private fun countDown(timer: SleepTimer.AtTime) {
+        stop()
+        val left = (timer.endsAtMillis - wallClock()).coerceAtLeast(0)
+        job = scope.launch {
+            delay(left)
+            end()
+        }
+        if (isActive()) wakeLock.acquire(left + WAKE_LOCK_MARGIN_MILLIS)
+    }
+
+    private fun isActive() = player.playWhenReady &&
+        (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
 
     /**
-     * The system may have dropped the alarm while the app was paused in the background. If the time
-     * passed meanwhile, the user pressing play is done with the timer.
+     * Without anything playing the CPU may sleep, so the countdown starts over from the time it is once
+     * something plays again. If the timer's time passed meanwhile, the user is done with it.
      */
-    private fun resume(timer: SleepTimer.AtTime) {
-        if (timer.endsAtMillis > wallClock()) setAlarm(timer) else set(null)
+    private fun followPlayback() {
+        val timer = timer as? SleepTimer.AtTime ?: return
+        when {
+            !isActive() -> if (wakeLock.isHeld) wakeLock.release()
+            wakeLock.isHeld -> Unit
+            timer.endsAtMillis > wallClock() -> countDown(timer)
+            else -> set(null)
+        }
     }
 
     /** A timed timer's time has come. */
@@ -79,11 +92,13 @@ class SleepTimerController(
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = updatePauseAtEnd()
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        if (playWhenReady) (timer as? SleepTimer.AtTime)?.let(::resume)
+        followPlayback()
         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && timer != null) {
             set(null)
         }
     }
+
+    override fun onPlaybackStateChanged(playbackState: Int) = followPlayback()
 
     private fun updatePauseAtEnd() {
         val next = player.nextMediaItemIndex
@@ -95,5 +110,10 @@ class SleepTimerController(
             hasNext = hasNext,
         )
         if (player.pauseAtEndOfMediaItems != pause) player.pauseAtEndOfMediaItems = pause
+    }
+
+    private companion object {
+        /** The lock's own limit, for if it were never released. */
+        const val WAKE_LOCK_MARGIN_MILLIS = 60_000L
     }
 }

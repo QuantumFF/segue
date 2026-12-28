@@ -104,7 +104,8 @@ class SeguePlaybackService : MediaLibraryService() {
         albumPlays = components.createAlbumPlays(queueEditor)
         savedQueues = components.createSavedQueueLoader(player, queueEditor)
         favorite = components.createFavoriteToggle(player, queueEditor, scope) { updateSessionState() }
-        sleepTimer = SleepTimerController(exoPlayer, scope, components.createSleepAlarm(this)) { updateSessionState() }
+        sleepTimer =
+            SleepTimerController(exoPlayer, scope, components.createSleepWakeLock(this)) { updateSessionState() }
         stopAndClear = StopAndClear(player, queueEditor, components.queueSync, sleepTimer)
         playbackErrors =
             PlaybackErrorReporter(exoPlayer, mayMoveOnTo = { !sleepTimer.endsBefore(it) }) { updateSessionState() }

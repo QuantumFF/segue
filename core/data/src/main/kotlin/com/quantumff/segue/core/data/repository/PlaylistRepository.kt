@@ -133,8 +133,16 @@ internal class OfflineFirstPlaylistRepository @Inject constructor(
     }
 
     override suspend fun replaceSongs(id: String, songIds: List<String>) = edit { serverId, client ->
-        val current = client.getPlaylist(id).entry.map { it.id }
-        val edit = PlaylistEdit.between(current, songIds)
+        val playlist = client.getPlaylist(id)
+        val current = playlist.entry.map { it.id }
+        // Songs whose files the server is missing are still on its list, though it leaves them out:
+        // LibraryWriter kept them in Room, and adding them would double them.
+        val leftOut = if (current.size < playlist.songCount) {
+            playlistDao.observeSongs(serverId, id).first().map { it.id } - current.toSet()
+        } else {
+            emptyList()
+        }
+        val edit = PlaylistEdit.between(current, songIds - leftOut.toSet())
         if (!edit.isEmpty) {
             client.updatePlaylist(id, songIdsToAdd = edit.idsToAdd, songIndexesToRemove = edit.indexesToRemove)
         }

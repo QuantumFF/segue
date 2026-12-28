@@ -47,7 +47,7 @@ internal class LibraryWriter @Inject constructor(
      * Stores albums from `getAlbum` with their complete track lists. An album that came without songs
      * is left as it is if its songs are known: Navidrome answers like that while the files are missing,
      * for example when its music folder isn't mounted, and downloads must outlive that. So must those
-     * of an album that came with fewer songs than it had, while the server still counts as many.
+     * of an album that came with fewer songs than the server counts.
      */
     suspend fun writeAlbums(serverId: String, albums: List<NetworkAlbum>) {
         transactions.run { songDao.deleteByIds(serverId, writeAlbumsKeepingRemovedSongs(serverId, albums)) }
@@ -63,10 +63,7 @@ internal class LibraryWriter @Inject constructor(
             val leftAlone = songDao.getByAlbumIds(serverId, withoutSongs).mapTo(HashSet()) { it.albumId }
             val written = albums.filterNot { it.id in leftAlone }
             val ids = written.map { it.id }
-            val someFilesMissing = written.filter { album ->
-                album.song.size < album.songCount &&
-                    album.songCount >= (albumDao.observe(serverId, album.id).first()?.songCount ?: 0)
-            }
+            val someFilesMissing = written.filter { it.song.size < it.songCount }
             writeAlbumSummaries(serverId, written)
             albumDao.replaceAlbumArtists(serverId, ids, written.flatMap { it.artistCrossRefs(serverId) })
             albumDao.replaceAlbumGenres(serverId, ids, written.flatMap { it.genreCrossRefs(serverId) })
@@ -86,18 +83,15 @@ internal class LibraryWriter @Inject constructor(
     /**
      * Stores playlists from `getPlaylist`, with their entries as songs. One that counts songs but came
      * without any is left as it is if its songs are known, as in [writeAlbums]. One that came with fewer
-     * than it had, while the server counts as many as before, keeps the downloaded ones at its end.
+     * than it counts keeps the downloaded ones it had, at its end.
      */
     suspend fun writePlaylists(serverId: String, playlists: List<NetworkPlaylist>) {
         transactions.run {
             playlists.forEach { playlist ->
                 val known = playlistDao.observeSongs(serverId, playlist.id).first()
                 if (playlist.entry.isEmpty() && playlist.songCount > 0 && known.isNotEmpty()) return@forEach
-                val before = playlistDao.observe(serverId, playlist.id).first()?.songCount ?: 0
                 val songs = writeSongs(serverId, playlist.entry).map { it.id }
-                val someFilesMissing =
-                    songs.size < minOf(known.size, playlist.songCount) && playlist.songCount >= before
-                val unavailable = if (someFilesMissing) {
+                val unavailable = if (songs.size < playlist.songCount) {
                     downloaded(serverId, known).map { it.id }.filterNot { it in songs }
                 } else {
                     emptyList()

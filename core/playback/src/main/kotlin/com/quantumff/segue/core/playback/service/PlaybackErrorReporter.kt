@@ -35,7 +35,10 @@ internal class PlaybackErrorReporter(
     /** When the player last failed, by [elapsedClock]. */
     private var failedAt = 0L
 
-    /** The songs that failed since something last played, so songs failing in turn are each tried once. */
+    /**
+     * The songs that failed since one last played to its end, so songs failing in turn are each tried
+     * once. One that merely started may be broken further in, and repeat all would go round forever.
+     */
     private val failed = mutableSetOf<String>()
 
     /**
@@ -114,16 +117,19 @@ internal class PlaybackErrorReporter(
         player.playbackState == Player.STATE_IDLE &&
         player.playWhenReady
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = report(null)
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val playedToTheEnd =
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+        if (playedToTheEnd) failed.clear()
+        report(null)
+    }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState == Player.STATE_READY) report(null)
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        if (!isPlaying) return
-        failed.clear()
-        report(null)
+        if (isPlaying) report(null)
     }
 
     private fun report(error: PlaybackError?) {

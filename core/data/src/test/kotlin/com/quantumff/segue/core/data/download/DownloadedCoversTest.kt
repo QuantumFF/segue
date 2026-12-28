@@ -353,6 +353,27 @@ class DownloadedCoversTest {
     }
 
     @Test
+    fun `lyrics are kept even when no cover works`() = runBlocking<Unit> {
+        library()
+        downloaded("one", "two")
+        val ids = (1..DownloadExtras.MAX_FAILURES_IN_A_ROW).map { "x$it" }
+        db.albumDao().upsertAll(ids.map { AlbumEntity(SERVER_ID, it, it, it, coverArtId = "al-${it}_1") })
+        db.songDao().upsertAll(ids.map { SongEntity(SERVER_ID, it, it, it, albumId = it) })
+        downloaded(*ids.toTypedArray())
+        listOf("al-a_100", "ar-band_0", "ar-singer_0", "ar-guest_0").forEach { answers[it] = { status(500) } }
+        ids.forEach { answers["al-${it}_1"] = { status(500) } }
+        capabilities.byServer[SERVER_ID] = ServerCapabilities.Unknown.copy(
+            openSubsonic = true,
+            extensions = persistentMapOf(ServerCapabilities.SONG_LYRICS to persistentListOf(1)),
+        )
+
+        extras().keepMissing()
+
+        assertThat(client.lyricsRequests).containsAtLeast("one", "two")
+        assertThat(db.lyricsDao().get(SERVER_ID, "one")).isNotNull()
+    }
+
+    @Test
     fun `removing downloads removes the covers nothing downloaded shows any more`() = runBlocking<Unit> {
         library()
         val repository = repository()

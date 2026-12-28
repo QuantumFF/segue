@@ -522,6 +522,15 @@ class LibrarySynchronizerTest {
         assertThat(songIds("al1")).containsExactly("al1-s1", "al1-s2")
         assertThat(pinnedSongs()).containsExactly("al2-s1", "al1-s2")
 
+        // An edit elsewhere changes the count while the file is still missing: one song more, one less.
+        val edited = short + server.albums.getValue("al1").song
+        server.playlists["p1"] = playlist.copy(changed = "2024-03-02T00:00:00Z", entry = edited, songCount = 3)
+        synchronizer.syncPlaylists(SERVER_ID)
+        assertThat(pinnedSongs()).containsExactly("al2-s1", "al1-s1", "al1-s2")
+        server.playlists["p1"] = playlist.copy(changed = "2024-03-03T00:00:00Z", entry = edited - short.toSet())
+        synchronizer.syncPlaylists(SERVER_ID)
+        assertThat(pinnedSongs()).containsExactly("al1-s1", "al1-s2")
+
         // Taken off both on the server: it counts one less.
         server.albums["al1"] = server.albums.getValue("al1").copy(songCount = 1)
         server.playlists["p1"] = playlist.copy(changed = "2024-04-01T00:00:00Z", entry = short, songCount = 1)

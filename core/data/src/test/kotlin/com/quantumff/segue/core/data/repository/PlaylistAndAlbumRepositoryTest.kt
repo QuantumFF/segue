@@ -103,6 +103,19 @@ class PlaylistAndAlbumRepositoryTest {
     }
 
     @Test
+    fun `a new order does not double a song whose file the server is missing`() = runTest {
+        val all = listOf("a", "b", "c").map { networkSong(it, "al") }
+        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", songCount = 3, entry = all)
+        val repository = playlists()
+        repository.refreshPlaylist("p")
+        server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", songCount = 3, entry = all.dropLast(1))
+
+        repository.replaceSongs("p", listOf("b", "a", "c"))
+
+        assertThat(server.playlistEdits.single()).isEqualTo("update p name=null add=[b, a] remove=[0, 1]")
+    }
+
+    @Test
     fun `a song repeated in one request is added and counted once`() = runTest {
         server.playlists["p"] = NetworkPlaylist(id = "p", name = "Mix", entry = listOf(networkSong("a", "al")))
         val repository = playlists()

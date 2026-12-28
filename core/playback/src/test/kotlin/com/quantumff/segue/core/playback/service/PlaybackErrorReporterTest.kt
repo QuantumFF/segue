@@ -248,7 +248,7 @@ class PlaybackErrorReporterTest {
     }
 
     @Test
-    fun `downloaded songs that fail one after another are each tried once, until one plays`() {
+    fun `downloaded songs that fail one after another are each tried once, until one plays to its end`() {
         playing("a", "b", "c")
         exo.repeatMode = Player.REPEAT_MODE_ALL
         offlineWith("a", "b", "c")
@@ -260,7 +260,12 @@ class PlaybackErrorReporterTest {
         assertThat(current).isEqualTo("c")
         assertThat(reporter.error).isNotNull()
 
+        // Broken further in: it starts and then fails again.
         reporter.onIsPlayingChanged(true)
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("c")
+
+        reporter.onMediaItemTransition(exo.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
         reporter.onPlayerError(noNetwork)
         assertThat(current).isEqualTo("a")
     }
