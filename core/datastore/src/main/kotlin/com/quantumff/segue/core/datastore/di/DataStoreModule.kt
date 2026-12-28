@@ -12,6 +12,7 @@ import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.datastore.StoredAccounts
 import com.quantumff.segue.core.datastore.StoredAccountsSerializer
+import com.quantumff.segue.core.datastore.UnsavedOnFailureDataStore
 import com.quantumff.segue.core.datastore.UserPreferencesDataSource
 import com.quantumff.segue.core.datastore.crypto.AesGcmPasswordCipher
 import com.quantumff.segue.core.datastore.crypto.AndroidKeystoreKeyProvider
@@ -38,10 +39,12 @@ object DataStoreModule {
         @ApplicationContext context: Context,
         @ApplicationScope scope: CoroutineScope,
         @Dispatcher(SegueDispatchers.IO) ioDispatcher: CoroutineDispatcher,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
-        migrations = UserPreferencesDataSource.MIGRATIONS,
-        scope = scope + ioDispatcher,
-        produceFile = { context.preferencesDataStoreFile("user_preferences") },
+    ): DataStore<Preferences> = UnsavedOnFailureDataStore(
+        PreferenceDataStoreFactory.create(
+            migrations = UserPreferencesDataSource.MIGRATIONS,
+            scope = scope + ioDispatcher,
+            produceFile = { context.preferencesDataStoreFile("user_preferences") },
+        ),
     )
 
     @Provides
