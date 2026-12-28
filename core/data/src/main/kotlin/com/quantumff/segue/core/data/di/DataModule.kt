@@ -6,16 +6,20 @@ import android.os.Build
 import androidx.work.WorkManager
 import com.quantumff.segue.core.data.download.ConnectivityManagerNetworkConnectivity
 import com.quantumff.segue.core.data.download.DefaultOfflineModeRepository
+import com.quantumff.segue.core.data.download.DownloadExtrasScheduler
 import com.quantumff.segue.core.data.download.DownloadRepository
 import com.quantumff.segue.core.data.download.DownloadScheduler
+import com.quantumff.segue.core.data.download.DownloadedCovers
 import com.quantumff.segue.core.data.download.HttpSongDownloader
 import com.quantumff.segue.core.data.download.NetworkConnectivity
 import com.quantumff.segue.core.data.download.OfflineDownloadRepository
 import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.download.SongDownloader
+import com.quantumff.segue.core.data.download.WorkManagerDownloadExtrasScheduler
 import com.quantumff.segue.core.data.download.WorkManagerDownloadScheduler
 import com.quantumff.segue.core.data.image.ActiveServerCoverArtUrlResolver
 import com.quantumff.segue.core.data.image.CoverArtUrlResolver
+import com.quantumff.segue.core.data.image.KeptCovers
 import com.quantumff.segue.core.data.repository.AccountServerRepository
 import com.quantumff.segue.core.data.repository.AlbumRepository
 import com.quantumff.segue.core.data.repository.AlbumShuffleRepository
@@ -172,6 +176,12 @@ internal interface DataModule {
 
     @Binds
     fun downloadScheduler(impl: WorkManagerDownloadScheduler): DownloadScheduler
+
+    @Binds
+    fun downloadExtrasScheduler(impl: WorkManagerDownloadExtrasScheduler): DownloadExtrasScheduler
+
+    @Binds
+    fun keptCovers(impl: DownloadedCovers): KeptCovers
 
     @Binds
     fun songDownloader(impl: HttpSongDownloader): SongDownloader

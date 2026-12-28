@@ -11,7 +11,8 @@ import javax.inject.Singleton
  * Where downloaded songs live: `files/downloads/<server>/<song>.<ext>`, in app storage that the
  * system never clears and apart from the stream cache's LRU, so downloads are never evicted.
  * A download in progress writes `<song>.<ext>.part`, with a note beside it of which file on the
- * server it is part of ([PartSource]), and is renamed when complete.
+ * server it is part of ([PartSource]), and is renamed when complete. The covers kept with the songs
+ * are in the server's `covers` folder ([DownloadedCovers]).
  */
 @Singleton
 internal class DownloadFiles private constructor(rootDirectory: () -> File) {
@@ -24,6 +25,8 @@ internal class DownloadFiles private constructor(rootDirectory: () -> File) {
     val root: File by lazy(rootDirectory)
 
     fun serverDirectory(serverId: String): File = File(root, safeName(serverId))
+
+    fun coversDirectory(serverId: String): File = File(serverDirectory(serverId), COVERS_DIRECTORY)
 
     fun fileFor(serverId: String, songId: String, extension: String): File =
         File(serverDirectory(serverId), "${safeName(songId)}.${safeName(extension)}")
@@ -80,6 +83,7 @@ internal class DownloadFiles private constructor(rootDirectory: () -> File) {
     companion object {
         const val DIRECTORY = "downloads"
         const val PART_SUFFIX = ".part"
+        private const val COVERS_DIRECTORY = "covers"
         private const val SOURCE_SUFFIX = ".source"
         private val UNSAFE = Regex("[^A-Za-z0-9._-]")
     }

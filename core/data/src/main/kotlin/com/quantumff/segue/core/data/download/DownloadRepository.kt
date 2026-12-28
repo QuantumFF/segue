@@ -153,9 +153,11 @@ internal class OfflineDownloadRepository @Inject constructor(
     private val clients: SubsonicClientProvider,
     private val dao: DownloadDao,
     private val lyrics: LyricsDao,
+    private val covers: DownloadedCovers,
     private val files: DownloadFiles,
     private val progress: DownloadProgressTracker,
     private val scheduler: DownloadScheduler,
+    private val extras: DownloadExtrasScheduler,
     private val preferenceSource: DownloadPreferencesDataSource,
     private val albums: AlbumRepository,
     private val artists: ArtistRepository,
@@ -249,7 +251,7 @@ internal class OfflineDownloadRepository @Inject constructor(
     override suspend fun unpin(kind: PinKind, id: String) = withContext(ioDispatcher) {
         val serverId = clients.activeServerId.first() ?: return@withContext
         dao.deletePin(serverId, kind, id)
-        reconcile(serverId)
+        reconcile(serverId, unpinned = true)
     }
 
     override suspend fun unpinUndoably(kind: PinKind, id: String): PendingRemoval? = withContext(ioDispatcher) {
@@ -258,6 +260,7 @@ internal class OfflineDownloadRepository @Inject constructor(
             ?: return@withContext null
         reconcileMutex.withLock {
             val songs = dao.pinMembership(serverId).filter { it.kind == kind && it.itemId == id }.map { it.songId }
+            val shown = dao.downloadCovers(serverId)
             dao.deletePin(serverId, kind, id)
             // Songs only this pin wanted stop downloading meanwhile, as if they were gone.
             val stillWanted = DownloadPlanner.desiredSongs(dao.pinMembership(serverId))
@@ -265,7 +268,7 @@ internal class OfflineDownloadRepository @Inject constructor(
                 .filter { it.songId in songs && it.songId !in stillWanted && it.state in RUNNING }
                 .map { it.songId }
             dao.transition(serverId, unfinished, RUNNING, DownloadState.Paused, clock.nowMillis())
-            HeldRemoval(pin, songs.toSet(), unfinished).also { held += it }
+            HeldRemoval(pin, songs.toSet(), shown, unfinished).also { held += it }
         }
     }
 
@@ -284,7 +287,7 @@ internal class OfflineDownloadRepository @Inject constructor(
     override suspend fun removeAll() = withContext(ioDispatcher) {
         val serverId = clients.activeServerId.first() ?: return@withContext
         dao.observePins(serverId).first().forEach { dao.deletePin(serverId, it.kind, it.itemId) }
-        reconcile(serverId)
+        reconcile(serverId, unpinned = true)
     }
 
     override suspend fun pauseAll() = withContext(ioDispatcher) {
@@ -298,7 +301,7 @@ internal class OfflineDownloadRepository @Inject constructor(
         DownloadPlanner.pinStatuses(dao.observePins(serverId).first(), dao.pinMembership(serverId), rows, emptyMap())
             .filterNot { it.isComplete }
             .forEach { dao.deletePin(serverId, it.kind, it.id) }
-        reconcile(serverId)
+        reconcile(serverId, unpinned = true)
     }
 
     override suspend fun localFile(songId: String): File? = withContext(ioDispatcher) {
@@ -312,6 +315,7 @@ internal class OfflineDownloadRepository @Inject constructor(
     override suspend fun setWifiOnly(enabled: Boolean) {
         preferenceSource.setWifiOnly(enabled)
         reschedule()
+        extras.schedule(DownloadExtrasScheduler.Urgency.Restart)
     }
 
     override suspend fun setChargingOnly(enabled: Boolean) {
@@ -330,14 +334,16 @@ internal class OfflineDownloadRepository @Inject constructor(
     /**
      * Makes the server's download rows match its pins: queues songs a pin covers that have no row,
      * and deletes rows, files and kept lyrics of songs no pin covers any more, except those a removal still
-     * waiting on its Undo holds back ([unpinUndoably]).
+     * waiting on its Undo holds back ([unpinUndoably]). Covers nothing downloaded shows any more go
+     * with the songs, or with a pin that was just removed ([unpinned]); missing ones are asked for.
      */
-    suspend fun reconcile(serverId: String) = withContext(ioDispatcher) {
+    suspend fun reconcile(serverId: String, unpinned: Boolean = false) = withContext(ioDispatcher) {
         reconcileMutex.withLock {
             val desired = DownloadPlanner.desiredSongs(dao.pinMembership(serverId))
             val existing = dao.getAll(serverId).associateBy { it.songId }
             val plan = DownloadPlanner.plan(desired, existing.keys)
-            val toRemove = plan.toRemove - held.filter { it.pin.serverId == serverId }.flatMapTo(HashSet()) { it.songs }
+            val heldHere = held.filter { it.pin.serverId == serverId }
+            val toRemove = plan.toRemove - heldHere.flatMapTo(HashSet()) { it.songs }
             if (toRemove.isNotEmpty()) {
                 // Rows first, so the player and the worker stop using the files before they go.
                 dao.delete(serverId, toRemove)
@@ -357,20 +363,27 @@ internal class OfflineDownloadRepository @Inject constructor(
                 dao.insertAll(plan.toQueue.map { DownloadEntity(serverId, it, DownloadState.Queued, updatedAt = now) })
                 scheduler.schedule(preferenceSource.preferences.first(), restart = false)
             }
+            // After the new rows, whose songs may show the same covers.
+            if (unpinned || toRemove.isNotEmpty()) covers.prune(serverId, except = heldHere.flatMap { it.covers })
         }
+        extras.schedule()
     }
 
     /**
-     * An undoable removal of [pin], holding back the deletion of its [songs]. [paused] are the ones
-     * it stopped downloading, which undo queues again.
+     * An undoable removal of [pin], holding back the deletion of its [songs] and of the [covers]
+     * shown until then. [paused] are the songs it stopped downloading, which undo queues again.
      */
-    private inner class HeldRemoval(val pin: PinEntity, val songs: Set<String>, val paused: List<String>) :
-        PendingRemoval {
+    private inner class HeldRemoval(
+        val pin: PinEntity,
+        val songs: Set<String>,
+        val covers: List<String>,
+        val paused: List<String>,
+    ) : PendingRemoval {
         private val settled = AtomicBoolean(false)
 
         override fun commit() = settle {
             reconcileMutex.withLock { held -= this }
-            reconcile(pin.serverId)
+            reconcile(pin.serverId, unpinned = true)
         }
 
         override fun undo() = settle {

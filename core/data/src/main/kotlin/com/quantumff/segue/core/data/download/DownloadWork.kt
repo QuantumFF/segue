@@ -180,7 +180,8 @@ internal class WorkManagerDownloadScheduler @Inject constructor(
  * aside until the next attempt while the others carry on, and fails after [MAX_ATTEMPTS]. A run
  * tries each song once, so it always ends. Once the storage limit is full no new song starts: the
  * rest stay queued until space is freed or the limit is raised, which schedules the worker again. A
- * song that completes gets its lyrics kept too.
+ * song that completes gets its lyrics kept too; covers have work of their own ([DownloadExtras]),
+ * asked for again as a run ends.
  */
 @HiltWorker
 internal class DownloadWorker @AssistedInject constructor(
@@ -194,6 +195,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private val clock: Clock,
     private val lyrics: SubsonicLyricsRepository,
     private val run: DownloadRun,
+    private val extras: DownloadExtrasScheduler,
 ) : CoroutineWorker(context, params) {
     private val notifications = DownloadNotifications(context)
     private val finished = AtomicInteger(0)
@@ -242,9 +244,12 @@ internal class DownloadWorker @AssistedInject constructor(
             }
             stopped = false
         } finally {
-            // Stopped by WorkManager counts too: most likely the network went away.
-            if (stopped || out.get()) {
-                withContext(NonCancellable) { brokenOff.forEach { (server, song) -> dao.forgiveAttempt(server, song) } }
+            withContext(NonCancellable) {
+                // Stopped by WorkManager counts too: most likely the network went away.
+                if (stopped || out.get()) {
+                    brokenOff.forEach { (server, song) -> dao.forgiveAttempt(server, song) }
+                }
+                extras.schedule()
             }
         }
         val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageLimitReached())

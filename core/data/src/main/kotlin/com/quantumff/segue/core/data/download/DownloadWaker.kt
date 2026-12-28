@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Gets waiting downloads going when there is a new reason to hope: the app comes to the front, or
+ * Gets waiting downloads, and covers and lyrics still missing from finished ones, going when there is a new reason to hope: the app comes to the front, or
  * the device joins another network. Without it they could sit out a backoff of hours while the user
  * is on Wi-Fi for twenty minutes. Event-driven, and only while the process is alive; otherwise
  * WorkManager's own backoff goes on. Call [start] once from `Application.onCreate`.
@@ -33,6 +33,7 @@ class DownloadWaker @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val dao: DownloadDao,
     private val scheduler: DownloadScheduler,
+    private val extras: DownloadExtrasScheduler,
     private val preferences: DownloadPreferencesDataSource,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -73,6 +74,7 @@ class DownloadWaker @Inject internal constructor(
 
     private suspend fun wake() {
         if (dao.queuedCount() + dao.downloadingCount() > 0) scheduler.retryNow(preferences.preferences.first())
+        extras.schedule(DownloadExtrasScheduler.Urgency.Now)
     }
 
     /** A network WorkManager would run the downloads on; null without validated internet. */

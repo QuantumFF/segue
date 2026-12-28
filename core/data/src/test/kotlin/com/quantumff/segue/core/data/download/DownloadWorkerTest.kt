@@ -63,6 +63,7 @@ class DownloadWorkerTest {
     /** Songs the server answers differently than with audio. */
     private val answers = ConcurrentHashMap<String, () -> MockResponse>()
     private val run = DownloadRun()
+    private var extrasRequests = 0
     private val requested = CopyOnWriteArrayList<String>()
 
     @Before
@@ -128,6 +129,7 @@ class DownloadWorkerTest {
                     ioDispatcher = Dispatchers.IO,
                 ),
                 run = run,
+                extras = { extrasRequests++ },
             )
         }
         return TestListenableWorkerBuilder<DownloadWorker>(ApplicationProvider.getApplicationContext())
@@ -151,6 +153,8 @@ class DownloadWorkerTest {
 
         songs.forEach { assertThat(stateOf(it)).isEqualTo(DownloadState.Completed) }
         assertThat(stateOf("bad")).isEqualTo(DownloadState.Queued)
+        // Covers and lyrics still missing are looked for after every run.
+        assertThat(extrasRequests).isEqualTo(1)
         // Tried again with the next attempt, not over and over in this one.
         assertThat(requested.count { it == "bad" }).isEqualTo(1)
         assertThat(result).isEqualTo(Result.retry())

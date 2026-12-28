@@ -53,6 +53,12 @@ class DownloadWakerTest {
             retries++
         }
     }
+    private val extras = DownloadExtrasScheduler { urgency ->
+        assertThat(urgency).isEqualTo(DownloadExtrasScheduler.Urgency.Now)
+        extrasRequests++
+    }
+
+    @Volatile private var extrasRequests = 0
     private lateinit var preferences: DownloadPreferencesDataSource
 
     @Before
@@ -75,7 +81,7 @@ class DownloadWakerTest {
     /** The callback the waker registered. */
     private fun startWaker(): ConnectivityManager.NetworkCallback {
         val before = shadowOf(connectivity).networkCallbacks.toSet()
-        DownloadWaker(context, db.downloadDao(), scheduler, preferences, scope).start()
+        DownloadWaker(context, db.downloadDao(), scheduler, extras, preferences, scope).start()
         return (shadowOf(connectivity).networkCallbacks - before).single()
     }
 
@@ -102,6 +108,8 @@ class DownloadWakerTest {
         startWaker()
         process.handleLifecycleEvent(Lifecycle.Event.ON_START)
         assertThat(retries()).isEqualTo(0)
+        // Covers and lyrics may be missing though no song waits.
+        assertThat(extrasRequests).isEqualTo(1)
 
         process.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         queueOne()

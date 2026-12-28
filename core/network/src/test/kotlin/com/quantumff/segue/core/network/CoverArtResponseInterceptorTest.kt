@@ -52,6 +52,7 @@ class CoverArtResponseInterceptorTest {
         val response = get("/rest/getCoverArt.view?id=mf-1&size=128")
 
         assertThat(response.isSuccessful).isFalse()
+        assertThat(response.saysNoSuchCover).isFalse()
         assertThat(response.bytes).isEmpty()
         assertThat(server.requestCount).isEqualTo(CoverArtResponseInterceptor.MAX_ATTEMPTS)
     }
@@ -63,8 +64,16 @@ class CoverArtResponseInterceptorTest {
         val response = get("/rest/getCoverArt.view?id=missing")
 
         assertThat(response.isSuccessful).isFalse()
+        assertThat(response.saysNoSuchCover).isTrue()
         assertThat(server.requestCount).isEqualTo(1)
         assertThat(sleeps).isEmpty()
+    }
+
+    @Test
+    fun `a proxy's 404 does not say the server lacks the cover`() {
+        server.enqueue(MockResponse.Builder().code(404).build())
+
+        assertThat(get("/rest/getCoverArt.view?id=mf-1").saysNoSuchCover).isFalse()
     }
 
     @Test
@@ -109,11 +118,11 @@ class CoverArtResponseInterceptorTest {
         assertThat(server.requestCount).isEqualTo(1)
     }
 
-    private class Result(val code: Int, val isSuccessful: Boolean, val bytes: ByteArray)
+    private class Result(val code: Int, val isSuccessful: Boolean, val saysNoSuchCover: Boolean, val bytes: ByteArray)
 
     private fun get(path: String): Result =
         client.newCall(Request.Builder().url(server.url(path)).build()).execute().use { response ->
-            Result(response.code, response.isSuccessful, response.body.bytes())
+            Result(response.code, response.isSuccessful, response.saysNoSuchCover, response.body.bytes())
         }
 
     private fun image() = MockResponse.Builder()

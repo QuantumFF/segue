@@ -21,6 +21,7 @@ import com.quantumff.segue.core.network.model.NetworkPlaylist
 import com.quantumff.segue.core.network.model.NetworkSearchResult3
 import com.quantumff.segue.core.network.model.NetworkServerInfo
 import com.quantumff.segue.core.network.model.NetworkStructuredLyrics
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.channels.Channel
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -75,7 +76,7 @@ class FakeSubsonicClient : SubsonicClient {
 
     val starCalls = mutableListOf<String>()
     val lyrics = mutableMapOf<String, List<NetworkStructuredLyrics>>()
-    val lyricsRequests = mutableListOf<String>()
+    val lyricsRequests: MutableList<String> = CopyOnWriteArrayList()
     var lyricsError: SubsonicException? = null
 
     data class SavedQueue(
@@ -325,7 +326,10 @@ class FakeSubsonicClient : SubsonicClient {
         return "$streamBaseUrl$id"
     }
 
-    override fun coverArtUrl(id: String, size: Int?) = "https://fake/cover/$id?size=$size"
+    /** Where [coverArtUrl] points, e.g. a MockWebServer. */
+    var coverBaseUrl = "https://fake/cover/"
+
+    override fun coverArtUrl(id: String, size: Int?) = "$coverBaseUrl$id?size=$size"
 
     override fun downloadUrl(id: String) = "https://fake/download/$id"
 }

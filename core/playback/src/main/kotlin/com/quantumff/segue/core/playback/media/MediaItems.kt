@@ -42,7 +42,7 @@ private object Extras {
 }
 
 /** Artwork size requested for the notification and lock screen. */
-private const val ARTWORK_SIZE = 512
+internal const val ARTWORK_SIZE = 512
 private const val MILLIS_PER_SECOND = 1_000L
 
 /**
