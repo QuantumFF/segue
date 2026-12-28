@@ -404,6 +404,24 @@ class QueueSyncEngineTest {
         assertThat(engine.fetchNow()).isEqualTo(remoteQueue(changedAt = 5_000))
     }
 
+    /** The headset, a widget or Bluetooth started the process offline: the app never showed, so nothing checked. */
+    @Test
+    fun `playing in a process started offline outside the app does not overwrite another device's queue`() = runTest {
+        remote.queue = remoteQueue(changedAt = 5_000)
+        remote.fetchError = unreachable
+        remote.saveError = unreachable
+        val engine = engine()
+        engine.onLocalPlaybackStarted()
+        songChange(engine)
+
+        serverIsBack()
+        engine.onNetworkRestored(state)
+        runCurrent()
+
+        assertThat(remote.saves).isEmpty()
+        assertThat(engine.remoteOffer.value).isEqualTo(offer)
+    }
+
     @Test
     fun `an offer found after a missed check outlives playing on and leaving the app, and is not overwritten`() =
         runTest {
