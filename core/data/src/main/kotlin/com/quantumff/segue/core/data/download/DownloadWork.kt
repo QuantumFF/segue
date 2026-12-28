@@ -263,6 +263,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 extras.schedule()
             }
         }
+        if (dao.queuedCount() > 0 && storageFull()) run.stoppedForSpace()
         val unfinished = out.get() || (putAside.isNotEmpty() && dao.queuedCount() > 0 && !storageFull())
         return if (unfinished && run.endForBackoff()) Result.retry() else Result.success()
     }

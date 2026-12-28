@@ -173,9 +173,9 @@ internal class OfflineDownloadRepository @Inject constructor(
     private val held = mutableSetOf<HeldRemoval>()
 
     /**
-     * By server, the downloaded songs that left a pinned item while its new ones are still to come,
-     * which [reconcile] keeps meanwhile, each with the pins it left: none if that was before the app
-     * started. Guarded by [reconcileMutex].
+     * By server, the songs that left pinned items while the new ones of these are still to come, each
+     * with those pins: none if that was before the app started. [reconcile] keeps the downloaded ones
+     * meanwhile. Guarded by [reconcileMutex].
      */
     private val outgoing = mutableMapOf<String, Map<String, Set<PinKey>>>()
 
@@ -283,7 +283,9 @@ internal class OfflineDownloadRepository @Inject constructor(
                 .map { it.songId }
             dao.transition(serverId, unfinished, RUNNING, DownloadState.Paused, clock.nowMillis())
             // Undo brings back those its new songs were to replace, too.
-            val replaced = outgoing[serverId].orEmpty().filterValues { it.isEmpty() || PinKey(kind, id) in it }.keys
+            val key = PinKey(kind, id)
+            val replaced = outgoing[serverId].orEmpty().filterValues { it.isEmpty() || key in it }.keys +
+                lastCovered[serverId]?.get(key).orEmpty()
             HeldRemoval(pin, songs + replaced, shown, unfinished).also { held += it }
         }
     }
@@ -375,28 +377,13 @@ internal class OfflineDownloadRepository @Inject constructor(
             .keys.toSet()
     }
 
-    /**
-     * Those of the [downloaded] songs no pin covers any more that stay until the songs replacing them are
-     * there, with the pins they left. A song that left a pin before the app started waits for any pin.
-     */
-    private fun staying(
-        serverId: String,
-        downloaded: Set<String>,
-        awaiting: Set<PinKey>,
-        unpinned: Boolean,
-    ): Map<String, Set<PinKey>> {
-        val known = outgoing[serverId].orEmpty()
-        val before = lastCovered[serverId].orEmpty()
-        return downloaded.associateWith { song -> known[song] ?: before.filterValues { song in it }.keys }
-            .filter { (song, left) ->
-                if (left.isEmpty()) {
-                    awaiting.isNotEmpty() && (!unpinned || song in known)
-                } else {
-                    left.any {
-                        it in awaiting
-                    }
-                }
-            }
+    /** The songs that left pins since [outgoing] was last written, or before, each with those pins. */
+    private fun departures(serverId: String, covered: Map<PinKey, Set<String>>): Map<String, Set<PinKey>> {
+        val left = outgoing[serverId].orEmpty().toMutableMap()
+        lastCovered[serverId].orEmpty().forEach { (pin, songs) ->
+            (songs - covered[pin].orEmpty()).forEach { left[it] = left[it].orEmpty() + pin }
+        }
+        return left
     }
 
     /**
@@ -423,12 +410,20 @@ internal class OfflineDownloadRepository @Inject constructor(
             val orphans = plan.toRemove - heldSongs
             val covered = membership.byPin()
             val awaiting = awaitingSongs(covered, existing.values, preferenceSource.preferences.first().storageLimit)
-            val downloaded = orphans.filterTo(HashSet()) { existing[it]?.state == DownloadState.Completed }
-            val staying = staying(serverId, downloaded, awaiting, unpinned)
-            // Held songs keep theirs, for when their removal is undone.
-            outgoing[serverId] = staying + outgoing[serverId].orEmpty().filterKeys { it in heldSongs }
+            val departures = departures(serverId, covered)
+            val staying = orphans.filterTo(HashSet()) { song ->
+                val left = departures[song]
+                existing[song]?.state == DownloadState.Completed && if (left.isNullOrEmpty()) {
+                    // It left before the app started, so any pin may be the one. Not if this removal left it.
+                    awaiting.isNotEmpty() && (!unpinned || left != null)
+                } else {
+                    left.any { it in awaiting }
+                }
+            }
+            outgoing[serverId] = staying.associateWith { departures[it].orEmpty() } +
+                departures.filter { (song, left) -> song in heldSongs || left.any { it in awaiting } }
             lastCovered[serverId] = covered
-            val toRemove = orphans - staying.keys
+            val toRemove = orphans - staying
             if (toRemove.isNotEmpty()) {
                 // Rows first, so the player and the worker stop using the files before they go.
                 dao.delete(serverId, toRemove)

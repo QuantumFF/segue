@@ -251,6 +251,43 @@ class DownloadRepositoryTest {
     }
 
     @Test
+    fun `undoing a removal right after its playlist changed keeps the old songs`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        // Not reconciled since: that waits a second after a change.
+        val old = repository.pinPlaylistThatChanges(files)
+
+        val removal = checkNotNull(repository.unpinUndoably(PinKind.Playlist, "p"))
+        repository.reconcile(SERVER_ID)
+        assertThat(old.all { it.exists() }).isTrue()
+        removal.undo().join()
+
+        assertThat(old.all { it.exists() }).isTrue()
+    }
+
+    @Test
+    fun `a song that left two playlists waits for the one whose new songs are still to come`() = runTest {
+        val files = DownloadFiles(tmp.newFolder("downloads"))
+        val repository = repository(files)
+        library()
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "q", "Other"), listOf("shared"))
+        repository.pin(PinTarget(PinKind.Playlist, "q", "Other", null))
+        repository.pin(PinTarget(PinKind.Playlist, "p", "Mix", null))
+        val shared = completeWithFile(files, "shared")
+
+        db.songDao().upsertAll(listOf(SongEntity(SERVER_ID, "new", "new", "new")))
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "p", "Mix"), listOf("new"))
+        repository.reconcile(SERVER_ID)
+        db.playlistDao().replacePlaylist(PlaylistEntity(SERVER_ID, "q", "Other"), emptyList())
+        repository.reconcile(SERVER_ID)
+        assertThat(shared.exists()).isTrue()
+
+        completeWithFile(files, "new")
+        repository.reconcile(SERVER_ID)
+        assertThat(shared.exists()).isFalse()
+    }
+
+    @Test
     fun `after a restart the old songs of a changed playlist still wait, and other removals leave them`() = runTest {
         val files = DownloadFiles(tmp.newFolder("downloads"))
         val old = repository(files, "before").pinPlaylistThatChanges(files)

@@ -64,6 +64,7 @@ class DownloadWorkerTest {
     private val answers = ConcurrentHashMap<String, () -> MockResponse>()
     private val run = DownloadRun()
     private var extrasRequests = 0
+    @Volatile
     private var freeBytes = Long.MAX_VALUE
     private val requested = CopyOnWriteArrayList<String>()
 
@@ -175,6 +176,17 @@ class DownloadWorkerTest {
         run()
         assertThat(stateOf("a")).isEqualTo(DownloadState.Completed)
         assertThat(stateOf("b")).isEqualTo(DownloadState.Completed)
+    }
+
+    @Test
+    fun `a device that fills up during a run says that songs wait for space`() = runBlocking<Unit> {
+        queue(*(1..8).map { "s$it" }.toTypedArray())
+        answers["s1"] = { audio().also { freeBytes = 0 } }
+
+        assertThat(run()).isEqualTo(Result.success())
+
+        assertThat(dao.queuedCount()).isGreaterThan(0)
+        assertThat(run.stopsForSpace.value).isEqualTo(1)
     }
 
     @Test
