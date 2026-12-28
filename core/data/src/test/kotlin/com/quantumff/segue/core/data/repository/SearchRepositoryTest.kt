@@ -2,6 +2,8 @@ package com.quantumff.segue.core.data.repository
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.testing.FakeClientProvider
 import com.quantumff.segue.core.data.testing.FakeSubsonicClient
 import com.quantumff.segue.core.data.testing.SERVER_ID
@@ -12,8 +14,10 @@ import com.quantumff.segue.core.data.testing.networkSong
 import com.quantumff.segue.core.data.testing.pendingStars
 import com.quantumff.segue.core.database.model.PlaylistEntity
 import com.quantumff.segue.core.model.MediaKind
+import com.quantumff.segue.core.network.SubsonicClient
 import com.quantumff.segue.core.network.SubsonicException
 import com.quantumff.segue.core.network.model.NetworkSearchResult3
+import com.quantumff.segue.core.testing.repository.FakeOfflineModeRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -27,17 +31,20 @@ import org.robolectric.RobolectricTestRunner
 class SearchRepositoryTest {
     private val db = inMemoryDatabase()
     private val server = FakeSubsonicClient()
+    private val offlineMode = FakeOfflineModeRepository()
 
     @After
     fun tearDown() = db.close()
 
-    private fun TestScope.repository() = OfflineFirstSearchRepository(
-        clients = FakeClientProvider(server),
-        searchDao = db.searchDao(),
-        writer = libraryWriter(db),
-        playlistDao = db.playlistDao(),
-        ioDispatcher = StandardTestDispatcher(testScheduler),
-    )
+    private fun TestScope.repository(clients: SubsonicClientProvider = FakeClientProvider(server)) =
+        OfflineFirstSearchRepository(
+            clients = clients,
+            searchDao = db.searchDao(),
+            writer = libraryWriter(db),
+            playlistDao = db.playlistDao(),
+            offlineMode = offlineMode,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
 
     @Test
     fun `local matches come first, then server results are merged in and stored`() = runTest {
@@ -84,6 +91,31 @@ class SearchRepositoryTest {
             assertThat(awaitItem().albums).hasSize(1)
             awaitComplete()
         }
+    }
+
+    @Test
+    fun `signed out, the local results stand`() = runTest {
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(networkAlbum("local", name = "Rainbow Bridge")))
+        val signedOut = object : SubsonicClientProvider by FakeClientProvider(server) {
+            override suspend fun client(serverId: String): SubsonicClient = throw RemoteException.NotSignedIn()
+        }
+
+        repository(signedOut).search("rainbow").test {
+            assertThat(awaitItem().albums).hasSize(1)
+            awaitComplete()
+        }
+    }
+
+    @Test
+    fun `Offline the server is not asked`() = runTest {
+        libraryWriter(db).writeAlbums(SERVER_ID, listOf(networkAlbum("local", name = "Rainbow Bridge")))
+        offlineMode.setOfflineMode(true)
+
+        repository().search("rainbow").test {
+            assertThat(awaitItem().albums).hasSize(1)
+            awaitComplete()
+        }
+        assertThat(server.searchQueries).isEmpty()
     }
 
     @Test
