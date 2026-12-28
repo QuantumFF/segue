@@ -23,7 +23,13 @@ import org.robolectric.RobolectricTestRunner
 class PlaybackErrorReporterTest {
     private val exo = ExoPlayer.Builder(ApplicationProvider.getApplicationContext<Context>()).build()
     private var changes = 0
-    private val reporter = PlaybackErrorReporter(exo) { changes++ }.also { exo.addListener(it) }
+    private var now = 0L
+
+    /** What the sleep timer says of moving on to a song. */
+    private var mayMoveOn = true
+    private val reporter =
+        PlaybackErrorReporter(exo, mayMoveOnTo = { mayMoveOn }, elapsedClock = { now }) { changes++ }
+            .also { exo.addListener(it) }
 
     @After
     fun tearDown() = exo.release()
@@ -139,5 +145,178 @@ class PlaybackErrorReporterTest {
         assertThat(changes).isEqualTo(before + 1)
         assertThat(exo.currentMediaItem?.mediaId).isEqualTo("b")
         assertThat(exo.playWhenReady).isFalse()
+    }
+
+    // --- Offline ------------------------------------------------------------------------------
+
+    private val noNetwork = failure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+
+    private val current get() = exo.currentMediaItem?.mediaId
+
+    private fun offlineWith(vararg downloaded: String) {
+        reporter.downloadedWhileOffline = downloaded.toSet()
+    }
+
+    /** Plays [ids] from [from], as a queue made online. */
+    private fun playing(vararg ids: String, from: Int = 0) {
+        queue(*ids)
+        exo.seekToDefaultPosition(from)
+        exo.play()
+    }
+
+    @Test
+    fun `offline, a song that can't be reached gives way to the next downloaded one`() {
+        playing("a", "b", "c", "d")
+        offlineWith("a", "d")
+        val before = changes
+
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("d")
+        assertThat(exo.playWhenReady).isTrue()
+        assertThat(exo.playbackState).isEqualTo(Player.STATE_BUFFERING)
+        // An ordinary transition: no error comes and goes.
+        assertThat(reporter.error).isNull()
+        assertThat(changes).isEqualTo(before)
+    }
+
+    @Test
+    fun `offline, a missing file is moved past, but a format the device can't play is reported`() {
+        playing("a", "b", "c")
+        offlineWith("a", "b", "c")
+        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+        assertThat(current).isEqualTo("b")
+
+        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
+
+        assertThat(current).isEqualTo("b")
+        assertThat(reporter.error?.kind).isEqualTo(PlaybackErrorKind.Unsupported)
+    }
+
+    @Test
+    fun `online, a network error stays on its song`() {
+        playing("a", "b")
+
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("a")
+        assertThat(reporter.error?.kind).isEqualTo(PlaybackErrorKind.Network)
+    }
+
+    @Test
+    fun `offline while paused, it moves on without playing`() {
+        queue("a", "b")
+        offlineWith("b")
+
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("b")
+        assertThat(exo.playWhenReady).isFalse()
+    }
+
+    @Test
+    fun `with no downloaded song left it stops and reports the error`() {
+        playing("a", "b", "c", from = 1)
+        offlineWith("a")
+
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("b")
+        assertThat(reporter.error?.kind).isEqualTo(PlaybackErrorKind.Network)
+    }
+
+    @Test
+    fun `repeat all wraps around, and repeat one looks past the song like repeat off`() {
+        playing("a", "b", "c", from = 1)
+        offlineWith("a")
+        exo.repeatMode = Player.REPEAT_MODE_ONE
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("b")
+
+        exo.repeatMode = Player.REPEAT_MODE_ALL
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("a")
+
+        exo.repeatMode = Player.REPEAT_MODE_ONE
+        offlineWith("a", "c")
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("c")
+    }
+
+    @Test
+    fun `downloaded songs that fail one after another are each tried once, until one plays`() {
+        playing("a", "b", "c")
+        exo.repeatMode = Player.REPEAT_MODE_ALL
+        offlineWith("a", "b", "c")
+
+        reporter.onPlayerError(noNetwork)
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("c")
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("c")
+        assertThat(reporter.error).isNotNull()
+
+        reporter.onIsPlayingChanged(true)
+        reporter.onPlayerError(noNetwork)
+        assertThat(current).isEqualTo("a")
+    }
+
+    @Test
+    fun `an error just before the device counts as offline is moved past once it does`() {
+        playing("a", "b", "c")
+        reporter.onPlayerError(noNetwork)
+        assertThat(reporter.error).isNotNull()
+
+        now += 10_000
+        offlineWith("c")
+
+        assertThat(current).isEqualTo("c")
+        assertThat(exo.playWhenReady).isTrue()
+        assertThat(reporter.error).isNull()
+    }
+
+    @Test
+    fun `going offline long after an error, or after a pause, starts nothing`() {
+        playing("a", "b")
+        reporter.onPlayerError(noNetwork)
+        now += 60 * 60_000
+        offlineWith("b")
+        assertThat(current).isEqualTo("a")
+
+        reporter.downloadedWhileOffline = null
+        reporter.onPlayerError(noNetwork)
+        exo.pause()
+        offlineWith("b")
+        assertThat(current).isEqualTo("a")
+        assertThat(exo.playWhenReady).isFalse()
+    }
+
+    @Test
+    fun `a sleep timer that ends with the song keeps playback from moving on`() {
+        playing("a", "b")
+        offlineWith("b")
+        mayMoveOn = false
+
+        reporter.onPlayerError(noNetwork)
+
+        assertThat(current).isEqualTo("a")
+        assertThat(reporter.error).isNotNull()
+    }
+
+    @Test
+    fun `offline, skip goes to the next downloaded song, or stops when there is none`() {
+        playing("a", "b", "c", "d")
+        offlineWith("c")
+        reporter.onPlayerError(failure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
+
+        reporter.skip()
+        assertThat(current).isEqualTo("c")
+        assertThat(exo.playWhenReady).isTrue()
+
+        reporter.onPlayerError(noNetwork)
+        reporter.skip()
+        assertThat(current).isEqualTo("c")
+        assertThat(exo.playWhenReady).isFalse()
+        assertThat(reporter.error).isNull()
     }
 }

@@ -55,7 +55,10 @@ import com.quantumff.segue.core.playback.sync.SavedQueueLoader
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Everything the playback service needs, constructor-injected in one piece. The service gets the
@@ -104,6 +107,10 @@ class PlaybackComponents @Inject constructor(
     /** What is downloaded, while offline; null online. Everything the service queues is narrowed to it. */
     private suspend fun downloadedWhileOffline(): DownloadedLibrary? =
         offlineMode.downloadedWhileOffline(downloads).first()
+
+    /** The IDs of the downloaded songs, while offline; null online. For moving past a song that fails. */
+    val downloadedSongsWhileOffline: Flow<Set<String>?>
+        get() = offlineMode.downloadedWhileOffline(downloads).map { it?.songIds }.distinctUntilChanged()
 
     /**
      * ExoPlayer for music: audio focus, pause on headphone unplug, a CPU wake lock while playing
