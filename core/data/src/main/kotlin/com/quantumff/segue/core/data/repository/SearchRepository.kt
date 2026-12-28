@@ -2,6 +2,8 @@ package com.quantumff.segue.core.data.repository
 
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
+import com.quantumff.segue.core.data.RemoteException
+import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
 import com.quantumff.segue.core.data.sync.LibraryWriter
 import com.quantumff.segue.core.database.FtsQuery
@@ -22,7 +24,8 @@ import kotlinx.coroutines.flow.flowOn
 interface SearchRepository {
     /**
      * Emits local full-text matches at once, then the server's `search3` results merged in front
-     * (server results are also stored in Room). Playlists are matched by name in Room only. If the server search fails, the local results stand.
+     * (server results are also stored in Room). Playlists are matched by name in Room only.
+     * If the server search fails, or is skipped because the device is Offline, the local results stand.
      * Debounce typing before calling.
      */
     fun search(query: String): Flow<SearchResult>
@@ -36,6 +39,7 @@ internal class OfflineFirstSearchRepository @Inject constructor(
     private val searchDao: SearchDao,
     private val writer: LibraryWriter,
     private val playlistDao: PlaylistDao,
+    private val offlineMode: OfflineModeRepository,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SearchRepository {
     override fun search(query: String): Flow<SearchResult> = flow {
@@ -48,9 +52,12 @@ internal class OfflineFirstSearchRepository @Inject constructor(
         val local = localSearch(serverId, query, match)
         emit(local)
 
-        val client = clients.client(serverId)
+        if (offlineMode.isOffline.value) return@flow
         val remote = try {
-            client.search3(query.trim(), artistCount = ARTIST_LIMIT, albumCount = ALBUM_LIMIT, songCount = SONG_LIMIT)
+            clients.client(serverId)
+                .search3(query.trim(), artistCount = ARTIST_LIMIT, albumCount = ALBUM_LIMIT, songCount = SONG_LIMIT)
+        } catch (_: RemoteException.NotSignedIn) {
+            return@flow
         } catch (_: SubsonicException) {
             return@flow
         }

@@ -16,6 +16,7 @@ import com.quantumff.segue.core.model.DownloadStatus
 import com.quantumff.segue.core.model.MediaAction
 import com.quantumff.segue.core.model.MediaActionFailure
 import com.quantumff.segue.core.model.MediaKind
+import com.quantumff.segue.core.model.OfflineStatus
 import com.quantumff.segue.core.model.PinAction
 import com.quantumff.segue.core.model.PinKind
 import com.quantumff.segue.core.model.PlayTarget
@@ -111,6 +112,38 @@ class AlbumViewModelTest {
 
         albums.refreshError = RemoteException.NotFound(IOException("gone"))
         viewModel().uiState.test { assertThat(awaitItem()).isEqualTo(AlbumUiState.NotFound) }
+    }
+
+    @Test
+    fun offlineTheAlbumIsRefreshedOnceTheDeviceIsBackOnline() = runTest {
+        seed()
+        offlineMode.setOfflineMode(true)
+        viewModel().uiState.test {
+            val state = awaitItem() as AlbumUiState.Success
+            assertThat(state.songs).isEqualTo(songs)
+            assertThat(state.offlineStatus).isEqualTo(OfflineStatus.ShowingDownloadsInOfflineMode)
+            assertThat(albums.refreshedAlbums).isEmpty()
+
+            offlineMode.setOfflineMode(false)
+            assertThat(albums.refreshedAlbums).containsExactly("album-1")
+
+            offlineMode.setOfflineMode(true)
+            offlineMode.setOfflineMode(false)
+            assertThat(albums.refreshedAlbums).hasSize(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun offlineAnAlbumThatIsNotCachedIsAnErrorUntilTheDeviceIsBackOnline() = runTest {
+        offlineMode.isOffline.value = true
+        viewModel().uiState.test {
+            assertThat(awaitItem()).isEqualTo(AlbumUiState.Error)
+
+            seed()
+            offlineMode.isOffline.value = false
+            assertThat(expectMostRecentItem()).isInstanceOf(AlbumUiState.Success::class.java)
+        }
     }
 
     @Test

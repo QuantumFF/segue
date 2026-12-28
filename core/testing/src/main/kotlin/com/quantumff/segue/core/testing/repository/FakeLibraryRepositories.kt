@@ -52,6 +52,12 @@ class FakeAlbumRepository : AlbumRepository {
     /** Thrown by refresh calls when set. */
     var refreshError: RemoteException? = null
 
+    /** Thrown for these albums by [songsForPlayback], while the others load. */
+    var playbackErrors: Map<String, RemoteException> = emptyMap()
+
+    /** The albums [songsForPlayback] was called with. */
+    val playbackRequests = mutableListOf<String>()
+
     /** When set, [refreshAlbumList] waits for it, so a test can hold a list refresh running. */
     var listRefreshGate: CompletableDeferred<Unit>? = null
 
@@ -96,14 +102,21 @@ class FakeAlbumRepository : AlbumRepository {
     override val starredAlbums: Flow<ImmutableList<Album>> =
         albumsState.map { all -> all.filter { it.isStarred }.toImmutableList() }
 
+    /** The albums [refreshAlbum] was called with. */
+    val refreshedAlbums = mutableListOf<String>()
+
     override suspend fun refreshAlbum(id: String) {
+        refreshedAlbums += id
         refreshError?.let { throw it }
     }
 
     override suspend fun songsForPlayback(id: String): ImmutableList<Song> {
-        refreshError?.let { throw it }
+        playbackRequests += id
+        (playbackErrors[id] ?: refreshError)?.let { throw it }
         return songsByAlbum.value[id].orEmpty().toImmutableList()
     }
+
+    override suspend fun fetchMissingSongs(id: String) = refreshAlbum(id)
 
     override suspend fun refreshAlbumList(type: AlbumListType, size: Int) {
         refreshedLists += type

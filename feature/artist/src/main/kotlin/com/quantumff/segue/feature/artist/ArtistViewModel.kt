@@ -10,6 +10,7 @@ import com.quantumff.segue.core.data.download.OfflineLibraryView
 import com.quantumff.segue.core.data.download.PinTarget
 import com.quantumff.segue.core.data.download.carryOut
 import com.quantumff.segue.core.data.download.pinAndConfirm
+import com.quantumff.segue.core.data.download.refreshOnceOnline
 import com.quantumff.segue.core.data.download.requestRefresh
 import com.quantumff.segue.core.data.getOrNull
 import com.quantumff.segue.core.data.play.MediaActionHandler
@@ -80,7 +81,7 @@ class ArtistViewModel @Inject constructor(
 ) : ViewModel() {
     private val artistId: String = checkNotNull(savedStateHandle[ARTIST_ID_KEY]) { "Missing $ARTIST_ID_KEY" }
 
-    /** The last refresh's outcome; null while one runs. */
+    /** The last refresh's outcome; null while one runs, or while Offline holds the first one back. */
     private val refresh = MutableStateFlow<RemoteOutcome<Unit>?>(null)
     private val remote = MutableStateFlow(RemoteSections())
     private val message = MutableStateFlow<MediaActionFailure?>(null)
@@ -131,7 +132,7 @@ class ArtistViewModel @Inject constructor(
                 )
             }
 
-            refresh == null -> ArtistUiState.Loading
+            refresh == null && !offlineStatus.isShowingDownloads -> ArtistUiState.Loading
 
             refresh is RemoteOutcome.NotFound -> ArtistUiState.NotFound
 
@@ -140,7 +141,7 @@ class ArtistViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ArtistUiState.Loading)
 
     init {
-        refresh()
+        viewModelScope.launch { offlineView.refreshOnceOnline(::refresh) }
     }
 
     /**
