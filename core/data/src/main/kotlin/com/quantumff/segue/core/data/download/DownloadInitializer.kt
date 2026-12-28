@@ -11,11 +11,11 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +35,7 @@ class DownloadInitializer @Inject internal constructor(
     private val dao: DownloadDao,
     private val repository: OfflineDownloadRepository,
     private val scheduler: DownloadScheduler,
+    private val run: DownloadRun,
     private val extras: DownloadExtrasScheduler,
     private val preferences: DownloadPreferencesDataSource,
     private val accounts: AccountsDataSource,
@@ -53,13 +54,14 @@ class DownloadInitializer @Inject internal constructor(
                     if (serverId == null) {
                         emptyFlow()
                     } else {
-                        repository.reconcileBasis(serverId)
-                            .map { serverId to it }
+                        // Out of space without a download changing: other apps took it. Songs kept until
+                        // their replacements arrive have to go now.
+                        combine(repository.reconcileBasis(serverId), run.stopsForSpace) { _, _ -> serverId }
                             // A sync writes in batches; reconcile once it settles.
                             .debounce(RECONCILE_DEBOUNCE_MILLIS)
                     }
                 }
-                .collect { (serverId, _) -> repository.reconcile(serverId) }
+                .collect { serverId -> repository.reconcile(serverId) }
         }
         scope.launch {
             if (dao.queuedCount() + dao.downloadingCount() > 0) {

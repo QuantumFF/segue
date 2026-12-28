@@ -169,6 +169,7 @@ class DownloadWorkerTest {
         assertThat(run()).isEqualTo(Result.success())
         assertThat(requested).isEmpty()
         assertThat(stateOf("a")).isEqualTo(DownloadState.Queued)
+        assertThat(run.stopsForSpace.value).isEqualTo(1)
 
         freeBytes = DownloadFiles.RESERVED_BYTES
         run()

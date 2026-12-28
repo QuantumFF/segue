@@ -42,6 +42,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
@@ -115,6 +116,12 @@ internal class DownloadRun @Inject constructor() {
             synchronized(this) { running = false }
         }
     }
+
+    /** Counts the runs that ended with songs waiting for space. */
+    val stopsForSpace: StateFlow<Int> get() = spaceStops
+    private val spaceStops = MutableStateFlow(0)
+
+    fun stoppedForSpace() = spaceStops.update { it + 1 }
 
     /** Notes a request. True when the running worker will see to it, or leave it to one appended to it. */
     @Synchronized
@@ -220,7 +227,11 @@ internal class DownloadWorker @AssistedInject constructor(
 
     private suspend fun drain(): Result {
         dao.requeueInterrupted()
-        if (dao.queuedCount() == 0 || storageFull()) return Result.success()
+        if (dao.queuedCount() == 0) return Result.success()
+        if (storageFull()) {
+            run.stoppedForSpace()
+            return Result.success()
+        }
         try {
             setForeground(foregroundInfo())
         } catch (e: IllegalStateException) {
