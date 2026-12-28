@@ -64,6 +64,7 @@ class DownloadWorkerTest {
     private val answers = ConcurrentHashMap<String, () -> MockResponse>()
     private val run = DownloadRun()
     private var extrasRequests = 0
+
     @Volatile
     private var freeBytes = Long.MAX_VALUE
     private val requested = CopyOnWriteArrayList<String>()
