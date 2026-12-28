@@ -441,6 +441,12 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
   - While the server or network is out, songs stay Queued however long it lasts, with growing pauses between attempts. An outage never makes a song Failed.
   - Only a whole audio file counts as downloaded. A Wi-Fi login page is never saved as the song, and a partial file is continued only while the server still has the same file.
 - Lyrics are kept with downloads. When a song finishes downloading its lyrics are fetched and stored on the device, so Now Playing shows them offline. This is best effort: a lyrics failure never fails the download, and servers without the `songLyrics` extension are skipped. Removing the download (once its Undo has passed) deletes them. Songs played without being downloaded keep their lyrics only in memory.
+- Covers are kept with downloads too, so what is downloaded has its art offline on every screen, in the notification, on the lock screen, in the widgets and in Android Auto. Kept, at 1024, are the covers of the downloaded songs' albums, the pictures of their artists and album artists, and those of pinned playlists and artists. A song's own cover falls back to its album's, and is kept only where the album has none.
+  - They are fetched as soon as something is pinned, before its songs are finished, and never hold up or fail a song. An answer that is not an image is never kept.
+  - Whatever is missing, covers or lyrics, is fetched later without any action: when the app starts or opens, after a run of downloads, and on joining a network. This includes downloads made before covers were kept. It follows the Wi-Fi-only download setting, but does not wait for charging. A cover the server says it doesn't have is asked for again after a month.
+  - When a sync brings a new version of a cover, the old one shows until the new one is fetched.
+  - Removing a download (once its Undo has passed) deletes the covers nothing else downloaded shows. Signing out deletes them with the songs.
+  - They are app storage that the system never clears, and don't count towards the storage limit or the space shown as used.
 
 ### 4.10 Settings
 - Title: "Settings" in `headlineSmall` at the top of the list, under the back arrow; the bar shows it in `titleMedium` once it scrolls away.
@@ -629,6 +635,7 @@ Heights here are minimums: the bars grow with the font size so no label is clipp
 | Blur / palette source | 32 px | 128 (reused) |
 
 - Coil config: memory cache 20% of the app heap, disk cache 512MB. Use `crossfade(200)` in lists, but no crossfade for Now Playing art (the pager handles that). Prefetch the next track's 1024 art when the track changes.
+- **Kept covers** (§4.9) stand in wherever art is loaded (Coil, the notification's and Android Auto's loaders). Online the order is cache, server, then the kept cover if the request fails. While Offline it is cache, kept cover, then server, so no cover waits for a connection to time out. A kept cover is downsampled to the requested size as it is decoded, and is never written to the disk cache.
 - Lists:
   - Fixed-height rows, stable `key` and `contentType`.
   - No `Modifier.shadow`, `alpha` layers or `clip` on nested layouts inside items. Clip only the image.

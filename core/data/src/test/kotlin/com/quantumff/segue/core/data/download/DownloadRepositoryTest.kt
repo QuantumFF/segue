@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.quantumff.segue.core.data.testing.FakeClientProvider
 import com.quantumff.segue.core.data.testing.FakeClock
 import com.quantumff.segue.core.data.testing.SERVER_ID
+import com.quantumff.segue.core.data.testing.downloadedCovers
 import com.quantumff.segue.core.data.testing.inMemoryDatabase
 import com.quantumff.segue.core.database.model.AlbumEntity
 import com.quantumff.segue.core.database.model.DownloadEntity
@@ -49,9 +50,11 @@ class DownloadRepositoryTest {
             clients = FakeClientProvider(),
             dao = dao,
             lyrics = db.lyricsDao(),
+            covers = downloadedCovers(db, files),
             files = files,
             progress = DownloadProgressTracker(),
             scheduler = { _: DownloadPreferences, restart: Boolean -> schedules += restart },
+            extras = {},
             preferenceSource = DownloadPreferencesDataSource(
                 PreferenceDataStoreFactory.create(scope = backgroundScope) { File(tmp.root, "prefs.preferences_pb") },
             ),

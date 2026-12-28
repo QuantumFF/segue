@@ -5,6 +5,7 @@ import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.RemoteException
 import com.quantumff.segue.core.data.download.DownloadOutcome.Trouble
 import com.quantumff.segue.core.data.session.SubsonicClientProvider
+import com.quantumff.segue.core.data.util.executeCancellably
 import com.quantumff.segue.core.database.dao.SongDao
 import com.quantumff.segue.core.database.model.DownloadEntity
 import com.quantumff.segue.core.model.StreamingQuality
@@ -13,15 +14,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
@@ -277,24 +273,6 @@ internal class HttpSongDownloader @Inject constructor(
         }
         files.deleteSource(part)
         return DownloadOutcome.Completed(target, target.length())
-    }
-
-    /** Runs the call, dropping its connection at once when the coroutine is cancelled. */
-    private suspend fun <T> Call.executeCancellably(block: suspend (Response) -> T): T = coroutineScope {
-        val done = AtomicBoolean(false)
-        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                if (!done.get()) cancel()
-            }
-        }
-        try {
-            execute().use { block(it) }
-        } finally {
-            done.set(true)
-            canceller.cancel()
-        }
     }
 
     /** Failing to write is not the server's doing, and most likely a full disk. */

@@ -18,13 +18,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.CacheBitmapLoader
 import com.quantumff.segue.core.common.ApplicationScope
 import com.quantumff.segue.core.common.Dispatcher
 import com.quantumff.segue.core.common.SegueDispatchers
 import com.quantumff.segue.core.data.download.DownloadRepository
 import com.quantumff.segue.core.data.download.OfflineModeRepository
 import com.quantumff.segue.core.data.download.downloadedWhileOffline
+import com.quantumff.segue.core.data.image.KeptCovers
 import com.quantumff.segue.core.data.repository.AlbumShuffleRepository
 import com.quantumff.segue.core.data.repository.LibraryRepository
 import com.quantumff.segue.core.data.repository.MediaBrowseRepository
@@ -44,6 +44,7 @@ import com.quantumff.segue.core.playback.cache.NextTrackPrefetcher
 import com.quantumff.segue.core.playback.cache.SegueUriResolver
 import com.quantumff.segue.core.playback.cache.StreamRequest
 import com.quantumff.segue.core.playback.cache.playbackDataSourceFactory
+import com.quantumff.segue.core.playback.media.ARTWORK_SIZE
 import com.quantumff.segue.core.playback.nowplaying.NowPlayingPublisher
 import com.quantumff.segue.core.playback.replaygain.ReplayGainProcessor
 import com.quantumff.segue.core.playback.scrobble.Scrobbler
@@ -82,6 +83,7 @@ class PlaybackComponents @Inject constructor(
     private val resolver: SegueUriResolver,
     private val network: NetworkMonitor,
     private val serverCalls: ServerCallFactory,
+    private val keptCovers: KeptCovers,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(SegueDispatchers.Main) val mainDispatcher: CoroutineDispatcher,
     @Dispatcher(SegueDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -154,11 +156,16 @@ class PlaybackComponents @Inject constructor(
     }
 
     /** Loads `segue://cover` artwork for the notification and lock screen. */
-    fun createBitmapLoader(context: Context): BitmapLoader = CacheBitmapLoader(
-        DataSourceBitmapLoader.Builder(context)
-            .setDataSourceFactory(ResolvingDataSource.Factory(OkHttpDataSource.Factory(serverCalls), resolver))
-            .build(),
-    )
+    fun createBitmapLoader(context: Context): BitmapLoader {
+        val fromServer = ResolvingDataSource.Factory(OkHttpDataSource.Factory(serverCalls), resolver)
+        return RetryingBitmapLoader(
+            DataSourceBitmapLoader.Builder(context)
+                .setDataSourceFactory { KeptCoverDataSource(fromServer.createDataSource(), keptCovers, offlineMode) }
+                // A kept cover is larger than what is asked of the server.
+                .setMaximumOutputDimension(ARTWORK_SIZE)
+                .build(),
+        )
+    }
 
     fun createQueueEditor(player: SeguePlayer) = QueueEditor(player, offline = ::downloadedWhileOffline)
 
