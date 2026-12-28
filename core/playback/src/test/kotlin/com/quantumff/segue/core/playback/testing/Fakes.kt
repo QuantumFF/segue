@@ -5,6 +5,7 @@ import com.quantumff.segue.core.data.repository.QueueSnapshotRepository
 import com.quantumff.segue.core.model.QueueSnapshot
 import com.quantumff.segue.core.model.QueueSource
 import com.quantumff.segue.core.model.RemotePlayQueue
+import com.quantumff.segue.core.playback.sleep.SleepAlarm
 import com.quantumff.segue.core.playback.sync.QueueState
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
@@ -51,5 +52,29 @@ class FakeQueueSnapshotRepository : QueueSnapshotRepository {
 
     override suspend fun markRemoteChangeSeen(changedAt: Long) {
         seen = maxOf(seen ?: changedAt, changedAt)
+    }
+}
+
+/** Goes off when the test says so, with [goOff]: the time that passes while the CPU sleeps. */
+class FakeSleepAlarm : SleepAlarm {
+    /** How long the alarm now set was to wait; null while none is set. */
+    var delayMillis: Long? = null
+        private set
+    private var onAlarm: (() -> Unit)? = null
+
+    override fun set(delayMillis: Long, onAlarm: () -> Unit) {
+        this.delayMillis = delayMillis
+        this.onAlarm = onAlarm
+    }
+
+    override fun cancel() {
+        delayMillis = null
+        onAlarm = null
+    }
+
+    fun goOff() {
+        val ring = checkNotNull(onAlarm) { "No alarm is set" }
+        cancel()
+        ring()
     }
 }

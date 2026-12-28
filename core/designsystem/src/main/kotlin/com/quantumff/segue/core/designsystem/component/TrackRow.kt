@@ -91,6 +91,8 @@ enum class TrackRowLeading {
  *
  * @param durationInSubtitle the duration leads the secondary line instead of having its own column, which
  *   leaves the title more of a narrow row.
+ * @param moreWhenUnavailable ⋮ still works on a row that can't play now, as in the queue, whose menu also
+ *   moves and removes it.
  * @param onClick null for a row that can't be tapped or long-pressed, such as a playlist edit row.
  */
 @Composable
@@ -105,6 +107,7 @@ fun TrackRow(
     selection: SelectionState = SelectionState.Off,
     onLongClickLabel: String? = null,
     durationInSubtitle: Boolean = false,
+    moreWhenUnavailable: Boolean = false,
 ) {
     val titleColor = if (state.isCurrent) SegueTheme.accentText else MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -254,7 +257,7 @@ fun TrackRow(
         if (onMoreClick != null) {
             IconButton(
                 onClick = onMoreClick,
-                enabled = state.isAvailable,
+                enabled = state.isAvailable || moreWhenUnavailable,
                 modifier = Modifier.size(SegueSizes.overflowButton),
             ) {
                 Icon(

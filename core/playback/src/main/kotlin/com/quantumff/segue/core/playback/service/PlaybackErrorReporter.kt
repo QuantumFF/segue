@@ -1,5 +1,7 @@
 package com.quantumff.segue.core.playback.service
 
+import android.os.SystemClock
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -8,36 +10,111 @@ import com.quantumff.segue.core.model.PlaybackError
 import com.quantumff.segue.core.model.PlaybackErrorKind
 
 /**
- * The playback error the app shows ("Couldn't play <title>"), read from the player's error
- * callback, where the cause still carries the HTTP status: the song that was current, and why it
- * failed. It clears when playback moves to another item, or when a retry gets the player ready or
- * playing. [skip] is the error's Skip. [onChange] runs after each change, for the service to put
- * [error] in the session extras. Call on the player's thread.
+ * What happens when a song fails to play. Online, and offline for a song that can't be played
+ * whatever the network does, it is the playback error the app shows ("Couldn't play <title>"), read
+ * from the player's error callback, where the cause still carries the HTTP status: the song that was
+ * current, and why it failed. It clears when playback moves to another item, or when a retry gets the
+ * player ready or playing. [skip] is the error's Skip.
+ *
+ * Offline, a song that can't be reached, or whose downloaded file is missing, instead gives way to the
+ * next downloaded song in the queue, so music queued online goes on in a pocket. Only a failure does
+ * that: a song still in the stream cache plays offline too. Without a downloaded song left to try, or
+ * when [mayMoveOnTo] refuses it (a sleep timer that ends first), the error is reported as online.
+ *
+ * [onChange] runs after each change, for the service to put [error] in the session extras. Call on the
+ * player's thread.
  */
-internal class PlaybackErrorReporter(private val player: Player, private val onChange: () -> Unit) : Player.Listener {
+internal class PlaybackErrorReporter(
+    private val player: Player,
+    private val mayMoveOnTo: (MediaItem) -> Boolean = { true },
+    private val elapsedClock: () -> Long = SystemClock::elapsedRealtime,
+    private val onChange: () -> Unit,
+) : Player.Listener {
     var error: PlaybackError? = null
         private set
 
+    /** When the player last failed, by [elapsedClock]. */
+    private var failedAt = 0L
+
+    /** The songs that failed since something last played, so songs failing in turn are each tried once. */
+    private val failed = mutableSetOf<String>()
+
+    /**
+     * The IDs of the downloaded songs while offline; null online. The network can fail a song a moment
+     * before the device counts as offline, so going offline moves past an error from just before.
+     */
+    var downloadedWhileOffline: Set<String>? = null
+        set(value) {
+            val wentOffline = field == null && value != null
+            field = value
+            if (value == null) failed.clear()
+            if (wentOffline && isStoppedByRecentNetworkError()) moveOn()
+        }
+
     override fun onPlayerError(error: PlaybackException) {
         val item = player.currentMediaItem ?: return
-        report(PlaybackError(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), kindOf(error)))
+        val kind = kindOf(error)
+        failed += item.mediaId
+        failedAt = elapsedClock()
+        val isUnavailable = kind == PlaybackErrorKind.Network || kind == PlaybackErrorKind.NotFound
+        if (isUnavailable && moveOn()) return
+        report(PlaybackError(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), kind))
     }
 
     /**
-     * The error's Skip: plays the item after the failed one. A failed player is idle, so it is
-     * prepared again. After the last item there is nothing to play: the error clears and the player
-     * stays stopped.
+     * The error's Skip: plays the item after the failed one, or offline the next downloaded one. A
+     * failed player is idle, so it is prepared again. After the last item there is nothing to play: the
+     * error clears and the player stays stopped.
      */
     fun skip() {
-        if (player.hasNextMediaItem()) {
-            player.seekToNextMediaItem()
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        val next = when (val downloaded = downloadedWhileOffline) {
+            null -> player.nextMediaItemIndex
+            else -> nextOf(downloaded)
+        }
+        if (next != C.INDEX_UNSET) {
+            playFrom(next)
             player.play()
         } else {
             player.pause()
             report(null)
         }
     }
+
+    /**
+     * Offline, goes to the next downloaded song, which plays if the failed one was playing. False if
+     * there is none to go to.
+     */
+    private fun moveOn(): Boolean {
+        val next = nextOf(downloadedWhileOffline ?: return false)
+        if (next == C.INDEX_UNSET || !mayMoveOnTo(player.getMediaItemAt(next))) return false
+        playFrom(next)
+        return true
+    }
+
+    private fun playFrom(index: Int) {
+        player.seekToDefaultPosition(index)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    }
+
+    /**
+     * The first item after the current one whose song is in [downloaded] and has not just failed,
+     * around the end of the queue with repeat all. Repeat one counts as repeat off.
+     */
+    private fun nextOf(downloaded: Set<String>): Int {
+        val current = player.currentMediaItemIndex
+        val after = (current + 1 until player.mediaItemCount).asSequence()
+        val candidates = if (player.repeatMode == Player.REPEAT_MODE_ALL) after + (0 until current) else after
+        return candidates.firstOrNull { index ->
+            val songId = player.getMediaItemAt(index).mediaId
+            songId in downloaded && songId !in failed
+        } ?: C.INDEX_UNSET
+    }
+
+    /** Not one from long ago: going offline then must not start music out of nowhere. */
+    private fun isStoppedByRecentNetworkError(): Boolean = error?.kind == PlaybackErrorKind.Network &&
+        elapsedClock() - failedAt <= RECENT_ERROR_MILLIS &&
+        player.playbackState == Player.STATE_IDLE &&
+        player.playWhenReady
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = report(null)
 
@@ -46,7 +123,9 @@ internal class PlaybackErrorReporter(private val player: Player, private val onC
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        if (isPlaying) report(null)
+        if (!isPlaying) return
+        failed.clear()
+        report(null)
     }
 
     private fun report(error: PlaybackError?) {
@@ -56,6 +135,8 @@ internal class PlaybackErrorReporter(private val player: Player, private val onC
     }
 
     private companion object {
+        /** How long the system may take to notice that a network has no internet left. */
+        private const val RECENT_ERROR_MILLIS = 2 * 60_000L
         private const val HTTP_REQUEST_TIMEOUT = 408
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val HTTP_NOT_FOUND = 404

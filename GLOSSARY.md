@@ -22,7 +22,7 @@ A change in order made once, when songs are queued. **Tracks** shuffle reorders 
 _Avoid_: Shuffle mode
 
 **Playback error**:
-A song in the queue failed to play, and why: the network, a format the device can't play, a file that is missing, or something else. The user can skip to the next song, or retry a network error. It clears when playback moves to another song or a retry plays.
+A song in the queue failed to play, and why: the network, a format the device can't play, a file that is missing, or something else. The user can skip to the next song, or retry a network error. It clears when playback moves to another song or a retry plays. Offline, a song that the network or a missing file fails gives way by itself to the next downloaded song, and is a playback error only when none is left.
 _Avoid_: Player error, playback failure
 
 **Album source**:

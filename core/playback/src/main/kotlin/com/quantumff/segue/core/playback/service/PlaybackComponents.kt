@@ -1,5 +1,6 @@
 package com.quantumff.segue.core.playback.service
 
+import android.app.AlarmManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.lifecycle.Lifecycle
@@ -48,12 +49,17 @@ import com.quantumff.segue.core.playback.media.ARTWORK_SIZE
 import com.quantumff.segue.core.playback.nowplaying.NowPlayingPublisher
 import com.quantumff.segue.core.playback.replaygain.ReplayGainProcessor
 import com.quantumff.segue.core.playback.scrobble.Scrobbler
+import com.quantumff.segue.core.playback.sleep.SleepAlarm
+import com.quantumff.segue.core.playback.sleep.SystemSleepAlarm
 import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.playback.sync.SavedQueueLoader
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Everything the playback service needs, constructor-injected in one piece. The service gets the
@@ -103,6 +109,10 @@ class PlaybackComponents @Inject constructor(
     /** What is downloaded, while offline; null online. Everything the service queues is narrowed to it. */
     private suspend fun downloadedWhileOffline(): DownloadedLibrary? =
         offlineMode.downloadedWhileOffline(downloads).first()
+
+    /** The IDs of the downloaded songs, while offline; null online. For moving past a song that fails. */
+    val downloadedSongsWhileOffline: Flow<Set<String>?>
+        get() = offlineMode.downloadedWhileOffline(downloads).map { it?.songIds }.distinctUntilChanged()
 
     /**
      * ExoPlayer for music: audio focus, pause on headphone unplug, a CPU wake lock while playing
@@ -186,6 +196,10 @@ class PlaybackComponents @Inject constructor(
 
     fun createPrefetcher(scope: CoroutineScope) =
         NextTrackPrefetcher(scope, ioDispatcher, cacheDataSourceFactory, resolver, network)
+
+    /** Wakes the device for the sleep timer. */
+    fun createSleepAlarm(context: Context): SleepAlarm =
+        SystemSleepAlarm(context.getSystemService(AlarmManager::class.java))
 
     private companion object {
         const val MIN_BUFFER_MS = 30_000

@@ -84,6 +84,7 @@ internal fun QueueTrackRow(
                 end = if (isDragging) SegueSizes.overflowButton + SegueSpacing.xs - SegueSpacing.lg else 0.dp,
             ),
             durationInSubtitle = narrow,
+            moreWhenUnavailable = true,
         )
         // Over the row's own start padding, so the art begins where the handle's target ends.
         DragHandle(stringResource(R.string.feature_queue_reorder), handleModifier)

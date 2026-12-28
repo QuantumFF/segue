@@ -17,6 +17,7 @@ import com.quantumff.segue.core.playback.sync.QueueSyncEngine
 import com.quantumff.segue.core.playback.sync.QueueSyncListener
 import com.quantumff.segue.core.playback.testing.FakePlayQueueRemoteRepository
 import com.quantumff.segue.core.playback.testing.FakeQueueSnapshotRepository
+import com.quantumff.segue.core.playback.testing.FakeSleepAlarm
 import com.quantumff.segue.core.testing.data.TestData
 import com.quantumff.segue.core.testing.repository.FakeUserPreferencesRepository
 import java.io.IOException
@@ -59,7 +60,7 @@ class StopAndClearTest {
     private suspend fun TestScope.playing() {
         queueSync = QueueSyncEngine(remote, snapshots, FakeUserPreferencesRepository(), backgroundScope)
         exo.addListener(QueueSyncListener(player, queueSync))
-        sleepTimer = SleepTimerController(exo, backgroundScope) {}
+        sleepTimer = SleepTimerController(exo, backgroundScope, FakeSleepAlarm()) {}
         exo.addListener(sleepTimer)
         stopAndClear = StopAndClear(player, editor, queueSync, sleepTimer)
         editor.queue(items("a", "b", "c"), QueuePlacement.Replace, source = album)

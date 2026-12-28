@@ -66,8 +66,8 @@ import kotlinx.coroutines.launch
  *   offline-capable) and for playback resumption, and another client's on adoption. Play pressed
  *   outside the app first checks for another client's newer queue ([SessionPlayer]).
  * - Player events drive queue sync ([com.quantumff.segue.core.playback.sync.QueueSyncEngine]),
- *   scrobbling, ReplayGain, prefetching, the sleep timer, and the playback error the app shows
- *   ([PlaybackErrorReporter]). None of them polls.
+ *   scrobbling, ReplayGain, prefetching, the sleep timer, and what follows a song that fails: the
+ *   playback error the app shows, or offline the next downloaded song ([PlaybackErrorReporter]). None of them polls.
  */
 @AndroidEntryPoint
 class SeguePlaybackService : MediaLibraryService() {
@@ -104,9 +104,10 @@ class SeguePlaybackService : MediaLibraryService() {
         albumPlays = components.createAlbumPlays(queueEditor)
         savedQueues = components.createSavedQueueLoader(player, queueEditor)
         favorite = components.createFavoriteToggle(player, queueEditor, scope) { updateSessionState() }
-        sleepTimer = SleepTimerController(exoPlayer, scope) { updateSessionState() }
+        sleepTimer = SleepTimerController(exoPlayer, scope, components.createSleepAlarm(this)) { updateSessionState() }
         stopAndClear = StopAndClear(player, queueEditor, components.queueSync, sleepTimer)
-        playbackErrors = PlaybackErrorReporter(exoPlayer) { updateSessionState() }
+        playbackErrors =
+            PlaybackErrorReporter(exoPlayer, mayMoveOnTo = { !sleepTimer.endsBefore(it) }) { updateSessionState() }
         prefetcher = components.createPrefetcher(scope)
         offload = ScreenOffOffload(this, exoPlayer, batches).also { it.start() }
         replayGain = ReplayGainController(exoPlayer, replayGainProcessor, offload)
@@ -144,6 +145,7 @@ class SeguePlaybackService : MediaLibraryService() {
                 player.applyPlaybackSpeed(prefs)
             }
         }
+        scope.launch { components.downloadedSongsWhileOffline.collect { playbackErrors.downloadedWhileOffline = it } }
         scope.launch { components.networkType.drop(1).collect { updatePrefetch() } }
         // The Undo snackbar of an Instant mix or a clear goes once its queue is gone.
         scope.launch { queueEditor.replacedQueuesGone.collect { updateSessionState() } }
@@ -163,6 +165,7 @@ class SeguePlaybackService : MediaLibraryService() {
         components.nowPlaying.publish(NowPlayingSnapshot.of(player).copy(isPlaying = false))
         offload.stop()
         prefetcher.stop()
+        sleepTimer.stop()
         scope.cancel()
         session?.run {
             player.release()

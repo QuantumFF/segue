@@ -3,8 +3,10 @@ package com.quantumff.segue.feature.queue
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quantumff.segue.core.data.download.OfflineLibraryView
 import com.quantumff.segue.core.data.play.PlayerStateSource
 import com.quantumff.segue.core.data.snackbar.Snackbars
+import com.quantumff.segue.core.model.DownloadState
 import com.quantumff.segue.core.model.PlayerUiState
 import com.quantumff.segue.core.model.RemoteQueueOffer
 import com.quantumff.segue.core.playback.QueueControls
@@ -44,7 +46,8 @@ data class QueueUiState(
  * The play queue (DESIGN.md §4.8): reorder, play next, remove with undo, favorite a queued song, and
  * the "Continue from <device>" banner. What acts on the whole queue, such as Clear, is Now Playing's.
  * Queues are shuffled only when music is added, never in place, so the queue order is the play
- * order. It reads the queue from [PlayerStateSource] and edits it through [QueueControls].
+ * order. Songs that can't play offline are dimmed. It reads the queue from [PlayerStateSource] and
+ * edits it through [QueueControls].
  * Its messages go to the app's [Snackbars].
  */
 @HiltViewModel
@@ -52,12 +55,28 @@ class QueueViewModel @Inject constructor(
     private val player: PlayerStateSource,
     private val playback: QueueControls,
     private val snackbars: Snackbars,
+    offlineView: OfflineLibraryView,
 ) : ViewModel() {
     private val historyExpanded = MutableStateFlow(false)
     private val removals = QueueRemovals(snackbars)
 
-    val uiState: StateFlow<QueueUiState> = combine(player.state, historyExpanded) { state, expanded ->
-        state.toUiState(expanded)
+    /** The IDs of the downloaded songs while offline, null online: download progress leaves the rows alone. */
+    private val downloadedWhileOffline = offlineView.songAvailability
+        .map { availability ->
+            if (availability.isOffline) {
+                availability.downloads.filterValues { it.state == DownloadState.Completed }.keys
+            } else {
+                null
+            }
+        }
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<QueueUiState> = combine(
+        player.state,
+        historyExpanded,
+        downloadedWhileOffline,
+    ) { state, expanded, downloaded ->
+        state.toUiState(expanded, downloaded)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), QueueUiState())
 
     /** When the queue ends, as epoch millis; null while repeating. */
@@ -103,8 +122,8 @@ class QueueViewModel @Inject constructor(
 
     fun dismissOtherDevice() = playback.dismissRemoteQueue()
 
-    private fun PlayerUiState.toUiState(historyExpanded: Boolean): QueueUiState {
-        val items = QueueList.build(queue, currentQueueIndex, isPlaying, historyExpanded)
+    private fun PlayerUiState.toUiState(historyExpanded: Boolean, downloadedWhileOffline: Set<String>?): QueueUiState {
+        val items = QueueList.build(queue, currentQueueIndex, isPlaying, historyExpanded, downloadedWhileOffline)
         return QueueUiState(
             items = items,
             currentKey = items.firstOrNull { it is QueueListItem.Track && it.row.isCurrent }?.key,
