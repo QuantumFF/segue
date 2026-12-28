@@ -2,33 +2,220 @@
 # Boots this checkout's agent emulator and prints its serial; reuses it when it is already running.
 # `scripts/agent-emulator stop` shuts it down.
 #
-# Every agent emulator is a -read-only copy of the AVD segue_agent: copies run side by side, each
-# starts from the AVD's clean state, and a copy's changes vanish when it stops. The serial comes from
-# scripts/agent-serial, one per checkout. At most SEGUE_AGENT_EMULATORS (default 3) run at once:
-# each takes about 2 GB of RAM.
+# Every agent emulator is a -read-only copy of one booted template AVD. The template's RAM lives in
+# a file (its Quickboot snapshot) that every copy maps privately, so the copies share one set of
+# pages and each pays only for the pages it changes. A copy is up in seconds, starts from the
+# template's clean state, and loses its changes when it stops. The serial comes from
+# scripts/agent-serial, one per checkout.
+#
+# Each copy runs in its own systemd scope. memory.high makes the kernel compress what it holds
+# beyond Segue's working set into zram, and memory.max means a runaway emulator kills itself, not
+# the desktop. A copy that sits idle, as most do while their agent thinks, is compressed whole.
+#
+# The first run on a machine, and the first after an emulator update or a change to the recipe
+# below, builds the template, which takes a few minutes. Needs systemd. The emulator only keeps
+# guest RAM in a file on ext4; elsewhere copies still work, but share nothing.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 serial=$("$root/scripts/agent-serial")
 port=${serial#emulator-}
 sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' "$root/local.properties")}
-avd=segue_agent
-max=${SEGUE_AGENT_EMULATORS:-3}
+emulator=$sdk/emulator/emulator
+max=${SEGUE_AGENT_EMULATORS:-10}
+log=${TMPDIR:-/tmp}/segue_agent-$port.log
+unit=segue-agent-emulator-$port.scope
+template_unit=segue-agent-emulator-template.scope
+# The emulator puts each copy's disk overlays in its temp folder. /tmp is often RAM, and a killed
+# emulator leaves them behind, so each copy gets a folder on disk that is cleared with it.
+scratch=${XDG_CACHE_HOME:-$HOME/.cache}/segue/agent-emulators
+
+# ---- The template's recipe: changing any of it builds a new template ----
+image="system-images;android-37.0;google_apis;x86_64"
+# A Pixel 8's layout (411 x 914 dp) at two thirds of its resolution: the renderer runs on the CPU,
+# so its memory and time go with the pixel count.
+screen=(hw.lcd.width=720 hw.lcd.height=1600 hw.lcd.density=280)
+hardware=(-cores 2 -gpu lavapipe -no-window -no-audio -no-boot-anim)
+# Google and AOSP apps Segue never touches. Left on, they sync, update and compile in the
+# background, and every page they write is a page a copy cannot share. Chrome stays for links.
+unused_apps=(
+  com.android.{bips,camera2,devicediagnostics,dynsystem,imsserviceentitlement,printspooler}
+  com.android.{traceur,vending,virtualization.terminal}
+  com.google.android.{adservices.api,as,as.oss,calendar,cellbroadcastreceiver,configupdater}
+  com.google.android.{contacts,deskclock,dialer,federatedcompute,feedback,gm,gms,gms.supervision}
+  com.google.android.{glasses.companion,glasses.core,googlequicksearchbox,gsf}
+  com.google.android.{health.connect.backuprestore,healthconnect.controller,odad}
+  com.google.android.{ondevicepersonalization.services,partnersetup,printservice.recommendation}
+  com.google.android.{projection.gearhead,settings.intelligence,tts,youtube}
+  com.google.android.apps.{bard,customization.pixel,docs,maps,messaging,photos,pulse,restore}
+  com.google.android.apps.{safetyhub,wallpaper,wellbeing,youtube.music}
+)
+# -------------------------------------------------------------------------
+recipe=$({
+  printf '%s\n' "$image" "${screen[@]}" "${hardware[@]}" "${unused_apps[@]}"
+  grep -h '^Pkg\.Revision=' "$sdk/emulator/source.properties" "$sdk/${image//;//}/source.properties"
+} | sha256sum)
+avd=segue_agent_${recipe:0:8}
+copy=${avd}_$port
+avds=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+
+die() {
+  echo "agent-emulator: $1" >&2
+  exit 1
+}
+booted() {
+  [[ $(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null) == 1* ]]
+}
+running() { [[ $(adb devices) == *$'\n'"$1"[[:space:]]* ]]; }
+alive() { systemctl --user --quiet is-active "$unit"; }
+# systemd refuses to reuse a scope's name until it has forgotten the old one.
+wait_gone() {
+  local deadline=$((SECONDS + $1))
+  while [[ $(systemctl --user show -P LoadState "$unit") == loaded ]]; do
+    ((SECONDS < deadline)) || die "$unit did not shut down; see $log"
+    sleep 0.1
+  done
+}
+
+# Refuses to start something that needs $1 MB when that would leave the desktop short.
+need_memory() {
+  local free
+  free=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+  ((free >= $1)) || die "only $free MB of memory is available and this needs $1 MB. Wait for a \
+build or another emulator to finish, or ask the user."
+}
+
+# Compresses the memory of the emulator with pid $1 whenever it has been idle for half a minute.
+# An idle guest uses 3-4% of a core. Runs inside the emulator's scope and ends with it.
+squeeze_when_idle() {
+  local cgroup before now
+  cgroup=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+  used() { awk '/^usage_usec/ { print $2 }' "$cgroup/cpu.stat"; }
+  before=$(used)
+  while sleep 30 && kill -0 "$1" 2>/dev/null; do
+    now=$(used)
+    # Asks for more than there is, so the kernel always reports that it fell short.
+    if ((now - before < 3000000)); then
+      echo "4G swappiness=max" 2>/dev/null >"$cgroup/memory.reclaim" || true
+    fi
+    before=$(used)
+  done
+}
+export -f squeeze_when_idle
+
+# launch <AVD name> <memory.high> <memory.max> <emulator options>: starts it in the scope $unit.
+launch() {
+  local name=$1 high=$2 limit=$3
+  shift 3
+  rm -rf "${scratch:?}/$port"
+  mkdir -p "$scratch/$port"
+  TMPDIR=$scratch/$port ANDROID_TMP=$scratch/$port ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED=1 \
+    setsid -f systemd-run --user --scope --quiet --collect --expand-environment=no --unit="$unit" \
+    -p MemoryHigh="$high" -p MemoryMax="$limit" -p OOMPolicy=kill \
+    bash -c 'squeeze_when_idle $$ & exec choom -n 500 -- "$@"' _ \
+    "$emulator" -avd "$name" -port "$port" "${hardware[@]}" "$@" \
+    >"$log" 2>&1 </dev/null 9>&-
+}
+
+# Waits up to $1 seconds for the emulator to boot; fails as soon as it exits.
+wait_booted() {
+  local deadline=$((SECONDS + $1)) started=$SECONDS
+  until booted; do
+    if ((SECONDS >= deadline)); then die "$serial did not boot within $1 seconds; see $log"; fi
+    if ((SECONDS > started + 5)) && ! alive; then die "$serial exited while booting; see $log"; fi
+    sleep 0.3
+  done
+}
+
+# Copies keep nothing, so there is nothing to shut down cleanly.
+discard() {
+  systemctl --user kill --signal=KILL "$unit" 2>/dev/null || true
+  wait_gone 30
+  rm -rf "${scratch:?}/$port" "$avds/$copy.ini"
+}
+
+# Asks the template to exit, which saves its state, and waits for it.
+save_template() {
+  adb -s "$serial" emu kill >/dev/null
+  wait_gone 120
+}
+
+build_template() {
+  local unit=$template_unit
+  need_memory 8000
+  echo "building the emulator template $avd, once per emulator version; takes a few minutes" >&2
+  rm -rf "$avds/$avd.avd" "$avds/$avd.ini"
+  echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "$image" \
+    -d pixel_8 >&2
+  local setting
+  for setting in "${screen[@]}"; do
+    sed -i "s/^${setting%%=*}=.*/$setting/" "$avds/$avd.avd/config.ini"
+  done
+  trap 'unit=$template_unit discard' EXIT
+
+  # The first boot sets Android up, which writes a lot; do it in plain RAM.
+  launch "$avd" 5G 7G -no-snapshot
+  wait_booted 300
+  adb -s "$serial" shell "for app in ${unused_apps[*]}; do
+    pm disable-user --user 0 \$app >/dev/null || echo \"could not disable \$app\"; done" >&2
+  # Android writes down which apps are off only later, or in its own shutdown; `reboot -p` skips it.
+  adb -s "$serial" shell svc power shutdown || true # the connection drops with it
+  wait_gone 120
+
+  # The second boot is the one every copy continues from.
+  launch "$avd" 5G 7G -no-snapshot-load
+  wait_booted 300
+  local app disabled
+  disabled=$(adb -s "$serial" shell pm list packages -d | tr -d '\r')
+  for app in "${unused_apps[@]}"; do
+    grep -qx "package:$app" <<<"$disabled" || die "$app is on again after a reboot of the template"
+  done
+  # A minute in, Android compacts every process and the keyboard fetches its language packs. Let
+  # that finish here, or every copy does it again in memory of its own.
+  sleep 90
+  save_template
+  trap - EXIT
+  [[ -f $avds/$avd.avd/snapshots/default_boot/ram.img ]] ||
+    echo "agent-emulator: $avds is not on ext4, so copies cannot share memory" >&2
+  touch "$avds/$avd.avd/template-ready"
+
+  # Templates of earlier recipes, unless an emulator still runs on one.
+  local old
+  for old in "$avds"/segue_agent_????????.avd; do
+    old=$(basename "$old" .avd)
+    [[ $old == "$avd" ]] || pgrep -f -- "-avd ${old}[_ ]" >/dev/null ||
+      rm -rf "$avds/$old".{avd,ini} "$avds/$old"_*.ini
+  done
+}
 
 if [[ ${1:-} == stop ]]; then
-  adb -s "$serial" emu kill >/dev/null 2>&1 || true
+  if alive; then discard; else adb -s "$serial" emu kill >/dev/null 2>&1 || true; fi
   exit 0
 fi
 
-booted() { [[ $(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; }
-running() { adb devices | grep -q "^$1[[:space:]]"; }
-
-# Two agents starting at once would race to start the adb server and to take the last slot.
+# Two agents starting at once would race to start the adb server, to build the template and to take
+# the last slot.
 exec 9>"${XDG_STATE_HOME:-$HOME/.local/state}/segue/agent-emulators/.boot-lock"
-flock 9
-adb start-server >/dev/null 2>&1
+flock --nonblock 9 || {
+  echo "waiting for another agent to finish starting its emulator or building the template" >&2
+  flock 9
+}
+adb start-server >/dev/null 2>&1 9>&-
 
-if ! running "$serial"; then
+# The lock is ours, so a template still booting was left by a build that got killed.
+if [[ $(systemctl --user show -P LoadState "$template_unit") == loaded ]]; then
+  unit=$template_unit discard
+fi
+
+# adb lists an emulator for a moment after it died. One that stays was started by an older script.
+if ! alive; then
+  for _ in {1..30}; do
+    running "$serial" || break
+    sleep 0.1
+  done
+fi
+
+if ! alive && ! running "$serial"; then
   others=()
   while read -r other checkout; do
     [[ $other != "$serial" ]] && running "$other" && others+=("$other ($checkout)")
@@ -41,24 +228,14 @@ if ! running "$serial"; then
     exit 1
   fi
 
-  log=${TMPDIR:-/tmp}/$avd-$port.log
-  if ! "$sdk/emulator/emulator" -list-avds | grep -qx "$avd"; then
-    echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" \
-      -k "system-images;android-37.0;google_apis;x86_64" -d pixel_8 >&2
-    # One writable boot gives the copies a clean, booted state to start from.
-    "$sdk/emulator/emulator" -avd "$avd" -port "$port" -wipe-data -no-snapshot -no-window \
-      -no-audio >"$log" 2>&1 &
-    adb -s "$serial" wait-for-device
-    until booted; do sleep 3; done
-    adb -s "$serial" emu kill >/dev/null
-    while running "$serial"; do sleep 1; done
-  fi
-  setsid -f "$sdk/emulator/emulator" -avd "$avd" -port "$port" -read-only -no-snapshot \
-    -no-window -no-audio -memory 2048 -cores 2 >"$log" 2>&1
-  echo "booting $avd on $serial (log: $log)" >&2
+  [[ -f $avds/$avd.avd/template-ready ]] || build_template
+  need_memory 3000
+  # T3 Code's device list shows one emulator per AVD name, so each copy gets a name of its own.
+  cp "$avds/$avd.ini" "$avds/$copy.ini"
+  launch "$copy" 1200M 3G -read-only -no-snapshot-save -force-snapshot-load
+  echo "starting $serial (log: $log)" >&2
 fi
 flock -u 9
 
-timeout 300 adb -s "$serial" wait-for-device
-until booted; do sleep 3; done
+wait_booted 300
 echo "$serial"
