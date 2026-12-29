@@ -23,6 +23,8 @@ check() {
   fi
 }
 
+driver_pid() { adb shell 'ps -A -o PID,ARGS' | awk '/ Driver / { print $1 }'; }
+
 adb shell am force-stop $settings
 shot=$(mktemp --suffix=.png)
 other=$(mktemp -d)
@@ -86,6 +88,11 @@ $drive "launch $settings" >/dev/null
 wait
 check "reports a crash between two calls" 1 "CRASHED" $drive
 $drive "launch $settings" >/dev/null
+adb shell kill -9 "$(driver_pid)"
+adb shell am crash $settings
+sleep 1
+check "reports a crash from before the driver started" 1 "CRASHED" $drive
+$drive "launch $settings" >/dev/null
 check "leaves an old crash out" 0 "^# $settings" $drive "swipe 300,1000 300,800"
 
 # Other tools need the accessibility connection too.
@@ -115,7 +122,6 @@ sed 's/ready/ready /' scripts/driver/Driver.java >"$other/scripts/driver/Driver.
 check "replaces another version" 0 "^# " "$other/scripts/drive"
 check "and is replaced back" 0 "^# " $drive
 check "refuses a screenshot it cannot write" 2 "cannot write" $drive "shot /nonesuch/a.png"
-driver_pid() { adb shell 'ps -A -o PID,ARGS' | awk '/ Driver / { print $1 }'; }
 before=$(driver_pid)
 adb shell kill -9 "$before"
 check "starts again after it was killed" 0 "^" together

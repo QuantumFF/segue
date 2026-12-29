@@ -23,7 +23,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +55,8 @@ public final class Driver {
     private static final long FIND_LIMIT_MS = 60_000;
     private static final long QUIET_MS = 200;
     private static final long SETTLE_LIMIT_MS = 3_000;
+    /** In pixels. Anything much shorter counts as a tap. */
+    private static final int SHORTEST_DRAG = 80;
     private static final int MAX_CAPTIONS = 6;
     private static final Pattern POINT = Pattern.compile("(\\d+),(\\d+)");
 
@@ -68,6 +72,9 @@ public final class Driver {
     private static final List<String> notes = new ArrayList<>();
 
     private static LocalSocket currentClient;
+
+    /** Outlives the driver, so that a crash while none was running is reported too. */
+    private static final File CRASH_NOTES = new File("/data/local/tmp/segue-driver.crashes");
 
     /** Seconds since 1970 up to which crashes were reported, and the apps seen on screen since then. */
     private static double crashesSeen = System.currentTimeMillis() / 1000.0;
@@ -208,6 +215,7 @@ public final class Driver {
 
     private static void serve(String version) throws Exception {
         LocalServerSocket server = new LocalServerSocket(SOCKET);
+        recallCrashNotes();
         System.out.println("ready");
         while (true) {
             try (LocalSocket client = server.accept()) {
@@ -260,6 +268,7 @@ public final class Driver {
             if (printCrashes(out)) code = 1;
             shownApps.clear();
             elements(false);
+            saveCrashNotes();
             if (showScreen) printScreen(out);
         } catch (Failure e) {
             out.println("FAILED " + e.getMessage());
@@ -420,7 +429,7 @@ public final class Driver {
                 break;
             case "scroll": {
                 String[] parts = required(rest).split(" ", 2);
-                if (!scroll(parts[0], scrollable(parts.length > 1 ? parts[1] : null))) {
+                if (!scroll(parts[0], scrollable(parts.length > 1 ? parts[1] : null), false)) {
                     out.println("already at the end");
                 }
                 break;
@@ -482,6 +491,10 @@ public final class Driver {
         if (cover != null && cover.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
             key(KeyEvent.KEYCODE_BACK);
             settle();
+            // Without the keyboard more fits on screen, so an index can mean another element.
+            if (INDEXED.matcher(target).matches()) {
+                throw new Failure("the keyboard was over it and is closed now; check the index and try again");
+            }
             element = one(target, true);
             cover = coverOf(element);
         }
@@ -491,7 +504,7 @@ public final class Driver {
             // An index can mean another element once the list has moved, so do not follow one.
             boolean indexed = INDEXED.matcher(target).matches();
             if (!indexed) {
-                centre(element, list);
+                centre(element);
                 element = one(target, true);
                 list = listOf(element.node);
             }
@@ -551,14 +564,51 @@ public final class Driver {
     }
 
     /** Drags a list so that an element in it comes to the list's middle, as far as the list goes. */
-    private static void centre(Element element, AccessibilityNodeInfo list) throws Failure {
+    private static void centre(Element element) throws Exception {
+        for (AccessibilityNodeInfo n = element.node.getParent(); n != null; n = n.getParent()) {
+            if (!n.isScrollable() || !scrollsVertically(n)) continue;
+            Element list = new Element(n, element.window, null);
+            int limit = list.bounds.height() / 3;
+            int dy = list.bounds.centerY() - element.bounds.centerY();
+            drag(list, 0, Math.max(-limit, Math.min(limit, dy)), 300);
+            settle();
+            return;
+        }
+    }
+
+    private static boolean scrollsVertically(AccessibilityNodeInfo node) {
+        List<AccessibilityAction> actions = node.getActionList();
+        if (actions.contains(AccessibilityAction.ACTION_SCROLL_DOWN)) return true;
+        if (actions.contains(AccessibilityAction.ACTION_SCROLL_UP)) return true;
+        if (actions.contains(AccessibilityAction.ACTION_SCROLL_LEFT)) return false;
+        if (actions.contains(AccessibilityAction.ACTION_SCROLL_RIGHT)) return false;
         Rect r = new Rect();
-        list.getBoundsInScreen(r);
-        r = clearOfKeyboard(r);
-        int limit = r.height() / 3;
-        int dy = Math.max(-limit, Math.min(limit, r.centerY() - element.bounds.centerY()));
-        gesture(r.centerX(), r.centerY() - dy / 2, r.centerX(), r.centerY() + dy / 2, 300);
-        settle();
+        node.getBoundsInScreen(r);
+        return r.height() >= r.width();
+    }
+
+    /**
+     * Drags a list by up to (dx, dy) along a path whose ends are on the list itself. A drag that starts
+     * on a bar over the list would press or swipe the bar.
+     */
+    private static void drag(Element list, int dx, int dy, long durationMs) throws Failure {
+        Rect r = clearOfKeyboard(list.bounds);
+        double[] across = {0.5, 0.25, 0.75, 0.1, 0.9};
+        for (double length = 1; Math.abs(dx * length) + Math.abs(dy * length) >= SHORTEST_DRAG; length *= 0.7) {
+            int x2 = (int) (dx * length / 2);
+            int y2 = (int) (dy * length / 2);
+            for (double along : across) {
+                for (double side : across) {
+                    int x = r.left + (int) (r.width() * (dx == 0 ? side : along));
+                    int y = r.top + (int) (r.height() * (dx == 0 ? along : side));
+                    boolean inside = r.contains(x - x2, y - y2) && r.contains(x + x2, y + y2);
+                    if (!inside || isBarAt(list, x - x2, y - y2) || isBarAt(list, x + x2, y + y2)) continue;
+                    gesture(x - x2, y - y2, x + x2, y + y2, durationMs);
+                    return;
+                }
+            }
+        }
+        throw new Failure("a bar covers too much of the list to scroll it");
     }
 
     /** The window drawn over an element's centre, if there is one. */
@@ -659,12 +709,18 @@ public final class Driver {
             }
             throw new Failure("\"" + label + "\" is not in a list that scrolls");
         }
-        Element largest = null;
-        for (Element element : elements(false)) {
-            if (element.node.isScrollable() && (largest == null || area(element) > area(largest))) largest = element;
+        // A list can take a moment to say that it scrolls, such as while its screen opens.
+        long end = SystemClock.uptimeMillis() + 2_000;
+        while (true) {
+            Element largest = null;
+            for (Element element : elements(false)) {
+                if (!element.node.isScrollable()) continue;
+                if (largest == null || area(element) > area(largest)) largest = element;
+            }
+            if (largest != null) return largest;
+            if (SystemClock.uptimeMillis() > end) throw new Failure("nothing on this screen scrolls");
+            SystemClock.sleep(50);
         }
-        if (largest == null) throw new Failure("nothing on this screen scrolls");
-        return largest;
     }
 
     private static long area(Element element) {
@@ -672,26 +728,28 @@ public final class Driver {
     }
 
     /** Drags a list by two thirds of its size. Returns whether anything moved. */
-    private static boolean scroll(String direction, Element list) throws Exception {
+    private static boolean scroll(String direction, Element list, boolean searching) throws Exception {
         Rect r = clearOfKeyboard(list.bounds);
-        int x = r.centerX();
-        int y = r.centerY();
         int dx = 0;
         int dy = 0;
         switch (direction) {
-            case "down": dy = -r.height() / 3; break;
-            case "up": dy = r.height() / 3; break;
-            case "right": dx = -r.width() / 3; break;
-            case "left": dx = r.width() / 3; break;
+            case "down": dy = -r.height() * 2 / 3; break;
+            case "up": dy = r.height() * 2 / 3; break;
+            case "right": dx = -r.width() * 2 / 3; break;
+            case "left": dx = r.width() * 2 / 3; break;
             default: throw new Failure("scroll down, up, left or right");
         }
-        // A drag that starts or ends on a bar over the list would move the bar's content, or nothing.
-        for (int i = 0; i < 4 && (isBarAt(list, x - dx, y - dy) || isBarAt(list, x + dx, y + dy)); i++) {
-            dx = dx * 2 / 3;
-            dy = dy * 2 / 3;
-        }
         String before = contentOf(list.node);
-        gesture(x - dx, y - dy, x + dx, y + dy, 300);
+        List<String> labelsBefore = labelsIn(list.node);
+        drag(list, dx, dy, searching ? 150 : 300);
+        if (searching) {
+            // The drag ends without a fling, so what came into view can be read right away.
+            SystemClock.sleep(40);
+            clearCache();
+            list.node.refresh();
+            // At its end a list springs back, which moves its items for a moment but shows no others.
+            if (!labelsIn(list.node).equals(labelsBefore)) return true;
+        }
         settle();
         list.node.refresh();
         return !contentOf(list.node).equals(before);
@@ -716,12 +774,29 @@ public final class Driver {
         return clear;
     }
 
+    private static boolean canScroll(AccessibilityNodeInfo list, String direction) {
+        List<AccessibilityAction> actions = list.getActionList();
+        boolean on = actions.contains(AccessibilityAction.ACTION_SCROLL_FORWARD);
+        boolean back = actions.contains(AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        if (!on && !back) return true;
+        return direction.equals("down") ? on : back;
+    }
+
+    private static List<String> labelsIn(AccessibilityNodeInfo node) {
+        List<String> labels = new ArrayList<>();
+        if (node == null) return labels;
+        labels.add(oneLine(node.getText()) + oneLine(node.getContentDescription()));
+        for (int i = 0; i < node.getChildCount(); i++) labels.addAll(labelsIn(node.getChild(i)));
+        return labels;
+    }
+
     /** What a list shows and where, without the rest of the screen, which can change by itself. */
     private static String contentOf(AccessibilityNodeInfo node) {
         if (node == null) return "";
+        StringBuilder all = new StringBuilder(oneLine(node.getText())).append(oneLine(node.getContentDescription()));
         Rect r = new Rect();
         node.getBoundsInScreen(r);
-        StringBuilder all = new StringBuilder(r.toShortString()).append(oneLine(node.getText()));
+        all.append(r.toShortString());
         for (int i = 0; i < node.getChildCount(); i++) all.append(contentOf(node.getChild(i)));
         return all.toString();
     }
@@ -730,13 +805,41 @@ public final class Driver {
         extendDeadline(FIND_LIMIT_MS);
         long end = SystemClock.uptimeMillis() + FIND_LIMIT_MS;
         for (String direction : new String[] {"down", "up"}) {
-            do {
-                if (!matches(label, false).isEmpty()) return;
+            Set<String> seen = new HashSet<>();
+            int nothingNew = 0;
+            while (true) {
+                if (comesIntoView(label)) return;
                 checkClient();
                 if (SystemClock.uptimeMillis() > end) throw new Failure("not found in 60 s of scrolling");
-            } while (scroll(direction, scrollable(null)));
+                Element list = scrollable(null);
+                // Pulling a list on at its top can refresh it, so stop where it says that it ends.
+                if (!canScroll(list.node, direction)) break;
+                // For a list that never says so: two scrolls in a row that show nothing new.
+                nothingNew = seen.addAll(labelsIn(list.node)) ? 0 : nothingNew + 1;
+                if (nothingNew == 2 || !scroll(direction, list, true)) break;
+            }
         }
         one(label, false);
+    }
+
+    /** Whether a label shows and stays: at a list's edge the next small shift would hide it again. */
+    private static boolean comesIntoView(String label) throws Exception {
+        if (matches(label, false).isEmpty()) return false;
+        // The search does not wait for the screen after each scroll, so look again once it is still.
+        settle();
+        List<Element> found = matches(label, false);
+        if (found.isEmpty()) return false;
+        Element element = found.get(0);
+        AccessibilityNodeInfo list = listOf(element.node);
+        if (list == null) return true;
+        Rect r = new Rect();
+        list.getBoundsInScreen(r);
+        int edge = scrollsVertically(list) ? r.height() / 10 : 0;
+        boolean atEdge = element.bounds.top < r.top + edge || element.bounds.bottom > r.bottom - edge;
+        if (!atEdge && !isUnderBar(element, list)) return true;
+        // At the end of the list it stays at the edge, and that is as good as it gets.
+        centre(element);
+        return !matches(label, false).isEmpty();
     }
 
     private static void waitFor(String label, boolean present, long limitMs) throws Exception {
@@ -758,17 +861,27 @@ public final class Driver {
         }
     }
 
-    private static void launch(String app) throws Exception {
-        String activity = app;
-        if (!app.contains("/")) {
+    private static void launch(String target) throws Exception {
+        String activity = target;
+        if (!target.contains("/")) {
             String[] lines = exec("cmd", "package", "resolve-activity", "--brief", "-c",
-                    "android.intent.category.LAUNCHER", app).trim().split("\n");
+                    "android.intent.category.LAUNCHER", target).trim().split("\n");
             activity = lines[lines.length - 1].trim();
             if (!activity.contains("/")) throw new Failure("no app with a launcher icon has that name");
         }
         shownApps.add(activity.substring(0, activity.indexOf('/')));
         String result = exec("cmd", "activity", "start-activity", "-W", "-n", activity);
         if (!result.contains("Status: ok")) throw new Failure(oneLine(result));
+        // Android reports the start before the window has the focus. A dialog may keep it, so go on anyway.
+        String app = activity.substring(0, activity.indexOf('/'));
+        long end = SystemClock.uptimeMillis() + 3_000;
+        while (SystemClock.uptimeMillis() < end) {
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root != null && app.contentEquals(root.getPackageName())) break;
+            SystemClock.sleep(50);
+        }
+        // A screen that opens fills in piece by piece.
+        settle(2 * QUIET_MS);
     }
 
     private static void screenshot(String hostPath, PrintStream out) throws Exception {
@@ -875,6 +988,8 @@ public final class Driver {
             if (root != null) shownApps.add(String.valueOf(root.getPackageName()));
             collect(root, window, null, found);
         }
+        // Between two activities Android can list no window at all.
+        if (found.isEmpty()) incomplete = true;
         return found;
     }
 
@@ -953,10 +1068,14 @@ public final class Driver {
 
     /** Waits until the screen has been the same for a moment, so the next step sees where this one led. */
     private static void settle() {
+        settle(QUIET_MS);
+    }
+
+    private static void settle(long quietMs) {
         long end = SystemClock.uptimeMillis() + SETTLE_LIMIT_MS;
         String last = signature();
         long since = SystemClock.uptimeMillis();
-        while (SystemClock.uptimeMillis() - since < QUIET_MS && SystemClock.uptimeMillis() < end) {
+        while (SystemClock.uptimeMillis() - since < quietMs && SystemClock.uptimeMillis() < end) {
             SystemClock.sleep(40);
             String now = signature();
             if (!now.equals(last)) {
@@ -979,6 +1098,7 @@ public final class Driver {
         out.println("# " + (root == null ? "no active window" : root.getPackageName())
                 + (keyboardShows() ? ", keyboard open" : ""));
         for (Element element : elements(false)) if (element.isWorthShowing()) out.println(element.describe());
+        if (incomplete) out.println("note: part of the screen could not be read; the app may be busy or stuck");
     }
 
     private static boolean keyboardShows() {
@@ -986,6 +1106,22 @@ public final class Driver {
             if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
         }
         return false;
+    }
+
+    private static void recallCrashNotes() {
+        try {
+            List<String> lines = Files.readAllLines(CRASH_NOTES.toPath());
+            crashesSeen = Double.parseDouble(lines.get(0));
+            shownApps.addAll(lines.subList(1, lines.size()));
+        } catch (IOException | RuntimeException noneYet) {
+            // The first driver on this device.
+        }
+    }
+
+    private static void saveCrashNotes() throws IOException {
+        List<String> lines = new ArrayList<>(shownApps);
+        lines.add(0, String.valueOf(crashesSeen));
+        Files.write(CRASH_NOTES.toPath(), lines);
     }
 
     /** Prints the crashes since the last look. Returns whether an app that was on screen is among them. */
