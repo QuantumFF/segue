@@ -105,6 +105,10 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+    // The sample library and the server it comes from (src/debug).
+    debugImplementation(projects.core.network)
+    debugImplementation(libs.okhttp.mockwebserver)
+
     // On-device check of the Android Auto browse tree (AutoBrowseTreeTest).
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
