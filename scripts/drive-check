@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Checks scripts/drive on the emulator adb targets, using only Android's own Settings app.
+# Run it after changing the driver, and on a new Android version. Takes about a minute.
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit
+drive=scripts/drive
+settings=com.android.settings
+failures=0
+
+# check NAME EXIT_CODE PATTERN COMMAND...: PATTERN is an extended regex the output must match.
+check() {
+  local name=$1 code=$2 pattern=$3 output actual start
+  shift 3
+  start=${EPOCHREALTIME/./}
+  output=$("$@" 2>&1)
+  actual=$?
+  if [[ $actual == "$code" ]] && grep -Eq -- "$pattern" <<<"$output"; then
+    printf 'ok    %5d ms  %s\n' $(((${EPOCHREALTIME/./} - start) / 1000)) "$name"
+  else
+    failures=$((failures + 1))
+    printf 'FAIL  %s: exit %s, wanted %s and /%s/ in:\n%s\n' "$name" "$actual" "$code" "$pattern" "$output"
+  fi
+}
+
+adb shell am force-stop $settings
+shot=$(mktemp --suffix=.png)
+other=$(mktemp -d)
+mkdir -p "$other/scripts/driver"
+cp $drive "$other/scripts/"
+cp local.properties "$other/" 2>/dev/null
+# Crashing Settings twice in a row, as running this twice does, brings up a dialog.
+dialogs=$(adb shell settings get global hide_error_dialogs)
+adb shell settings put global hide_error_dialogs 1
+restore() {
+  rm -rf "$shot" "$other"
+  if [[ $dialogs == null ]]; then
+    adb shell settings delete global hide_error_dialogs >/dev/null
+  else
+    adb shell settings put global hide_error_dialogs "$dialogs"
+  fi
+}
+trap restore EXIT
+
+check "launches an app and prints it" 0 "^# $settings" $drive "launch $settings"
+check "prints a row as one element" 0 "Network & internet / Mobile" $drive
+check "finds a row below the fold" 0 "About (phone|emulated device)" $drive "find ~About"
+check "scrolls back up" 0 "Network & internet" $drive "find Network & internet"
+check "stops at the end of a list" 0 "already at the end" $drive "scroll up" "scroll up" "scroll up"
+check "opens a row and goes back" 0 "Network & internet" $drive "tap Network & internet" "wait Internet" back
+check "swipes between points" 0 "^# $settings" $drive "swipe 300,1200 300,600"
+check "fails on a missing label" 1 "FAILED tap Nonesuch: nothing on screen" $drive "tap Nonesuch"
+check "stops at the first failure" 1 "FAILED tap Nonesuch" $drive "tap Nonesuch" "launch com.nonesuch"
+check "refuses to guess between matches" 1 "elements match" $drive "launch $settings" "tap ~e"
+check "names what a label is a part of" 1 "use ~Batter for a part" $drive "find Battery" "tap Batter"
+check "will not say a repeated label is gone" 1 "is still there" $drive "gone:1 ~Batter#1"
+check "fails on an unknown command" 1 "unknown command" $drive "fly away"
+check "wait gives up" 1 "did not appear after 1 s" $drive "wait:1 Nonesuch"
+check "fails on an app that is not there" 1 "no app with a launcher icon" $drive "launch com.nonesuch"
+
+adb shell am force-stop $settings
+check "opens a dialog" 0 "^# $settings" \
+  $drive "launch $settings" "find ~About" "tap ~About" "tap Device name" "wait OK"
+check "leaves the status bar out" 0 "^clean$" \
+  bash -c "screen=\$($drive) && ! grep -q Battery <<<\"\$screen\" && echo clean"
+check "fills a field by its label" 0 '= "wifi"' $drive "set Device name=wifi"
+check "types key by key" 0 '= "wifi 6"' $drive "tap wifi" "key MOVE_END" "type  6"
+check "presses on-screen keys" 0 '= "wifi 6q"' $drive "press q"
+check "sets text with quotes, = and backslashes" 0 '= "a=b \\n "c""' $drive 'set Device name=a=b \n "c"'
+check "keeps a carriage return in its command" 1 "FAILED wait:1 Nonesuch" \
+  $drive $'set Device name=a\rtap CANCEL' "wait:1 Nonesuch"
+check "sets text a keyboard cannot type" 0 '= "é 実付款"' $drive 'set Device name=é 実付款'
+check "refuses to type it" 1 "use set" $drive "type 実付款"
+check "closes the keyboard, then the dialog" 0 "Basic info" $drive "tap cancel" "gone cancel"
+adb shell am force-stop $settings
+
+check "saves a screenshot" 0 "saved" $drive "shot $shot"
+check "the screenshot is a PNG" 0 "PNG image" file "$shot"
+check "opens the notification shade" 0 "." $drive "swipe 360,5 360,900" back home
+
+(sleep 2 && adb shell am crash $settings) &
+check "reports a crash" 1 "CRASHED" $drive "launch $settings" "wait:4 Nonesuch"
+wait
+$drive "launch $settings" >/dev/null
+(sleep 1 && adb shell am crash $settings) &
+wait
+check "reports a crash between two calls" 1 "CRASHED" $drive
+$drive "launch $settings" >/dev/null
+check "leaves an old crash out" 0 "^# $settings" $drive "swipe 300,1000 300,800"
+
+# Other tools need the accessibility connection too.
+check "leaves uiautomator working" 0 "UI hierchary dumped" adb shell uiautomator dump /data/local/tmp/check.xml
+check "works after uiautomator" 0 "^# " $drive
+adb shell uiautomator events >/dev/null 2>&1 &
+sleep 2
+check "says so when another tool has the screen" 1 "another tool is reading the screen" $drive
+adb shell pkill -f uiautomator
+wait
+check "recovers when that tool is done" 0 "^# " $drive
+
+# Several agents, or subagents, on one emulator.
+together() {
+  local pids=() result=0
+  for _ in 1 2 3 4 5 6; do
+    $drive >/dev/null & pids+=($!)
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+  return $result
+}
+check "answers six at once" 0 "^" together
+timeout 2 $drive "wait:30 Nonesuch"
+check "drops the commands of a killed caller" 0 "^quick$" \
+  bash -c "start=\$SECONDS; $drive >/dev/null && ((SECONDS - start < 5)) && echo quick"
+sed 's/ready/ready /' scripts/driver/Driver.java >"$other/scripts/driver/Driver.java"
+check "replaces another version" 0 "^# " "$other/scripts/drive"
+check "and is replaced back" 0 "^# " $drive
+check "refuses a screenshot it cannot write" 2 "cannot write" $drive "shot /nonesuch/a.png"
+driver_pid() { adb shell 'ps -A -o PID,ARGS' | awk '/ Driver / { print $1 }'; }
+before=$(driver_pid)
+adb shell kill -9 "$before"
+check "starts again after it was killed" 0 "^" together
+port=$(adb forward --list | awk -v s="$(adb get-serialno)" '$1 == s && /segue-driver/ { print $2; exit }')
+adb forward --remove "$port"
+check "the new one is another process" 1 "^$" test "$before" = "$(driver_pid)"
+check "sets its port up again" 0 "^# " $drive
+check "leaves nothing on the device" 1 "No such file" adb shell 'ls /data/local/tmp/segue-shot*'
+
+if ((failures)); then
+  echo "$failures failed"
+  exit 1
+fi
+echo "all passed"

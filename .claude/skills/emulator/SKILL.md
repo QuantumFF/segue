@@ -24,15 +24,30 @@ in this session share its emulator.
    another worktree's emulator to finish, or ask the user.
 2. **Install**: `./gradlew :app:installDebug`, then
    `adb shell am start -n com.quantumff.segue.debug/com.quantumff.segue.MainActivity`.
-3. **Sign in** only to `https://demo.navidrome.org` as `demo`/`demo`. Read the server field on the
-   login screen before connecting.
-4. **Drive**: `scripts/ui-dump` lists each labelled element as `text | content-desc | x,y`; tap with
-   `adb shell input tap x y`. Read the dump before taking a screenshot; take one
-   (`adb exec-out screencap -p > shot.png`) only when the question is visual.
+3. **Drive**: `scripts/drive` prints the screen, one element per line as `X,Y  label  [state]`. Give it
+   commands and it runs them in order, waits for the screen to settle after each, and prints where
+   they led. `scripts/drive --help` lists them. Put every step you are sure of in one call, which also
+   keeps a subagent's taps from landing in between:
+
+   ```sh
+   scripts/drive "launch com.quantumff.segue.debug" "tap Library" "find Fairytale" "tap Fairytale"
+   ```
+
+   It exits 1 when a step fails or the app crashes, and says why. A label has to match in full;
+   `~part` matches a part. Read its output before taking a
+   screenshot; take one (`scripts/drive "shot shot.png"`) only when the question is visual.
+4. **Sign in** only to `https://demo.navidrome.org` as `demo`/`demo`. Read the server field on the
+   login screen before connecting:
+
+   ```sh
+   scripts/drive "set Server address=https://demo.navidrome.org" "set Username=demo" \
+     "set Password=demo" "tap Connect" "wait:60 Library"
+   ```
+
 5. **Stop**: `scripts/agent-emulator stop` when you are done. Everything on the emulator is gone.
 
 The emulator has a Pixel 8's layout at two thirds of its resolution (720x1600 at 280 dpi), so read
-tap coordinates from `scripts/ui-dump`, never from another device's screenshot. Google's own apps,
+tap coordinates from `scripts/drive`, never from another device's screenshot. Google's own apps,
 Play services included, are switched off; `adb shell pm enable <package>` brings one back. An
 emulator left alone for half a minute is compressed, so the first command after a pause is slower:
 run a journey once before you time it.
@@ -45,7 +60,7 @@ Done when every on-device claim you report rests on a dump or screenshot from th
 signs it in; if `adb devices` does not list it, ask them to start it.
 
 - Name it in every command: `adb -s emulator-5556 …`, or `ANDROID_SERIAL=emulator-5556
-  scripts/ui-dump`. Segue and Gradle stay on this checkout's emulator.
+  scripts/drive`. Segue and Gradle stay on this checkout's emulator.
 - Only observe the running app: tap, swipe, screenshot, record, dump the UI. Leave its installed
   apps, app data, Google account and Play Store as they are, and leave it running.
 - One agent at a time: two would tap over each other.
