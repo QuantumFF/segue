@@ -32,10 +32,23 @@ scratch=${XDG_CACHE_HOME:-$HOME/.cache}/segue/agent-emulators
 
 # ---- The template's recipe: changing any of it builds a new template ----
 image="system-images;android-37.0;google_apis;x86_64"
-# A Pixel 8's layout (411 x 914 dp) at two thirds of its resolution: the renderer runs on the CPU,
-# so its memory and time go with the pixel count.
+# A Pixel 8's layout (411 x 914 dp) at two thirds of its resolution: a screen's memory, and without a
+# GPU its time, go with the pixel count.
 screen=(hw.lcd.width=720 hw.lcd.height=1600 hw.lcd.density=280)
-hardware=(-cores 2 -gpu lavapipe -no-window -no-audio -no-boot-anim)
+# Without a window the emulator renders on the CPU unless told otherwise. Before 37.3.10 it crashes on
+# NVIDIA's driver when told. A template that rendered on the GPU only loads with the same driver, so
+# the driver's version is part of the recipe.
+emulator_version=$(sed -n 's/^Pkg\.Revision=//p' "$sdk/emulator/source.properties")
+gpu=lavapipe
+driver=
+if [[ -e /dev/dri/renderD128 ]] &&
+  [[ $(printf '%s\n' 37.3.10 "$emulator_version" | sort -V | head -1) == 37.3.10 ]]; then
+  gpu=host
+  driver=$(cat /sys/module/{nvidia,amdgpu}/version 2>/dev/null || true)
+fi
+# Copies of one template share its state on the emulators' virtual Wi-Fi, where only one of them may
+# get through. Without WiFiPacketStream each has a network of its own.
+hardware=(-cores 2 -gpu "$gpu" -no-window -no-audio -no-boot-anim -feature -WiFiPacketStream)
 # Google and AOSP apps Segue never touches. Left on, they sync, update and compile in the
 # background, and every page they write is a page a copy cannot share. Chrome stays for links.
 unused_apps=(
@@ -52,7 +65,7 @@ unused_apps=(
 )
 # -------------------------------------------------------------------------
 recipe=$({
-  printf '%s\n' "$image" "${screen[@]}" "${hardware[@]}" "${unused_apps[@]}"
+  printf '%s\n' "$image" "${screen[@]}" "${hardware[@]}" "${unused_apps[@]}" "$driver"
   grep -h '^Pkg\.Revision=' "$sdk/emulator/source.properties" "$sdk/${image//;//}/source.properties"
 } | sha256sum)
 avd=segue_agent_${recipe:0:8}
@@ -152,6 +165,19 @@ save_template() {
   wait_gone 120
 }
 
+# Starts the template with emulator options $@ and waits for it. These are the only cold boots, and on
+# the GPU one in about thirty hangs, so a boot that takes far too long gets one more try.
+boot_template() {
+  local try
+  for try in 1 2; do
+    launch "$avd" 4G 6G "$@"
+    if (wait_booted 120); then return; fi
+    echo "the template did not boot (try $try)" >&2
+    discard
+  done
+  die "the template does not boot; see $log"
+}
+
 build_template() {
   local unit=$template_unit
   need_memory 6000
@@ -166,8 +192,7 @@ build_template() {
   trap 'unit=$template_unit discard' EXIT
 
   # The first boot sets Android up, which writes a lot; do it in plain RAM.
-  launch "$avd" 4G 6G -no-snapshot
-  wait_booted 300
+  boot_template -no-snapshot
   adb -s "$serial" shell "for app in ${unused_apps[*]}; do
     pm disable-user --user 0 \$app >/dev/null || echo \"could not disable \$app\"; done" >&2
   # Android writes down which apps are off only later, or in its own shutdown; `reboot -p` skips it.
@@ -175,8 +200,7 @@ build_template() {
   wait_gone 120
 
   # The second boot is the one every copy continues from.
-  launch "$avd" 4G 6G -no-snapshot-load
-  wait_booted 300
+  boot_template -no-snapshot-load
   local app enabled
   enabled=$(adb -s "$serial" shell pm list packages -e | tr -d '\r')
   for app in "${unused_apps[@]}"; do
