@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Exported so `adb shell am start` can open it. Debug builds only. -->
+        <activity
+            android:name=".sample.SampleLibraryActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            tools:ignore="ExportedActivity" />
+
+        <!-- A provider starts before SegueApplication, which asks the active server for changes. -->
+        <provider
+            android:name=".sample.SampleServerProvider"
+            android:authorities="${applicationId}.sample-server"
+            android:exported="false" />
+    </application>
+</manifest>

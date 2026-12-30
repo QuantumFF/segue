@@ -34,10 +34,24 @@ in this session share its emulator.
    ```
 
    It exits 1 when a step fails or the app crashes, and says why. A label has to match in full;
-   `~part` matches a part. Read its output before taking a
-   screenshot; take one (`scripts/drive "shot shot.png"`) only when the question is visual.
-4. **Sign in** only to `https://demo.navidrome.org` as `demo`/`demo`. Read the server field on the
-   login screen before connecting:
+   `~part` matches a part. Read its output before taking a screenshot; take one
+   (`scripts/drive "shot shot.png"`) only when the question is visual.
+4. **Get a library**: start Segue on the sample library, signed in and synced in about 5 seconds:
+
+   ```sh
+   scripts/drive "launch com.quantumff.segue.debug/com.quantumff.segue.sample.SampleLibraryActivity" \
+     "wait:30 Library"
+   ```
+
+   The debug app serves it to itself, so it is the same every time and depends on nobody's server.
+   Segue still goes offline when the emulator does. It has 69 invented albums, playlists, favorites, lyrics and playable songs. *Three Discs*, *No Cover*,
+   *Various Shores* (a compilation), *Sixty Songs* and the albums with long, Japanese and Arabic
+   titles are there to break layouts. What you change stays until the app's data is cleared. To add a
+   case, edit `SampleLibrary.kt` in `app/src/debug`.
+
+   Use the demo server only for what a real server decides, such as transcoding or signing in. Sign in
+   only to `https://demo.navidrome.org` as `demo`/`demo`, and read the server field on the login
+   screen before connecting:
 
    ```sh
    scripts/drive "set Server address=https://demo.navidrome.org" "set Username=demo" \
