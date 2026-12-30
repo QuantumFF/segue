@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Reads and drives the screen of the device adb targets. Run it with --help for the commands.
+#
+# The work happens in scripts/driver/Driver.java, which stays running on the device: this script
+# builds it when its source changed, starts it when it is not running, and hands it the commands.
+set -euo pipefail
+
+usage() {
+  cat <<'HELP'
+Usage: scripts/drive [COMMAND]...
+
+Runs the commands in order, waits for the screen to settle after each, then prints the screen:
+one element per line, as `X,Y  label  [state]`. With no command it only prints the screen. Stops at
+the first command that fails, says why and prints the screen.
+
+  tap LABEL           double LABEL
+  long LABEL          press for 0.8 s; long:2000 LABEL for 2 s
+  set LABEL=VALUE     replace the text in a field
+  type TEXT           type into the focused field, one key at a time
+  press KEY           tap a key of the on-screen keyboard: press Shift
+  enter               the keyboard's action key: search, next, done
+  key NAME            any key: key VOLUME_UP
+  back                home
+  scroll down|up|left|right [LABEL]    scroll the largest list, or the one LABEL is in
+  find LABEL          scroll until LABEL shows
+  swipe X,Y X,Y       in 0.3 s; swipe:1000 X,Y X,Y in 1 s
+  wait LABEL          wait until it shows, up to 15 s; wait:60 LABEL allows 60 s
+  gone LABEL          wait until it is gone; gone:60 LABEL allows 60 s
+  launch PACKAGE      open an app
+  shot FILE.png       save a screenshot; as the last command, it replaces printing the screen
+
+LABEL is all of an element's text or description, or ~PART for a part of it. When several elements
+match, the command fails and lists them: pick one with LABEL#2, or give a point as X,Y.
+
+Exits 1 when a command failed or the app on screen crashed, and 2 when the device or the driver
+could not be reached. Quote each command:
+
+  scripts/drive "set Username=demo" "tap Connect" "wait Library"
+HELP
+}
+
+die() {
+  echo "drive: $1" >&2
+  exit 2
+}
+
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+  usage
+  exit 0
+fi
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+source=$root/scripts/driver/Driver.java
+version=$(sha256sum "$source")
+version=${version:0:16}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/segue/driver
+dex=$cache/$version.dex
+remote=/data/local/tmp/segue-driver
+
+build() {
+  local sdk platform tools out
+  sdk=${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' "$root/local.properties" 2>/dev/null || true)}
+  [[ -d $sdk ]] || die "no Android SDK: set ANDROID_HOME, or sdk.dir in local.properties"
+  platform=$(printf '%s\n' "$sdk"/platforms/android-*/android.jar | sort -V | tail -1)
+  tools=$(printf '%s\n' "$sdk"/build-tools/*/d8 | sort -V | tail -1)
+  [[ -f $platform && -x $tools ]] || die "$sdk needs a platform and build-tools"
+  mkdir -p "$cache"
+  out=$(mktemp -d "$cache/build.XXXXXX")
+  if ! javac -nowarn --release 17 -cp "$platform" -d "$out" "$source" >"$out/log" 2>&1 ||
+    ! "$tools" --release --min-api 29 --lib "$platform" --output "$out" "$out"/*.class >>"$out/log" 2>&1; then
+    cat "$out/log" >&2
+    rm -rf "$out"
+    die "could not build $source"
+  fi
+  mv "$out/classes.dex" "$dex"
+  rm -rf "$out"
+}
+
+# adb waits forever for an emulator that stopped answering.
+device() { timeout 20 adb -s "$serial" "$@" </dev/null; }
+
+port() {
+  timeout 20 adb forward --list </dev/null |
+    awk -v s="$serial" '$1 == s && $3 == "localabstract:segue-driver" { sub("tcp:", "", $2); print $2; exit }'
+}
+
+# Reads a line from the driver into $1. A driver that says nothing may be busy with a long wait, or
+# with another agent's commands, so this gives up only when the device itself stops answering.
+receive() {
+  local status
+  while true; do
+    status=0
+    IFS= read -r -t 20 "$1" <&3 || status=$?
+    ((status > 128)) || return "$status"
+    device shell true || die "$serial stopped answering"
+  done
+}
+
+# Opens the connection as fd 3. Fails when no driver of this version answers. With --replace, tells
+# a driver of another version to quit: only the holder of the start lock may do that.
+open() {
+  local port greeting=
+  port=$(port)
+  [[ -n $port ]] || return 1
+  { exec 3<>"/dev/tcp/127.0.0.1/$port"; } 2>/dev/null || return 1
+  receive greeting || true
+  [[ $greeting == "$version" ]] && return 0
+  [[ -z $greeting || ${1:-} != --replace ]] || echo quit >&3
+  exec 3>&-
+  return 1
+}
+
+launch() {
+  [[ -f $dex ]] || build
+  device push "$dex" "$remote.dex" >/dev/null 2>&1 ||
+    die "cannot reach $serial; scripts/agent-emulator boots this checkout's emulator"
+  device shell "CLASSPATH=$remote.dex nohup app_process / Driver $version >$remote.log 2>&1 </dev/null &"
+  [[ -n $(port) ]] || device forward tcp:0 localabstract:segue-driver >/dev/null
+}
+
+start() {
+  local lock
+  mkdir -p "$cache"
+  exec {lock}>"$cache/start-$serial.lock"
+  flock -w 120 "$lock" || die "another drive has been starting the driver for two minutes"
+  # Someone else may have started it while this one waited.
+  if ! open --replace; then
+    for _ in 1 2 3; do
+      launch
+      for _ in {1..50}; do
+        if open --replace; then
+          exec {lock}>&-
+          return
+        fi
+        sleep 0.1
+      done
+    done
+    die "the driver did not start: $(device shell cat "$remote.log")"
+  fi
+  exec {lock}>&-
+}
+
+serial=${ANDROID_SERIAL:-$(timeout 20 adb get-serialno 2>/dev/null </dev/null)} ||
+  die "set ANDROID_SERIAL to one device; scripts/agent-emulator boots this checkout's emulator"
+for command in "$@"; do
+  [[ $command != shot\ * || -w $(dirname "${command#shot }") ]] || die "cannot write ${command#shot }"
+done
+open || start
+
+{
+  echo $#
+  for command in "$@"; do
+    command=${command//\\/\\\\}
+    command=${command//$'\r'/\\r}
+    printf '%s\n' "${command//$'\n'/\\n}"
+  done
+} >&3
+
+code=
+line=
+while receive line; do
+  if [[ $line == $'\001'* ]]; then
+    IFS=$'\001' read -r _ file path <<<"$line"
+    device pull "$file" "$path" >/dev/null 2>&1 || die "could not fetch the screenshot"
+    device shell rm "$file"
+    echo "saved $path"
+    continue
+  fi
+  [[ -z $code ]] || printf '%s\n' "$code"
+  code=$line
+done
+[[ $code =~ ^[01]$ ]] || die "the driver stopped: $code $(device shell cat "$remote.log" | tail -5)"
+exit "$code"
